@@ -8,7 +8,9 @@ date: 2026-06-06
 
 # fpm
 
-> ### 🎯 Unify Claude Code work across many projects and sessions into **a single dashboard**
+> ### 🎯 The multi-project ADE (Agentic Development Environment) for Claude Code
+>
+> Dependencies, delegation and decisions cross repo boundaries, and every agent result is reviewed on **one screen**.
 >
 > A **multi-session control system** that tracks which response came from which session, lets you view results in **either text or HTML**, and collects frequent questions into **forms**.
 
