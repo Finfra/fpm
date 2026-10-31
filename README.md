@@ -18,6 +18,8 @@ A set of zsh functions for fast number-indexed access to project directories (`c
 
 > Open source under Apache-2.0 — free for everyone, including commercial use. [LICENSE](LICENSE) · [Trademark](TRADEMARK.md)
 
+> 🆕 **v0.8.3** — native Windows 10/11, diff review for isolated dispatches, fbot-map v2: [What's New](WHATS_NEW.md)
+
 ## Quick Start
 
 Install with a single line — no clone needed:

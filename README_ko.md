@@ -18,6 +18,8 @@ date: 2026-06-06
 
 > Apache-2.0 오픈소스 — 상업적 사용 포함 누구나 무료. [LICENSE](LICENSE) · [상표 정책](TRADEMARK.md)
 
+> 🆕 **v0.8.3** — Windows 10/11 네이티브, 격리 배분 diff 리뷰, fbot-map v2: [새로운 기능](WHATS_NEW_ko.md)
+
 ## 빠른 시작
 
 클론 없이 한 줄로 설치:
