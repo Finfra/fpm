@@ -18,7 +18,7 @@ date: 2026-06-06
 
 > 💡 fPm의 핵심 아이디어는 **ACP** 입니다 — 자세한 설명: [ACP란?](https://finfra.kr/jg/2026/07/06/acp/)
 
-> Apache-2.0 오픈소스 — 상업적 사용 포함 누구나 무료. [LICENSE](LICENSE) · [상표 정책](TRADEMARK.md)
+> Finfra Community License 1.0 — 개인·250인 이하 조직은 상업적 사용 포함 무료, 250인 초과 조직은 허락 요청 시 무료. [LICENSE](LICENSE) · [상표 정책](TRADEMARK.md)
 
 > 🆕 **v0.8.3** — Windows 10/11 네이티브, 격리 배분 diff 리뷰, fbot-map v2: [새로운 기능](WHATS_NEW_ko.md)
 
@@ -219,17 +219,17 @@ fpm 과 같이 만들어 같이 쓰는 도구입니다.
 | :-- | :--- | :--- | :--- |
 | <img src="img/fcapture-icon.png" alt="fCapture" width="40"> | [fCapture](https://finfra.kr/product/fCapture/kr/index.html) | macOS 스크린 캡처 CLI — 화면·윈도우·영역을 JSON 설정이나 CLI 옵션으로 캡처하고, 같은 동작을 Claude Code 에 MCP 로 노출합니다 | `brew install finfra/tap/fcapture` |
 
-두 도구 모두 Apache-2.0 오픈소스입니다. fCapture 의 공식 Homebrew 빌드에는 배포본 약관(조직당 동시 설치 250 카피까지 무료)이 추가로 붙습니다 — 해당 저장소 참고.
+fCapture 는 MIT 오픈소스입니다.
 
 ## 라이선스
 
-[Apache License 2.0](LICENSE) — 상업적 사용·사내 업무 사용을 포함해 누구나 무료.
+[Finfra Community License 1.0](LICENSE) — 개인과 250인 이하 조직은 상업적 사용·사내 업무 사용을 포함해 무료. 250인 초과 조직은 finfra@gmail.com 으로 허락을 요청하면 무료로 쓸 수 있다.
 
 | 문서 | 내용 |
 | :--- | :--- |
-| [LICENSE](LICENSE) · [LICENSE_ko.md](LICENSE_ko.md) | Apache-2.0 원문(구속력) · 한글 참고 번역 |
-| [NOTICE](NOTICE) | 재배포 시 보존해야 하는 고지 (Apache-2.0 제4조 (d)) |
+| [LICENSE](LICENSE) · [LICENSE_ko.md](LICENSE_ko.md) | Finfra Community License 1.0 원문(구속력) · 한글 참고 번역 |
+| [NOTICE](NOTICE) | 재배포 시 보존해야 하는 고지 (LICENSE 제4조 (a)) |
 | [TRADEMARK.md](TRADEMARK.md) | 이름 "fpm"·아이콘·"Powered by finfra.kr" 사용 범위 — 포크는 이름을 바꿔야 함 |
-| [COMMERCIAL_ko.md](COMMERCIAL_ko.md) | 유료 지원·컨설팅 안내 (라이선스 구매 불필요) |
+| [COMMERCIAL_ko.md](COMMERCIAL_ko.md) | 무료 대상·허락 요청 방법·유료 지원·컨설팅 안내 |
 
-> **v0.8.3 까지** 배포된 버전은 PolyForm Noncommercial License 1.0.0 으로 배포되었고 그 사본은 해당 라이선스를 유지합니다. 이후 버전은 Apache-2.0 입니다.
+> **v0.8.3 까지** 배포된 버전은 PolyForm Noncommercial License 1.0.0 으로 배포되었고 그 사본은 해당 라이선스를 유지합니다. 이후 버전은 Finfra Community License 1.0 입니다.

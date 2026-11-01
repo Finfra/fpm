@@ -1,8 +1,8 @@
 # fpm Trademark Policy
 
-The source code of fpm is licensed under the Apache License 2.0. That license
+The source code of fpm is licensed under the Finfra Community License 1.0. That license
 does **not** grant permission to use the trade names, trademarks, service marks, or
-product names of the Licensor (Apache License, Section 6). This policy explains what
+product names of the Licensor (LICENSE, Section 4(c)). This policy explains what
 you may do with them without asking.
 
 ## The Marks
@@ -24,7 +24,7 @@ in any jurisdiction:
 * Redistribute **unmodified official builds** of fpm under their original
   name, provided you keep all notices intact.
 * Retain the Marks **inside the NOTICE file and copyright notices** of any fork or
-  derivative, as Section 4(d) of the Apache License requires. This does not permit
+  derivative, as Section 4(a) of the LICENSE requires. This does not permit
   using the Marks for the fork's name, branding or user interface.
 
 ## You may not, without written permission
@@ -42,8 +42,8 @@ in any jurisdiction:
 ## Notes
 
 * This policy covers trademarks only. Copyright in the source code is governed by
-  LICENSE (Apache-2.0). fpm has no official binary distribution and no theme
-  assets, so no separate distribution terms or theme license apply.
+  LICENSE (Finfra Community License 1.0). fpm has no official binary distribution and
+  no theme assets, so no separate distribution terms or theme license apply.
 * Nothing here restricts uses that applicable trademark law permits regardless of
   this policy (nominative and descriptive fair use).
 * This policy is governed by the laws of the Republic of Korea. The Licensor reserves

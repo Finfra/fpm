@@ -1,24 +1,30 @@
 ---
 name: COMMERCIAL
-description: fpm commercial use guide — Apache-2.0 open source (free for companies too) + paid support/consulting
-date: 2026.09.27
+description: fpm license guide — free for individuals and organizations of 250 or fewer; larger organizations free with permission + paid support/consulting
+date: 2026.11.01
 ---
 
 > 🌐 **English** | [한국어](COMMERCIAL_ko.md)
 
 # License Summary
 
-fpm is open source under the **[Apache License 2.0](LICENSE)**. Everyone — individuals, companies,
-nonprofits — may use, modify, and redistribute it free of charge, **including commercial and
-internal business use**. No commercial license is required.
+fpm is licensed under the **[Finfra Community License 1.0](LICENSE)**.
 
-| What                                          | Governed by                     | Cost |
-| :-------------------------------------------- | :------------------------------ | :--- |
-| Source code (use · modify · redistribute)     | [Apache-2.0](LICENSE)           | Free |
-| The name "fpm", its icon, "Powered by finfra.kr" | [Trademark Policy](TRADEMARK.md) | Free within the policy — a modified fork must be renamed |
-| Versions up to and including v0.8.3           | PolyForm Noncommercial 1.0.0 (as distributed at the time) | — |
+| Who                                                        | Terms                                                  | Cost |
+| :--------------------------------------------------------- | :----------------------------------------------------- | :--- |
+| Individuals                                                | Use · modify · redistribute, including commercial use  | Free |
+| Organizations of **250 or fewer** people (with affiliates) | Same as above — no request needed                      | Free |
+| Organizations of **more than 250** people                  | Ask for permission at finfra@gmail.com                 | Free (with permission) |
+| The name "fpm", its icon, "Powered by finfra.kr"           | [Trademark Policy](TRADEMARK.md) — a modified fork must be renamed | Free within the policy |
+| Versions up to and including v0.8.3                        | PolyForm Noncommercial 1.0.0 (as distributed at the time) | — |
 
-fpm ships no official binaries, so there are no separate distribution terms.
+"People" counts employees and independent contractors of your organization and its affiliates
+(more than 50% control). fpm ships no official binaries, so there are no separate distribution terms.
+
+## Requesting permission (more than 250 people)
+
+Email **finfra@gmail.com** with your organization's name and approximate headcount. Permission is
+granted free of charge; it helps us know who uses fpm and offer support where it matters.
 
 # Paid Support & Consulting
 
