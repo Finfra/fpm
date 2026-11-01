@@ -229,7 +229,7 @@ fCapture is open source under the MIT License.
 | :--- | :--- |
 | [LICENSE](LICENSE) · [LICENSE_ko.md](LICENSE_ko.md) | Finfra Community License 1.0 full text (binding) · Korean reference translation |
 | [NOTICE](NOTICE) | Attribution notice to keep when redistributing (LICENSE §4(a)) |
-| [TRADEMARK.md](TRADEMARK.md) | Use of the name "fpm", its icon and "Powered by finfra.kr" — forks must be renamed |
+| [TRADEMARK.md](TRADEMARK.md) | Use of the name "fpm", its icon and "Powered by finfra.kr" — forks must be renamed. Brand assets (icons, logos) are © Finfra Co., Ltd., all rights reserved (LICENSE §4(c)) |
 | [COMMERCIAL.md](COMMERCIAL.md) | Who is free, how to ask for permission, paid support & consulting |
 
 > Versions up to and including **v0.8.3** were distributed under the PolyForm Noncommercial License 1.0.0; those copies keep that license. Later versions are under the Finfra Community License 1.0.

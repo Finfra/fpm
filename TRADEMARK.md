@@ -39,11 +39,24 @@ in any jurisdiction:
   that suggests they come from or are endorsed by the Licensor.
 * Alter the logo, or combine the Marks with other marks.
 
+## Brand assets — all rights reserved
+
+Finfra Co., Ltd. is a legal entity and owns the copyright in its brand assets. The
+following are **not** licensed under LICENSE (Finfra Community License 1.0); Finfra Co., Ltd. reserves all
+rights in them:
+
+* the icons, logos, banners and other artwork of the Marks — in this repository,
+  `services/hub/fpm-icon.png` and the product icons under `img/`
+* any other Finfra icon or logo image, wherever it appears in this repository
+
+You may keep these files only in **unmodified** copies and official builds. Forks,
+modified versions and source builds must not include them and must use their own artwork.
+
 ## Notes
 
-* This policy covers trademarks only. Copyright in the source code is governed by
-  LICENSE (Finfra Community License 1.0). fpm has no official binary distribution and
-  no theme assets, so no separate distribution terms or theme license apply.
+* Copyright in the source code is governed by LICENSE (Finfra Community License 1.0).
+  The brand assets listed above are excluded from that license (LICENSE §4(c)). fpm has
+  no official binary distribution, so no separate distribution terms apply.
 * Nothing here restricts uses that applicable trademark law permits regardless of
   this policy (nominative and descriptive fair use).
 * This policy is governed by the laws of the Republic of Korea. The Licensor reserves
