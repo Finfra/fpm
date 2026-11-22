@@ -16,7 +16,8 @@ fpm 은 **[Finfra Community License 1.0](LICENSE_ko.md)** 을 따릅니다.
 | **250인 이하** 조직(계열사 포함)             | 위와 같음 — 신청 불필요                            | 무료 |
 | **250인 초과** 조직                          | finfra@gmail.com 으로 허락 요청                    | 무료(허락 시) |
 | 이름 "fpm"·아이콘·"Powered by finfra.kr" 문구 | [상표 정책](TRADEMARK.md) — 수정한 포크는 이름을 바꿔야 함 | 정책 범위 안에서 무료 |
-| v0.8.3 까지 배포된 버전                      | PolyForm Noncommercial 1.0.0 (배포 당시 조건)      | — |
+| v0.8.2 이하 배포된 버전                      | PolyForm Noncommercial 1.0.0 (배포 당시 조건)      | — |
+| v0.8.3 배포본                                | Apache License 2.0 (배포 당시 조건)                | — |
 
 인원은 조직과 계열사(지분 50% 초과 지배)의 직원·독립 계약자를 합산합니다. fpm 은 공식 바이너리를 배포하지 않으므로 별도의 배포본 약관이 없습니다.
 

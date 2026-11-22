@@ -10,5 +10,6 @@ organizations may use it free of charge with permission (finfra@gmail.com).
 trademarks of Finfra Co., Ltd. (https://finfra.kr). Use of these marks is governed by
 TRADEMARK.md and is not granted by the LICENSE.
 
-Versions up to and including v0.8.3 were distributed under the PolyForm
-Noncommercial License 1.0.0; those copies remain under that license.
+Versions up to and including v0.8.2 were distributed under the PolyForm
+Noncommercial License 1.0.0, and v0.8.3 under the Apache License 2.0; those
+copies remain under the license they were distributed under.

@@ -232,4 +232,4 @@ fCapture 는 MIT 오픈소스입니다.
 | [TRADEMARK.md](TRADEMARK.md) | 이름 "fpm"·아이콘·"Powered by finfra.kr" 사용 범위 — 포크는 이름을 바꿔야 함. 아이콘·로고 등 브랜드 자산은 핀프라(Finfra Co., Ltd.) 저작물로 모든 권리 유보(LICENSE §4(c)) |
 | [COMMERCIAL_ko.md](COMMERCIAL_ko.md) | 무료 대상·허락 요청 방법·유료 지원·컨설팅 안내 |
 
-> **v0.8.3 까지** 배포된 버전은 PolyForm Noncommercial License 1.0.0 으로 배포되었고 그 사본은 해당 라이선스를 유지합니다. 이후 버전은 Finfra Community License 1.0 입니다.
+> **v0.8.2 이하** 는 PolyForm Noncommercial License 1.0.0, **v0.8.3** 은 Apache License 2.0 으로 배포되었고 그 사본은 배포 당시 라이선스를 유지합니다. **v0.8.4 이상** 은 Finfra Community License 1.0 입니다.

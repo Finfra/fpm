@@ -56,4 +56,4 @@ hub/dashboard 구동 스택 + pm/cdf 핵심만 선별. 개인 환경 의존(ma �
 
 # 라이선스
 
-Finfra Community License 1.0 — 개인과 250인 이하 조직은 상업 사용 포함 무료, 250인 초과 조직은 finfra@gmail.com 허락 시 무료. 이름·로고는 상표 정책(`TRADEMARK.md`), 허락 요청·지원·컨설팅은 `COMMERCIAL.md`. v0.8.3 까지 배포된 버전은 PolyForm Noncommercial 1.0.0 조건 유지.
+Finfra Community License 1.0 — 개인과 250인 이하 조직은 상업 사용 포함 무료, 250인 초과 조직은 finfra@gmail.com 허락 시 무료. 이름·로고는 상표 정책(`TRADEMARK.md`), 허락 요청·지원·컨설팅은 `COMMERCIAL.md`. v0.8.2 이하 배포본은 PolyForm Noncommercial 1.0.0, v0.8.3 배포본은 Apache-2.0 조건 유지.

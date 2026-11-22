@@ -15,7 +15,8 @@ date: 2026.11.01
 | 대상                         | 라이선스                                                           | 참고                                                       |
 | :--------------------------- | :----------------------------------------------------------------- | :--------------------------------------------------------- |
 | fpm 소스 (저장소 전체)       | Finfra Community License 1.0 — 이 문서                             | 이름·로고는 [TRADEMARK.md](TRADEMARK.md). 공식 바이너리 배포가 없어 별도 배포본 약관 없음 |
-| v0.8.3 까지 이미 배포된 버전 | PolyForm Noncommercial 1.0.0 — 배포 당시 조건 유지(소급 변경 없음) | v0.8.4 부터 Finfra Community License 1.0                   |
+| v0.8.2 이하 이미 배포된 버전 | PolyForm Noncommercial 1.0.0 — 배포 당시 조건 유지(소급 변경 없음) | v0.8.4 부터 Finfra Community License 1.0                   |
+| v0.8.3 배포본                | Apache License 2.0 — 배포 당시 조건 유지(소급 변경 없음)           | v0.8.4 부터 Finfra Community License 1.0                   |
 
 ## 번역
 

@@ -208,7 +208,7 @@ The public distribution that bundle-installs the global `~/.claude` hub/dashboar
     - forward (default · hook-automatic) / deploy (version bump+tag+push) / reverse (rollback, `--apply` after consent) / policy (edit publication policy)
     - deterministic helpers: `fpm-policy-lib.sh` (parser) · `fpm-guard.sh` (privacy abort) · `fpm-sanitize.sh` (substitution)
     - legacy `fpm-deploy.sh` · `publishable` skill → deprecated shim (Issue158)
-* license: Finfra Community License 1.0 (free for individuals · orgs ≤250 people; larger orgs free with permission) + trademark policy `TRADEMARK.md` · paid support `COMMERCIAL.md` — v0.8.3 and earlier: PolyForm NC
+* license: Finfra Community License 1.0 (free for individuals · orgs ≤250 people; larger orgs free with permission) + trademark policy `TRADEMARK.md` · paid support `COMMERCIAL.md` — v0.8.2 and earlier: PolyForm NC · v0.8.3: Apache-2.0
 
 # fCapture
 ## main

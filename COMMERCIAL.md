@@ -16,7 +16,8 @@ fpm is licensed under the **[Finfra Community License 1.0](LICENSE)**.
 | Organizations of **250 or fewer** people (with affiliates) | Same as above — no request needed                      | Free |
 | Organizations of **more than 250** people                  | Ask for permission at finfra@gmail.com                 | Free (with permission) |
 | The name "fpm", its icon, "Powered by finfra.kr"           | [Trademark Policy](TRADEMARK.md) — a modified fork must be renamed | Free within the policy |
-| Versions up to and including v0.8.3                        | PolyForm Noncommercial 1.0.0 (as distributed at the time) | — |
+| Versions up to and including v0.8.2                        | PolyForm Noncommercial 1.0.0 (as distributed at the time) | — |
+| Version v0.8.3                                             | Apache License 2.0 (as distributed at the time)        | — |
 
 "People" counts employees and independent contractors of your organization and its affiliates
 (more than 50% control). fpm ships no official binaries, so there are no separate distribution terms.
