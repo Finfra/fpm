@@ -1035,7 +1035,7 @@ def cross_step(prj, role, by, con=None):
 
     종전엔 «팀» 판정 축이 3벌이었다 — dispatch 는 대상 prj 를 cwd 로만 정해 그 prj 자리 개체를 고른 뒤 `loan_reject` 가
     «차용 필요» 로, staffing 은 `--prj` 를 요청 팀장 prj 와 대조하지 않아 `ladder_step` team 이 «팀장이 배분» 으로 거부했다
-    (서로 떠넘김 — 2026-10-05 prj8 팀장 → prj1 일). 차용은 **내 prj 일**에 다른 팀 개체를 빌리는 것이고, 남의 prj 일은
+    (서로 떠넘김 — 2026-10-05 prj3a 팀장 → prj1 일). 차용은 **내 prj 일**에 다른 팀 개체를 빌리는 것이고, 남의 prj 일은
     작업 경계(F5)상 그 prj 팀장이 배분한다.
     대상: 요청자가 팀장(`lead`) · 일의 prj 해소 · 관리직 아닌 직능 · 요청 팀장의 팀(`team_prj`) ≠ 일의 prj.
     반환 None(대상 밖) 또는 `{step: cross, prj, role, by, by_prj, lead, to, next, reason}` — `to` 는 그 prj 재직 팀장,

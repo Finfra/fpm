@@ -426,7 +426,7 @@ def judge_version(cmd, ctx):
             continue
         target = os.path.join(cwd, os.path.expanduser(paths[-1])) if paths else cwd
         if _vg_guarded(target):
-            return ("deny", "[pre-commit 우회 차단 — prj1#Issue612] `%s` — 이 저장소는 버전 가드 대상(prj1·prj3·prj8)이라 "
+            return ("deny", "[pre-commit 우회 차단 — prj1#Issue612] `%s` — 이 저장소는 버전 가드 대상(prj1·prj3·prj3a)이라 "
                             "pre-commit 을 건너뛰면 사람 승인 없는 버전 변경이 들어간다. 훅이 막으면 사유를 해소한다 — "
                             "버전 변경이면 %s" % (frag, VG_HOW))
     return None

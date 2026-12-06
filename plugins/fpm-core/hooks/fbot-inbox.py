@@ -971,7 +971,7 @@ def defer(from_bot="", from_session="", body="", transcript="", spawn=True, stat
       완료 보고가 엉뚱한 배분에 붙었다(미완 배분이 «완료» 로 보이는 침묵 실패). 존재·소유(worker_bot_id)가 어긋나면 fail-loud.
       `status` 를 주는데 열린(open·blocked) 배분이 ≥2 이고 `dispatch` 가 없으면 거부하고 후보 id 를 낸다. 1개 이하면 현행.
     `note`(prj3#Issue951) — 본문 **앞**에 붙이는 표지. Stop 가드가 «미완 백그라운드를 남기고 퇴근» 을 알릴 때 쓴다 — 몸체의
-      마지막 말(«끝나면 알림이 온다»)만 올라가면 매니저는 진행 중으로 읽는다(2026-10-05 prj8 실발생). 마지막 말이 없어도 표지만으로 보낸다.
+      마지막 말(«끝나면 알림이 온다»)만 올라가면 매니저는 진행 중으로 읽는다(2026-10-05 prj3a 실발생). 마지막 말이 없어도 표지만으로 보낸다.
     """
     if status is not None:
         allowed = _state().REPORT_STATUSES   # 어휘 정본 fbot-state(prj3#Issue929) — fbot-lead sweep 이 같은 값을 읽는다

@@ -17,7 +17,7 @@
     (task-notification·/compact 출력 — 실측)는 중단 신호가 아니므로 `tool_result` 만 본다.
 
 미완 백그라운드(prj3#Issue951): `claude -p` 몸체가 Bash `run_in_background`·Monitor 를 걸고 «끝나면 알림이 온다» 며
-    턴을 끝내면 프로세스 종료와 함께 작업이 죽는다(2026-10-05 prj8 R1 `Terminated: 15`). 마지막 assistant 는 정상
+    턴을 끝내면 프로세스 종료와 함께 작업이 죽는다(2026-10-05 prj3a R1 `Terminated: 15`). 마지막 assistant 는 정상
     `end_turn` 이라 normal 로 적혔다. 시작 결과는 있는데 종결 알림·TaskStop 이 없는 작업이 남았으면 interrupted 다.
     같은 판정을 SubagentStop 퇴근 보류(fbot-agent-done.sh, prj3#Issue751_6)와 `-p` 몸체 Stop 가드(pm-do-bg-guard.sh)가 쓴다.
 

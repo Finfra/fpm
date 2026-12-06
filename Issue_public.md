@@ -371,7 +371,7 @@ source_sha: 5f3c6265419866f3c70829e279aae0a2877d844976463e52d07296ba95dac4fc
 * 목적: `/fbot-map` 배너가 «스폰 대기 1건 — 나래 → pm 팀장핀봇 … 출근 대기 413초» 로 떴으나 팀장은 이미 3회 출근해 완료 보고(`defer --status done`)까지 하고 퇴근한 상태였다 — 진행 중 안내로 오독돼 종결 대기(원장 미종결)가 가려진다
 
 ## Issue616: (!) hub 회고 — 각 페이지 점검 → 이슈화 → «나만 쓰는» UI 를 처음 보는 사람도 쓰게 개선 → ego-browser 최종 검증 ✅
-* 목적: hub(`http://127.0.0.1:9876`) 화면이 «아직 나만 쓸 수 있는 수준» — 만든 사람의 맥락(내부 약어·이슈 번호·핀봇 고유어·숨은 클릭 동작)을 알아야 쓸 수 있다. prj8 공개 미러로 나가는 제품 표면이므로 처음 보는 사용자가 안내 없이 쓸 수 있어야 한다 (사용자 지시 2026-10-09, 나래 접수)
+* 목적: hub(`http://127.0.0.1:9876`) 화면이 «아직 나만 쓸 수 있는 수준» — 만든 사람의 맥락(내부 약어·이슈 번호·핀봇 고유어·숨은 클릭 동작)을 알아야 쓸 수 있다. prj3a 공개 미러로 나가는 제품 표면이므로 처음 보는 사용자가 안내 없이 쓸 수 있어야 한다 (사용자 지시 2026-10-09, 나래 접수)
 * 구현 명세:
     * 서버 `plugins/fpm-core/services/hub/server.py`(+ 정적 자원) — 화면 변경은 페이지별 테스트(`services/hub/test_*.py`) red→green 먼저(tdd-playlist-rules)
     * prj3 동반 수정이 생기면 2원 구조(번들 sync) 확인 — 커밋은 각 repo 에서
@@ -468,8 +468,8 @@ source_sha: 5f3c6265419866f3c70829e279aae0a2877d844976463e52d07296ba95dac4fc
     - 소비자 전파 표준 명령에 hub 재기동 포함(systemd 유닛이면 `systemctl --user restart fpm-hub`, 아니면 pid 종료 후 절대경로 기동) + healthz 확인
     - 검증: 격리 클론에서 prj3 라인 불일치 fixture → deploy 선검사 rc≠0
 
-## Issue609: prj8 출고본을 jpc1·host·host 에 배포해 테스트하는 상설 단계 — 출고마다 3대 재설치·hub 재기동·실기동 검증·증거 ✅
-* 목적: prj8(fpm 공개 미러) 출고가 «미러 push» 로 끝나고 소비자 3대(jpc1 Windows·host Linux·host macOS)의 실제 동작은 출고 이슈마다 즉석으로 점검해 왔다. 그래서 공개 0.8.3 의 무결성 FAIL 3/3·jpc1 hub «Loading…» 이 출고 뒤에야 사람 눈으로 잡혔다. **출고 1건 = 3대 배포·테스트 1회** 를 정해진 단계와 증거로 고정한다
+## Issue609: prj3a 출고본을 jpc1·host·host 에 배포해 테스트하는 상설 단계 — 출고마다 3대 재설치·hub 재기동·실기동 검증·증거 ✅
+* 목적: prj3a(fpm 공개 미러) 출고가 «미러 push» 로 끝나고 소비자 3대(jpc1 Windows·host Linux·host macOS)의 실제 동작은 출고 이슈마다 즉석으로 점검해 왔다. 그래서 공개 0.8.3 의 무결성 FAIL 3/3·jpc1 hub «Loading…» 이 출고 뒤에야 사람 눈으로 잡혔다. **출고 1건 = 3대 배포·테스트 1회** 를 정해진 단계와 증거로 고정한다
 * depends: Issue608
 * 구현 명세:
     - 단계(머신별, host 에서 원격 실행): ① plugin **재설치**(같은 번호 재출고는 `plugin update` 무효) + 클론 갱신 ② 상주 hub 재기동(systemd 면 `systemctl --user restart fpm-hub`, 아니면 pid 종료 후 절대경로 기동) ③ `check.sh` 무결성 PASS ④ `/healthz`·`/boards` 200 ⑤ P1 TDD(FAIL 0, jpc1 symlink 환경 예외 명시) ⑥ hub 홈 화면 캡처(ego)
@@ -484,7 +484,7 @@ source_sha: 5f3c6265419866f3c70829e279aae0a2877d844976463e52d07296ba95dac4fc
     - 번호 결정 뒤 런북 `_doc_work/plan/release-ship-3os_plan.md` S0~S9 (prj1·prj3 동반) — S6 소비자는 재설치·hub 재기동
     - 검증: 3대 `check.sh` 무결성 PASS · jpc1 `/boards` 200·홈 정상(ego) · P1 FAIL 0(jpc1 symlink 환경 제외)
 
-## Issue612: 버전 번호 변경 가드레일 — prj1·prj3·prj8 의 VERSION 변경·번호 상향 출고는 사람이 터미널에서 남긴 승인 기록이 있어야만 (해결: 2026-10-05, commit: <commit>, prj3 <commit>) ✅
+## Issue612: 버전 번호 변경 가드레일 — prj1·prj3·prj3a 의 VERSION 변경·번호 상향 출고는 사람이 터미널에서 남긴 승인 기록이 있어야만 (해결: 2026-10-05, commit: <commit>, prj3 <commit>) ✅
 * 목적: prj1·3·8 은 한 번호로 묶여 출고된다(lockstep). 세션이 «사용자 지시» 표기만으로 0.8.3 → 0.8.4 를 올리고 출고하고 0.8.5 라인까지 연 사고(prj3#Issue973)를 구조로 막는다. 다른 프로젝트의 무승인 minor 상향은 건드리지 않는다
 * depends: prj3#Issue973
 * 구현 명세:
@@ -535,7 +535,7 @@ source_sha: 5f3c6265419866f3c70829e279aae0a2877d844976463e52d07296ba95dac4fc
     - 검증(TDD red 먼저): [mcp/tests](mcp/tests) 에 «협상 버전 2026-07-28 이면 모든 result 에 `resultType`» 단언 → red → green · 실측: 대화형 세션 `/mcp` 에서 두 서버 ✔ 도구 수 표시
     - prj3 사본 동기: aoa-mq 설정이 `~/.claude/mcp/aoa-mq/server.py` 를 가리키므로 prj1 → prj3 동기까지 해야 해소(prj3 커밋은 보고)
 
-## Issue598: prj8 v0.9.0 R1 재실패(2회차) 원인 제거 — 번들 표류 경합·release-run-remote 하네스 차이 (해결: 2026-10-05, commit: <commit>) ✅
+## Issue598: prj3a v0.9.0 R1 재실패(2회차) 원인 제거 — 번들 표류 경합·release-run-remote 하네스 차이 (해결: 2026-10-05, commit: <commit>) ✅
 * 목적: Issue597 로 닫은 R1 fail 2건이 후보 `<commit>` 에서 그대로 재발했다. 재동기·«일과성 추정»으로 닫지 말고 원인을 실측으로 확정해 제거한다
 * depends: Issue597
 * 구현 명세:
@@ -546,8 +546,8 @@ source_sha: 5f3c6265419866f3c70829e279aae0a2877d844976463e52d07296ba95dac4fc
     - 결과: 격리 worktree(R1 하네스)에서 deploy 16/16·`test_run_remote.sh` 33/33·핀 테스트 5/5 PASS(반복 시 `--check` 10회 중 1회 표류 2건 일과성 관측 — 재현 못 함, 핀 기준 판정으로 갱신된 뒤 9/9 clean). 후속: 재출고 커밋에 `release-gates.yml` 포함
     - 진행: ② 원인 확정 = R1 하네스가 주입한 `FPM_RELEASE_CANDIDATE` 를 테스트가 상속(fixture 에 없는 SHA → rc 2, 20건) · 수리 = 테스트 env 격리. ① 수리 = 번들 동기 핀(`data/releases/bundle-live-ref`)·R1 핀 기준 판정 (`_doc_arch/fpm-release-gate.md` «번들 동기 핀»). 오진 경로 `_doc_work/debug_TECH.md` 2026-10-05
 
-## Issue597: prj8 v0.9.0 출고 R1 fail 2건 수리 — deploy-chain-integrity·release-run-remote ✅
-* 목적: prj8 미러 출고(H:배포 승인 mq `<commit>-224248-001`)가 prj1 R1 게이트(dev-playlist-green)에서 차단됐다. 두 테스트를 원인 수리로 개별 green 으로 만든다
+## Issue597: prj3a v0.9.0 출고 R1 fail 2건 수리 — deploy-chain-integrity·release-run-remote ✅
+* 목적: prj3a 미러 출고(H:배포 승인 mq `<commit>-224248-001`)가 prj1 R1 게이트(dev-playlist-green)에서 차단됐다. 두 테스트를 원인 수리로 개별 green 으로 만든다
 * 구현 명세:
     - 각 fail 의 원인을 환경 vs 코드로 실측 확정 → 원인 수리 (환경 원인이면 근거와 함께 `_doc_work/debug_TECH.md` 기록)
     - 검증: `bash tdd/run-tdd.sh --only deploy` 와 `bash scripts/test_run_remote.sh` 가 개별 전부 PASS
@@ -596,12 +596,12 @@ source_sha: 5f3c6265419866f3c70829e279aae0a2877d844976463e52d07296ba95dac4fc
     - prj1 자기 몫: `data/template/CLAUDE.md:7`·`.claude/skills/pm/SKILL.md:141`·`plugins/fpm-core/skills/fpm-pm/SKILL.md`(+ fpm 미러 동기)·`data/claude_forNewServer/CLAUDE.md` 의 옛 경로 → `___oracle`. `Projects_map.md:206` click href 는 재렌더로. `~/.claude/.hub-projects-cache` 는 `hub-scope.sh` 재생성 확인
     - 팬아웃(승인 후): 각 repo CLAUDE.md/AGENTS.md 의 `# 스키마 정본` 1줄 + license 링크 — 대상 목록은 prj6 세션 도구 출력 `~/.claude/projects/-Users-user--git----architect/<commit>-1a01-4df1-9568-<commit>/tool-results/bysvvvud0.txt`(repo 별 건수). 과거 기록(Issue_OLD·report·z_done·htm)은 소급 치환하지 않는다
     - 검증: `rg --hidden --no-ignore -l "___architect" ~/_git ~/_doc -g '!**/htm/**' -g '!*.jsonl' -g '!**/_doc_work/report/**' -g '!**/z_done/**' -g '!**/*_OLD.md'` 가 prj6 자기 기록(구 이름 명시) 외 0건 → symlink 제거
-    - 승인 범위(총괄 C 결정 `fbotev-<commit>-<commit>`, 원 요청 `fbotreq-<commit>-<commit>` 사용자 지시): ① 타 repo 팬아웃 기계 치환·repo 별 커밋 **승인** ③ 호환 symlink 제거 **승인** — 위 검증 0건 + `old-path-gone` 통과 뒤에만 ② fpm 미러(prj8) 동기는 **보류** — mq `[H:공개]` `<commit>-194056-001` 결정 전 손대지 않는다
+    - 승인 범위(총괄 C 결정 `fbotev-<commit>-<commit>`, 원 요청 `fbotreq-<commit>-<commit>` 사용자 지시): ① 타 repo 팬아웃 기계 치환·repo 별 커밋 **승인** ③ 호환 symlink 제거 **승인** — 위 검증 0건 + `old-path-gone` 통과 뒤에만 ② fpm 미러(prj3a) 동기는 **보류** — mq `[H:공개]` `<commit>-194056-001` 결정 전 손대지 않는다
     - prj1 잔여(같은 배분에 묶음): `Projects_map.htm` 재렌더 · `~/.claude/.hub-projects-cache` 가 `hub-scope.sh` 로 `___oracle` 재생성되는지 확인. prj1 자기 몫은 `<commit>` 로 완료
     - **진행 결과 (2026-10-02, fbot-developer-issue588)**: ① 팬아웃 완료 — 타 repo 24곳 커밋(`<commit>` ___cg · `<commit>` _doc · `<commit>` claudeCloudSession · `<commit>` ___common · `<commit>` finfraHome · `<commit>`·`<commit>`·`<commit>` m2slide · `<commit>` videoStudio · `<commit>` fBoard · `<commit>` fSnippet · `<commit>` fSnippet/_public · `<commit>` fWarrange · `<commit>` fWarrange/_public · `<commit>` fGoogleSheet · `<commit>` fQRGen · `<commit>` social · `<commit>` dockers · `<commit>` fBanner · `<commit>` fSnippetWinv-basic · `<commit>` f-claude-plugins · `<commit>` fCapture · `<commit>` Karabiner/n2sh). 타 세션 미커밋분은 HEAD blob 치환 → 인덱스 직접 갱신으로 비혼입. 실측이 «35곳» 을 넘어 약 60 파일이었고 `~/_git` 밖 n2sh 1곳 추가 발견(tdd `old-path-gone` 이 검출)
     - ③ 완료 — `~/_git/___architect` symlink 제거, `tdd/run.sh old-path-gone` PASS. `Projects_map.htm`·`.hub-projects-cache` 는 이미 `___oracle`(재생성 불필요 확인)
-    - 치환 제외(의도): prj6 자기 기록 · 이력 서술(`___pm`·social Issue.md) · 생성물(`evolved_obs_*`·m2slide `Issue_map.htm`) · 테스트 fixture(`___cg/tdd`·`test_mq_doc_issue565.py`) · fpm 미러(prj8) 전체
-    - **② fpm 미러(prj8) 동기 (2026-10-02 19:5x, 사용자 세션 직접 승인 «편집+repo별 커밋»)**: fpm 6파일(`CLAUDE.md`·`sh/fpm-identity-collect`·`.claude/skills/pm/SKILL.md`·`services/hub/server.py`·`plugins/fpm-core/{services/hub/server.py,skills/fpm-pm/SKILL.md}`) 치환 + `.fpm-integrity.json` 재생성(선행 drift `commands/fpm-hub.md` 1건 흡수) → `<commit>` **로컬 커밋만, push 없음** — 공개(push·deploy)는 mq `<commit>-194056-001` 사용자 결정으로 남긴다
+    - 치환 제외(의도): prj6 자기 기록 · 이력 서술(`___pm`·social Issue.md) · 생성물(`evolved_obs_*`·m2slide `Issue_map.htm`) · 테스트 fixture(`___cg/tdd`·`test_mq_doc_issue565.py`) · fpm 미러(prj3a) 전체
+    - **② fpm 미러(prj3a) 동기 (2026-10-02 19:5x, 사용자 세션 직접 승인 «편집+repo별 커밋»)**: fpm 6파일(`CLAUDE.md`·`sh/fpm-identity-collect`·`.claude/skills/pm/SKILL.md`·`services/hub/server.py`·`plugins/fpm-core/{services/hub/server.py,skills/fpm-pm/SKILL.md}`) 치환 + `.fpm-integrity.json` 재생성(선행 drift `commands/fpm-hub.md` 1건 흡수) → `<commit>` **로컬 커밋만, push 없음** — 공개(push·deploy)는 mq `<commit>-194056-001` 사용자 결정으로 남긴다
     - 2차 보강(같은 세션): 테스트 fixture 도 치환 — `___cg/tdd/test_doc_arch.py`(`<commit>`, 19 tests OK)·`test_mq_doc_issue565.py`(56 passed) · `architect-identity` → `oracle-identity` 문서명 참조(hub `server.py`·`fpm-identity-collect`) · fBoard `tdd/playlist.md`(`<commit>`)·social `visual-scar-inventory.md`(`<commit>`) · hub 로컬 데이터 `data/hub/*.json` 101건(gitignored, 백업 후 치환) · prj1 2차 `<commit>`
     - 커밋 안 한 편집(디스크만): fSnippet `_doc_arch/fsnippet-identity.md`(타 세션 미커밋 변경과 혼재 — 그 세션이 커밋) · 미추적 4파일(m2slide `license-attribution.md`·`m2slide-identity.md` · videoStudio `CLAUDE.md` · social `AGENTS.md`)
     - 최종 검증: 생성물(graphify-out·Issue_map.htm)·이력(Issue*.md·evolved_obs)·prj6 자기 기록 제외 **0건** · symlink 부재 확인 · `Projects_map.htm` 재렌더 0건
@@ -737,19 +737,19 @@ source_sha: 5f3c6265419866f3c70829e279aae0a2877d844976463e52d07296ba95dac4fc
     - 회귀 테스트(red 먼저): `test_mq_render_issue521.js` 계열로 3배지·버튼 조건, `test_mq_doc_issue565.py` 에 정보 행 추가 케이스, [진행]→launch 호출 목(mock) 테스트
     - 실례 2건으로 수용 확인: 113830 → ⏳(재확인 09-29 09:00) · 120452 → [진행] 시 prj16 cwd 에서 기동, 세션 몫 수행 후 🙋 (스크린샷 선정·Connect 제출·privacy 게시)
 
-## Issue543: 출고 TDD 강화 — 격리 worktree R1·G4→R2·네이티브 머신·출고 후 검증 (해결: 2026-09-28, commit: <commit>, <commit>, <commit>, <commit>, <commit> — 잔여 M4·M5 prj8#Issue2 이관) ✅
-* 목적: G3 기록 12/12 `dirty: yes` 로 지금 deploy 하면 G4 가 항상 막힌다. prj8 배포·push 절차와 mac(다른 머신)·linux·win 설치 검증이 출고 전 TDD 로 고정돼 있지 않다(사용자 지적 2·3, prj3#Issue715 정합)
+## Issue543: 출고 TDD 강화 — 격리 worktree R1·G4→R2·네이티브 머신·출고 후 검증 (해결: 2026-09-28, commit: <commit>, <commit>, <commit>, <commit>, <commit> — 잔여 M4·M5 prj3a#Issue2 이관) ✅
+* 목적: G3 기록 12/12 `dirty: yes` 로 지금 deploy 하면 G4 가 항상 막힌다. prj3a 배포·push 절차와 mac(다른 머신)·linux·win 설치 검증이 출고 전 TDD 로 고정돼 있지 않다(사용자 지적 2·3, prj3#Issue715 정합)
 * depends: prj3#Issue726
 * 구현 명세:
     - M0 격리 worktree 실행기(기록은 본 작업트리로) → M1 드라이버 `tdd/run-release.sh`·md 증거 → M2 R2 배선 → M3 원격 러너(laptop·gpu-server) → M4 win11 → M5 P1~P3
     - 검증: 각 마일스톤 red 재현 후 green (task 파일 완료 조건)
 
-## Issue556: fpm-core Apache-2.0 번들 전파(prj8·prj20) + prj20 README 예외 줄 교체 — Issue550 후속 (해결: 2026-09-28, commit: <commit>, <commit> — 잔여 prj8#Issue1·prj20#Issue13 이관) ✅
+## Issue556: fpm-core Apache-2.0 번들 전파(prj3a·prj20) + prj20 README 예외 줄 교체 — Issue550 후속 (해결: 2026-09-28, commit: <commit>, <commit> — 잔여 prj3a#Issue1·prj20#Issue13 이관) ✅
 * 목적: Issue550 이 원천 `plugins/fpm-core/.claude-plugin/plugin.json` 을 Apache-2.0 으로 고쳤지만 미러 2곳은 아직 PolyForm NC 다. 전파는 원천에서만 한다(미러 직접 수정 금지 — Issue550 상세). forward 는 `release/*` 에서 G2 dry-run 이라 이 세션에서 반출할 수 없었다
 * depends: Issue550
 * 구현 명세:
     - 트리거: fpm 다음 출고(main 병합 + forward/deploy)
-    - 검증: prj8·prj20 사본의 `plugin.json` `license` = `Apache-2.0` · `gen-integrity-manifest.sh --check --bundle <미러>/plugins/fpm-core` OK · prj20 README 예외 줄 교체
+    - 검증: prj3a·prj20 사본의 `plugin.json` `license` = `Apache-2.0` · `gen-integrity-manifest.sh --check --bundle <미러>/plugins/fpm-core` OK · prj20 README 예외 줄 교체
 
 ## Issue572: 핀봇 비실행 원칙 prj1 측 — fbot 데이터 번들 동기(조직 선언 스윕·신설 매뉴얼 seed) + hub 카드 요청 버튼 관리직 한정 (prj3#Issue757 추적) (해결: 2026-09-28, commit: <commit>, <commit>)
 * 목적: prj3#Issue757(총괄·팀장은 일을 직접 하지 않는다 — 사람 지시는 총괄·팀장만 받는다) 의 prj1 측. 사용자 승인(2026-09-28 «승인함 진행. 단, prj1의 세션 검토»)
@@ -871,12 +871,12 @@ source_sha: 5f3c6265419866f3c70829e279aae0a2877d844976463e52d07296ba95dac4fc
     - TDD: red — 12 FAIL(payload inbox 키·배지 data-go·패널 부재) → 실측 후 2단언 추가 red 2 → green 14 passed · 기존 hub 테스트 4종 135·274·16·6 passed
     - 실측(ego-browser): `scrollIntoView({behavior:"smooth"})` 는 2초 뒤에도 0px — 즉시 스크롤로 교체. 요약 바가 SSE·폴링마다 5초 1회 교체돼 클릭 순간 요소가 바뀜 — 직전 문자열과 같으면 건너뜀(6초 0회). 원장 무변경 클라이언트 주입으로 목록 렌더·행 클릭(`sel=hq/hq-chief-1&job=…`) 확인
 
-## Issue550: `Projects.md` license 열 신설 + prj8 fpm PolyForm NC → Apache-2.0 (prj6#Issue17 집행) ✅
+## Issue550: `Projects.md` license 열 신설 + prj3a fpm PolyForm NC → Apache-2.0 (prj6#Issue17 집행) ✅
 * 목적: prj6 정본(license-profiles.md)의 집행 두 건 — 레지스트리 열은 prj1 소유(조항 1)이고, fpm 은 Issue.md 없는 공개 미러라 이슈를 여기 둔다
 * 구현 명세:
     - 검증: `Projects.md` 소비처 파서 정상 · fpm 파일 5종 존재 · README 절 링크
     - 금지: `git push`(두 repo 모두 사용자가 push) · 기존 태그 변경
-    - `Issue.md` 는 `sh/issue-tx.py stage --issues <N>` / `check` 경유 · 커밋 2건(prj1 hash · prj8 hash 둘 다 기록) 후 ✅ 이동
+    - `Issue.md` 는 `sh/issue-tx.py stage --issues <N>` / `check` 경유 · 커밋 2건(prj1 hash · prj3a hash 둘 다 기록) 후 ✅ 이동
 
 ## Issue555: /mq 잡 탭 — 스텝을 2열로 독립(잡 | 스텝 | 최근 · 걸린 곳 | 액션) ✅
 * 목적: 사용자 지적(2026-09-27, Issue554 반영 직후) — *"스텝은 두번째 컬럼으로 독립, 첫번째 컬럼에 내용이 너무 많음"*. Issue554 로 설명·상태 표시를 옮겼어도 1열에 이름 줄·스텝 칩·메타 줄이 남아 있다
@@ -1082,12 +1082,12 @@ source_sha: 5f3c6265419866f3c70829e279aae0a2877d844976463e52d07296ba95dac4fc
     - 검증: `test_fbot_map_issue402.py` 에 work 분류 단위 테스트(gate·stale·unaccepted·directed·recent 밖 제외) 추가, 전체 통과(기존 실패 1건 `botNameLink` 홈 렌더는 무관 — 그대로면 명시). ego-browser 로 `/fbot-map?tab=board` 전체·`#sel=scope:3`·카드 클릭 3장 캡처해 `_doc_work/report/` 에 첨부
     - 후속(별도): prj3 `fbot-lead.py defer --reason` 로 `deferred` 상태 신설 — `~/.claude/Issue.md` 등록 (나래 담당)
 
-## Issue512: 공개 미러(prj8)가 «origin 이 없다» 고 선언한 `doc-base.yml` 을 들고 있다 — 선언이 forward 로 흘러간 사본이다 ✅
-* 목적: [`sh/doc-base-check.sh --all`](sh/doc-base-check.sh) 가 **🚨 불일치 1건**을 낸다 — `7 ~/_git/__all/fpm  allow 인데 추적 0 (files 1) — 백업 없음`. 겉보기에는 prj8 의 `.gitignore` 문제지만, 원인은 **`_doc_base/` 추적 선언이 repo 마다 달라야 하는데 prj1 것이 미러로 복제되고 있다**는 구조다
+## Issue512: 공개 미러(prj3a)가 «origin 이 없다» 고 선언한 `doc-base.yml` 을 들고 있다 — 선언이 forward 로 흘러간 사본이다 ✅
+* 목적: [`sh/doc-base-check.sh --all`](sh/doc-base-check.sh) 가 **🚨 불일치 1건**을 낸다 — `7 ~/_git/__all/fpm  allow 인데 추적 0 (files 1) — 백업 없음`. 겉보기에는 prj3a 의 `.gitignore` 문제지만, 원인은 **`_doc_base/` 추적 선언이 repo 마다 달라야 하는데 prj1 것이 미러로 복제되고 있다**는 구조다
 * depends: Issue497
 * 구현 명세:
     - ① **원인 제거(prj1 몫)**: [`data/publishable-policy.yml`](data/publishable-policy.yml) `exclude[]` 에 `.claude/doc-base.yml` 추가 — 미러가 자기 선언을 소유하게 한다. 주석에 «repo 고유 판단이라 동기 대상이 아님» 을 남길 것
-    - ② **증상 제거(prj8 몫 · 승인 필요)**: prj8 `.claude/doc-base.yml` 을 `tracking: deny` + 근거 «공개 origin 을 가진 미러 — 유출 경로가 실재한다» 로 교정. 그러면 `.gitignore:10` 과 선언이 일치해 🚨 가 해소된다
+    - ② **증상 제거(prj3a 몫 · 승인 필요)**: prj3a `.claude/doc-base.yml` 을 `tracking: deny` + 근거 «공개 origin 을 가진 미러 — 유출 경로가 실재한다» 로 교정. 그러면 `.gitignore:10` 과 선언이 일치해 🚨 가 해소된다
     - ③ ①만으로는 🚨 가 안 꺼진다 — ② 까지 가야 끝난다. ① 을 먼저 넣지 않으면 ② 가 다음 forward 에 되돌아간다. **순서는 ① → ②** 다
     - ④ 판정 SSOT [`_doc_arch/gitignore-policy.md`](_doc_arch/gitignore-policy.md) 에 «미러 repo 의 기본값은 deny» 를 1줄 명문화할지 함께 결정
     - ⑤ 검증: `bash sh/doc-base-check.sh --all` 이 `🚨 불일치 0 건` 을 낼 것
@@ -1125,7 +1125,7 @@ source_sha: 5f3c6265419866f3c70829e279aae0a2877d844976463e52d07296ba95dac4fc
     - ③ 값은 **128** — macOS `kern.ipc.somaxconn` 이 128 이라 더 올려도 커널이 깎는다(실측 `sysctl kern.ipc.somaxconn: 128`)
     - ④ bind 지점(`for _h in BIND_HOSTS`)의 `ThreadingHTTPServer(...)` 호출을 `HubHTTPServer(...)` 로 바꾸고, 중복이 된 `_s.daemon_threads = True` 줄은 제거한다
     - ⑤ 검증: 재기동 후 `SYN_RCVD` 가 5에 고정되지 않을 것 · `curl -m 3` 10회 전건 200 · `time_connect` < 10ms · 병렬 12 요청 전건 성공
-    - ⑥ `services/hub` 는 `plugins/fpm-core/services/hub` 로의 **심볼릭 링크**라 사본이 2벌이 아니다(md5 일치 확인). 공개 미러(prj8 fpm) 전파는 [fpm-sync](.claude/skills/fpm-sync/SKILL.md) 의 별도 결정
+    - ⑥ `services/hub` 는 `plugins/fpm-core/services/hub` 로의 **심볼릭 링크**라 사본이 2벌이 아니다(md5 일치 확인). 공개 미러(prj3a fpm) 전파는 [fpm-sync](.claude/skills/fpm-sync/SKILL.md) 의 별도 결정
 
 ## Issue510: peacock 팔레트 전수 재배정 — 52색을 거리 50 공간으로 다시 깐다 ✅
 * 목적: [Issue494](Issue.md) 가 색 공간 설계를 확정했다(채도 축 · 명도 가드 유지 · 거리 40 규칙). 남은 것은 **기존 52색을 그 공간으로 옮기는 실행**이다. 현재 최근접 거리 중앙값 25.6 · 최소 11.3 이고, 빈 팔레트로 다시 깔면 **거리 50 이상 76색**이 가능하므로 목표(중앙값 40·최소 30)를 크게 넘는다
@@ -1345,7 +1345,7 @@ source_sha: 5f3c6265419866f3c70829e279aae0a2877d844976463e52d07296ba95dac4fc
 * depends: Issue223, Issue237, Issue250
 
 ## Issue461: 공개 마켓 repo 는 sanitize 미적용 — 미러와 위생 정책 비대칭 + 유물 태그 ✅
-* 목적: 미러(prj8)는 sanitize 를 거치는데 마켓 repo(prj20)로 가는 `do_publish` 는 **정본을 무치환 rsync** 한다. 공개 repo 에 내부 호스트명이 그대로 게시되는 상태
+* 목적: 미러(prj3a)는 sanitize 를 거치는데 마켓 repo(prj20)로 가는 `do_publish` 는 **정본을 무치환 rsync** 한다. 공개 repo 에 내부 호스트명이 그대로 게시되는 상태
 * 구현 명세:
     - 위생 정책을 어느 쪽으로 통일할지 **먼저 결정** — ⓐ 마켓도 sanitize 적용 vs ⓑ 내부 호스트명을 공개 허용으로 명문화
     - 유물 태그 삭제는 **사용자 승인 필수**(원격 ref 파괴 — `input-interpretation-rules` 예외 아님)
@@ -1381,7 +1381,7 @@ source_sha: 5f3c6265419866f3c70829e279aae0a2877d844976463e52d07296ba95dac4fc
 * 구현 명세: 해당 sed 호출에 `LC_ALL=C` 접두(또는 파싱을 python 으로) + host 재실측으로 WARN 0 확인
 
 ## Issue441: `INSTALL.md` 가 prj1 ↔ 미러로 갈라졌다 — 미러 쪽이 더 최신이다 ✅
-* 목적: host 설치 테스트 중 `INSTALL.md` 의 요구사항 절을 보강하려다 발견했다. **미러(prj8)에는 있고 prj1 에는 없는 내용**이 있다 — SSOT 가 하위 사본보다 낡았다
+* 목적: host 설치 테스트 중 `INSTALL.md` 의 요구사항 절을 보강하려다 발견했다. **미러(prj3a)에는 있고 prj1 에는 없는 내용**이 있다 — SSOT 가 하위 사본보다 낡았다
 * 구현 명세:
     - ⓐ 두 판본을 **대조**해 미러에만 있는 개선을 prj1 으로 역류시킨다 (i18n 짝 `INSTALL_ko.md` 동반)
     - ⓑ 역류 후 sync 로 재배포해 **양쪽이 같은 내용**임을 확인한다
@@ -1399,7 +1399,7 @@ source_sha: 5f3c6265419866f3c70829e279aae0a2877d844976463e52d07296ba95dac4fc
     - ⓔ 폼 구조에 과하게 기대지 않는다 — 폼 HTML 은 Claude 생성이라 class 가 어긋날 수 있다. `legend` 가 있는 `fieldset` 이면 붙인다
 
 ## Issue449: aoa 정책 템플릿이 정본·미러 두 벌로 갈라진다 — 동기 수단도 검사도 없다 ✅
-* 목적: Issue447 처리 중 실측으로 드러났다. `data/aoa/policy.default.yml` 이 **정본(prj1)과 미러(prj8) 양쪽에 각각 존재**하는데, `publishable-policy.yml` 의 `exclude[]` 에 `data/aoa/` 가 있어 forward 가 이 파일을 전송하지 않는다. 즉 **한쪽을 고쳐도 다른 쪽은 영원히 모른다**
+* 목적: Issue447 처리 중 실측으로 드러났다. `data/aoa/policy.default.yml` 이 **정본(prj1)과 미러(prj3a) 양쪽에 각각 존재**하는데, `publishable-policy.yml` 의 `exclude[]` 에 `data/aoa/` 가 있어 forward 가 이 파일을 전송하지 않는다. 즉 **한쪽을 고쳐도 다른 쪽은 영원히 모른다**
 * depends: Issue447
 * 구현 명세:
     - ⓐ 세 안 중 택일 — ① 템플릿을 `data/aoa/` **밖**으로 옮긴다(`data/template/` 등. 런타임 디렉토리와 배포 자산을 분리 — 뿌리 제거) ② `exclude[]` 를 `data/aoa/` → 런타임 산출물 개별 항목으로 좁힌다(신규 산출물 자동 노출 갭 발생) ③ 정책 스키마에 `!` 재포함을 도입해 rsync `--include` 로 변환(엔진 변경 — `_commit_is_exclude_only` 등 다른 소비처 영향 검토 필요)
@@ -1514,7 +1514,7 @@ source_sha: 5f3c6265419866f3c70829e279aae0a2877d844976463e52d07296ba95dac4fc
     - ⓑ `fpm.sh` 의 **source rc 를 계약으로 고정** — 말미에 명시적 성공을 둔다. 부트스트랩의 rc 가 "마지막 선택 파일의 존재 여부" 에 좌우되면 안 된다. ⓐ 만으로는 `source fpm.sh && …` 를 쓰는 다른 소비자가 같은 함정에 빠진다
 
 ## Issue421: 미러에 릴리스 브랜치를 두면 F5-0 가드와 충돌한다 ✅
-* 목적: prj8 미러를 `release/0.8.0` 으로 체크아웃한 상태에서 `forward` 를 돌리면 **F5-0 가드가 차단**한다(*"미러 상주 브랜치는 main 하나다"*). 릴리스 라인을 6곳에 맞추라는 운영 요구와, 미러를 단일 브랜치로 묶는 가드가 **서로를 배제**한다. 이번(Issue420)에는 두 브랜치가 같은 커밋이라 `main` 전환 → forward → `release/*` 를 main 으로 이동해 넘겼지만, **수동 3단계를 매번 반복**해야 하고 잊으면 미러 브랜치가 갈라진다
+* 목적: prj3a 미러를 `release/0.8.0` 으로 체크아웃한 상태에서 `forward` 를 돌리면 **F5-0 가드가 차단**한다(*"미러 상주 브랜치는 main 하나다"*). 릴리스 라인을 6곳에 맞추라는 운영 요구와, 미러를 단일 브랜치로 묶는 가드가 **서로를 배제**한다. 이번(Issue420)에는 두 브랜치가 같은 커밋이라 `main` 전환 → forward → `release/*` 를 main 으로 이동해 넘겼지만, **수동 3단계를 매번 반복**해야 하고 잊으면 미러 브랜치가 갈라진다
 * 구현 명세:
     - ① **판정 먼저** — ⓐ 미러는 `main` 만 두고 릴리스 라인은 **정본·prj3 에만** 두는가, ⓑ 미러도 `release/*` 를 갖되 F5-0 이 `main` + `release/*` 를 함께 허용하는가
     - ② ⓐ 채택 시 — [`fpm-gitflow.md`](_doc_arch/fpm-gitflow.md) R1~R4 에 *"미러는 릴리스 라인을 갖지 않는다"* 를 명문화하고, 미러의 `release/*` 를 정리

@@ -77,7 +77,7 @@ def build_fixture(tmp):
     server.FBOT_AOA_DIR = aoa
     server.FBOT_ROOT = os.path.join(tmp, "root")
     # 조직(자리·구성 판정)은 실제 ~/.claude 설정을 읽는다 — 픽스처 밖 사실이 새지 않게 고정한다.
-    #   구성 중 = prj7·prj8 (L8 은 구성 중이지만 전원 퇴근 → «그릴 것 없음» 판정 대상)
+    #   구성 중 = prj7·prj3a (L8 은 구성 중이지만 전원 퇴근 → «그릴 것 없음» 판정 대상)
     _info = {"formed": True, "reason": "", "idle_days": 0, "disbanded_at": None}
     server._fbot_org_seats = lambda prj=None: {
         "seats": [], "available": True, "scopes": 2, "title": None,

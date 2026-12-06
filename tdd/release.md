@@ -1,6 +1,6 @@
 ---
 title: fpm 미러 배포 재생목록
-description: prj8 fpm 공개 미러의 출고 검증 선언 — 미러는 prj1 저작본을 받는 수신측이라 자체 출고 게이트를 두지 않는다 (prj3#Issue741 · 글로벌 release-test-rules)
+description: prj3a fpm 공개 미러의 출고 검증 선언 — 미러는 prj1 저작본을 받는 수신측이라 자체 출고 게이트를 두지 않는다 (prj3#Issue741 · 글로벌 release-test-rules)
 date: 2026.09.27
 gate: none
 reason: 공개 미러(수신 전용) — 코드는 prj1 forward 로만 도착하고 태그·마켓 publish 도 prj1 do_deploy 가 한다. 출고 검증은 prj1 tdd/release.md R1·R2 소관
