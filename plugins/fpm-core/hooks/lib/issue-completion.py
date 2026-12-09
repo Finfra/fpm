@@ -20,8 +20,8 @@ import re
 # 해시 기록 표기 — `~/.bin/fpm-do` 의 `HASH_RE` 와 **같은 식**이어야 한다(prj3#Issue693_2).
 #   `commit: `abc1234`` (헤더 관행) · `* Hash: abc1234` (양식 SSOT 본문). 대소문자 무시.
 # 🔧 prj3#Issue790 — `<repo>:<hash>` 접두를 선택적으로 인정한다(prj16 `public-path-rules.md` 규약
-#   `commit: public:45688ee`). ⚠️ 2026-09-29 현재 `~/.bin/fpm-do` `HASH_RE` 는 **아직 접두를 모른다**
-#   (별도 repo `~/.bin` — 방침 상신 대기, 경위는 prj3#Issue790 상세). 그쪽이 따라올 때까지 접두 해시는 두 식이 갈린다.
+#   `commit: public:45688ee`). prj3#Issue1372_4 — `~/.bin/fpm-do` 의 `HASH_RE`·`completed_block`·`extract_hash` 도 같은 접두를 인정한다
+#   (extract_hash 는 접두를 떼고 해시만 낸다). 두 판의 일치는 hooks/test-issue-completion-contract.py 사례표가 지킨다.
 ISSUE_HASH_RE = re.compile(r"(commit|hash):[ \t]*`?(?:[a-z0-9_-]+:)?[a-f0-9]{7,40}", re.I)
 
 # 헤더 완료 신호 — `✅`(prj3 관행) · `완료:`(prj82 등) · `해결:`(prj3 관행) · `commit:`(해시 기록·«commit: 없음 — 사유»)
@@ -31,6 +31,83 @@ DONE_SIGNALS = ("✅", "완료:", "해결:", "commit:")
 #   업무 접수대장 `Request.md` 의 `## Req<N>:` 도 같은 블록이다 (prj3#Issue1096_3)
 _ISSUE_HEAD_RE = re.compile(r"^#{2,}\s+(?:Issue|Req\d)")
 _REQ_ID_RE = re.compile(r"^(?:prj[0-9]+[a-z0-9]*#)?Req\d+(?:_\d+)*$")
+
+
+# prj3#Issue1284 — topic 맨 앞의 Req 지목(`Req42 처리 — …`·`prj7#Req42 x`·`Req42처리`). `_REQ_ID_RE` 는 `$` 앵커라 자유 문장을
+#   못 잡아 Req 장부 대조 없이 topic 증적만으로 닫혔다. 번호 뒤 숫자가 이어지면 다른 번호다(greedy + `(?!\d)`)
+_REQ_REF_RE = re.compile(r"^\s*(?:prj[0-9]+[a-z0-9]*#)?(Req\d+(?:_\d+)*)(?!\d)")
+
+# Req 가 «아직 손이 가야 하는» 섹션 — `# 📥 접수`·`# 🚧 처리중`. 보류·완료·반려는 사람이 이미 처분한 자리다
+_REQ_WAIT_SECTIONS = ("접수", "처리")
+
+
+def req_ref(text: str):
+    """topic·식별자가 맨 앞에서 지목한 Req 의 **장부 키**(`Req42`·`Req43_2`, prj 접두 제거) — 지목이 없으면 None (prj3#Issue1284)."""
+    mo = _REQ_REF_RE.match(text or "")
+    return mo.group(1) if mo else None
+
+
+def section_of(lines, issue: str):
+    """그 항목 헤더(`##`·`###`)가 속한 최상위 `# ` 섹션 줄 — 항목이 없으면 None (prj3#Issue1284)."""
+    head_re = re.compile(r"^#{2,}\s+" + re.escape(issue) + r":")
+    sec = None
+    for ln in lines:
+        if ln.startswith("# "):
+            sec = ln.rstrip("\n")
+        elif head_re.match(ln):
+            return sec
+    return None
+
+
+_FBOTREQ_ID_RE = re.compile(r"fbotreq-\d+-[0-9a-f]+")
+
+
+def req_header_requests(cwd: str, req: str):
+    """Req 헤더(`## Req37: … (접수: …, 요청: fbotreq-…)`)가 싣는 인박스 요청 id 들 — 순서 유지·중복 제거 (prj3#Issue1387 ⓐ).
+
+    서브(`Req37_1`)는 부모(`Req37`) 헤더를 읽는다 — 요청 출처는 `## Req<N>` 블록 머리에만 적힌다. 파일 부재·헤더 부재는 빈 목록.
+    «배분 ↔ 요청 연결» 의 원장 쪽 근거를 헤더 텍스트에서 건지는 **단일 파서**다(fbot-lead `request_from_req_header` 가 부른다)."""
+    key = (req or "").split("_", 1)[0]
+    if not cwd or not key:
+        return []
+    try:
+        with open(os.path.join(os.path.expanduser(cwd), "Request.md"), encoding="utf-8") as f:
+            lines = f.read().split("\n")
+    except OSError:
+        return []
+    head_re = re.compile(r"^##\s+" + re.escape(key) + r":")
+    for ln in lines:
+        if head_re.match(ln):
+            out = []
+            for x in _FBOTREQ_ID_RE.findall(ln):
+                if x not in out:
+                    out.append(x)
+            return out
+    return []
+
+
+def req_waiting_in(cwd: str, req: str):
+    """Req 가 대상 repo `Request.md` 의 접수·처리중 섹션에 있는가 — 3-state (prj3#Issue1284).
+
+    True=접수·처리중(완료 이동 대기 후보) · False=보류·완료·반려 등 다른 섹션 · None=판독 불가(파일 부재·항목 없음)."""
+    if not cwd or not req:
+        return None
+    try:
+        with open(os.path.join(os.path.expanduser(cwd), "Request.md"), encoding="utf-8") as f:
+            lines = f.read().split("\n")
+    except OSError:
+        return None
+    sec = section_of(lines, req)
+    if sec is None:
+        return None
+    return any(w in sec for w in _REQ_WAIT_SECTIONS)
+
+
+def _ledger_key(issue: str) -> str:
+    """장부 헤더 대조 키 — `prj7#Req42` 는 Request.md 의 `## Req42:` 다(접두 제거, prj3#Issue1284 2차 리뷰). Issue 는 그대로."""
+    if ledger_file(issue) == "Request.md":
+        return req_ref(issue) or issue
+    return issue
 
 
 def ledger_file(issue: str) -> str:
@@ -81,6 +158,43 @@ def done_block(lines, issue: str):
     return block
 
 
+# prj3#Issue1325 — 서브 이슈 키(`Issue<N>_<M>`·`Req<N>_<M>`). issue-g 규칙6 «서브 완료는 표시만, 부모 종결 때 함께 이동» 이라
+#   서브는 완료 섹션이 아니라 **제자리**(부모 묶음 쪽 섹션)에서 ✅ 를 단 채 남는다. 판정을 «완료 섹션 소속» 만으로 두면
+#   서브 배분은 영원히 미완료다. 비서브 이슈는 이 예외를 받지 않는다(Issue944·1119 계약).
+_SUB_KEY_RE = re.compile(r"^(?:Issue|Req)\d+(?:_\d+)+$")
+# 제자리 완료로 읽지 않는 섹션 — 처분 자리(보류·취소·참고). 완료 섹션은 `done_block` 이 따로 본다
+_NON_INPLACE_MARKS = ("보류", "취소", "참고")
+
+
+def is_sub_key(issue: str) -> bool:
+    return bool(_SUB_KEY_RE.match((issue or "").strip()))
+
+
+def inplace_sub_block(lines, issue: str):
+    """서브 이슈의 제자리 블록(헤더 줄 포함) — 완료·보류·취소·참고 섹션 밖에서 찾는다. 서브 키가 아니면 None (prj3#Issue1325)."""
+    if not is_sub_key(issue):
+        return None
+    head_re = re.compile(r"^#{2,}\s+" + re.escape(issue) + r":")
+    ok_sec, block = False, None
+    for ln in lines:
+        if ln.startswith("# "):
+            if block is not None:
+                break
+            ok_sec = not is_done_section(ln) and not any(m in ln for m in _NON_INPLACE_MARKS)
+            continue
+        if not ok_sec:
+            continue
+        if _ISSUE_HEAD_RE.match(ln):
+            if block is not None:
+                break
+            if head_re.match(ln):
+                block = [ln]
+            continue
+        if block is not None:
+            block.append(ln)
+    return block
+
+
 def block_completed(block) -> bool:
     """블록이 완료 신호를 달고 있는가 — 헤더에 `DONE_SIGNALS` 중 하나, 없으면 블록 어디든 `ISSUE_HASH_RE`.
 
@@ -94,9 +208,13 @@ def block_completed(block) -> bool:
 
 
 def completed_in_lines(lines, issue: str) -> bool:
-    """그 이슈가 완료 섹션에 있고 완료 신호를 달고 있는가 (prj3#Issue644 ⑥)."""
+    """그 이슈가 완료 섹션에 있고 완료 신호를 달고 있는가 (prj3#Issue644 ⑥).
+
+    서브 이슈(`Issue<N>_<M>`)는 완료 섹션이 아니어도 제자리 블록이 완료 신호를 달면 완료다 (prj3#Issue1325)."""
     block = done_block(lines, issue)
-    return block is not None and block_completed(block)
+    if block is not None and block_completed(block):
+        return True
+    return block_completed(inplace_sub_block(lines, issue))
 
 
 def done_unmarked(lines, issue: str) -> bool:
@@ -117,6 +235,7 @@ def issue_completed_in(cwd: str, issue: str):
     """
     if not cwd or not issue:
         return None
+    issue = _ledger_key(issue)
     path = os.path.join(os.path.expanduser(cwd), ledger_file(issue))
     try:
         with open(path, encoding="utf-8") as f:
@@ -137,6 +256,7 @@ def issue_done_unmarked(cwd: str, issue: str):
     """
     if not cwd or not issue:
         return None
+    issue = _ledger_key(issue)
     path = os.path.join(os.path.expanduser(cwd), ledger_file(issue))
     try:
         with open(path, encoding="utf-8") as f:

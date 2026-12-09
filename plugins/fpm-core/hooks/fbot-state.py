@@ -30,10 +30,31 @@ import time
 import uuid
 import importlib.util as _ilp
 
+# prj3#Issue1196 — 안내 문구 속 hooks 경로 해석 단일 지점(lib/hooks-dir.py). `~/.claude/hooks` 하드코딩은 플러그인 전용 설치에서 깨진다
+import importlib.util as _ilh
+_hdsp = _ilh.spec_from_file_location("hooks_dir", os.path.join(os.path.dirname(os.path.abspath(__file__)), "lib", "hooks-dir.py"))
+_hdmod = _ilh.module_from_spec(_hdsp)
+_hdsp.loader.exec_module(_hdmod)
+HOOKS_GUIDE = _hdmod.guide_dir()
+
 # prj3#Issue1061 — prj id 판정 단일 지점(숫자 int · 접미 `9t` str)
 _psp = _ilp.spec_from_file_location("fbot_prj", os.path.join(os.path.dirname(os.path.abspath(__file__)), "lib/fbot-prj.py"))
 _PRJ = _ilp.module_from_spec(_psp)
 _psp.loader.exec_module(_PRJ)
+
+# prj3#Issue1188 — 원장 접속·삼킴 기록 단일 지점(PRAGMA·BEGIN IMMEDIATE·swallowed)
+_dsp = _ilp.spec_from_file_location("fbot_db", os.path.join(os.path.dirname(os.path.abspath(__file__)), "lib/fbot-db.py"))
+_DB = _ilp.module_from_spec(_dsp)
+_dsp.loader.exec_module(_DB)
+
+# prj3#Issue1219 — 파이썬에서 .sh 를 돌릴 bash 인터프리터 해석 단일 지점(Windows 는 shebang 미해석·PATH bash 가 WSL 일 수 있음)
+_bsp = _ilp.spec_from_file_location("bash_resolve", os.path.join(os.path.dirname(os.path.abspath(__file__)), "lib/bash-resolve.py"))
+_BASH = _ilp.module_from_spec(_bsp)   # bash 인터프리터 해석 단일 지점 (prj3#Issue1219)
+_bsp.loader.exec_module(_BASH)
+# prj3#Issue1193_2 — 네이티브 세션 레지스트리 조인 단일 지점(`~/.claude/sessions/<pid>.json` 을 여는 유일한 모듈)
+_nsp = _ilp.spec_from_file_location("fbot_native_sessions", os.path.join(os.path.dirname(os.path.abspath(__file__)), "lib/native-sessions.py"))
+_NATIVE = _ilp.module_from_spec(_nsp)
+_nsp.loader.exec_module(_NATIVE)
 
 # ── 계약 상수 ────────────────────────────────────────────────────────────────
 
@@ -140,6 +161,8 @@ TRANSITION_REASON = {
 #   last_task 는 Issue441 — 출근 시 current_task 를 비우되 "직전에 뭘 했나" 는 남긴다.
 BIND_COLUMNS = (
     ("tmux_target", "TEXT"),   # 'session:window.pane' — tmux 실행 형태에서만 채워진다
+    ("runner", "TEXT"),        # 몸체를 띄운 러너 'tmux'|'detached'|'pty' — NULL 은 미상(tmux_target 이 있으면 tmux 로 본다) (prj3#Issue1159)
+    ("run_ref", "TEXT"),       # detached 러너의 run 식별자(job id) — `data/fpm-do-detached/<ref>.*` 를 가리킨다. tmux 러너에서는 NULL
     ("session_id", "TEXT"),    # claude 세션 id — Agent 형태 포함 모든 실행 형태에서 취득 가능
     ("last_task", "TEXT"),     # 퇴근 시 current_task 를 옮겨 담는다(Issue441)
     ("form", "TEXT"),          # 실행 형태 'session'|'agent' — NULL 은 미판정(Issue495)
@@ -187,11 +210,13 @@ DISPATCH_REAPED = "reaped"
 # reap 이 **이슈 미완료** 배분에 다는 사망 표지 (prj3#Issue788_2) — `reaped`(terminal)로 굳히면 재배분 경로가 없다.
 #   회수(fbot-lead `_reclaim_action`)가 쓰는 `blocked(worker_died)` 와 같은 상태다(소비처 한 벌).
 DISPATCH_DIED_BY = "worker_died"
+# 호스트 비정상 재부팅으로 몸체가 일괄 사망한 배분의 blocked 표지 (prj3#Issue1349) — `worker_died` 와 분리한다.
+#   호스트 사건이라 서킷브레이커 실패로 세지 않고(fbot-lead `judge_demand_guard`), 부팅 직후 sweep 이 1회 자동 재배분한다.
+DISPATCH_HOST_REBOOT = "host_reboot"
 _LEAD_PY = os.path.join(os.path.dirname(os.path.abspath(__file__)), "fbot-lead.py")
 _LEAD_MOD = None
 
-# 경로 계약 (Issue450) — env 가 정식 설정. 미설정 시 제품 중립 기본(prj5 미클론 머신 대응).
-DEFAULT_AOA_DIR = os.path.join(os.path.expanduser("~"), ".claude", "data", "aoa")
+# 경로 계약 (Issue450) — env 가 정식 설정. 미설정 시 제품 중립 기본(prj5 미클론 머신 대응) — 판정은 lib/fbot-aoa-dir.py (Issue1187).
 DEFAULT_LEASE_TTL = 300  # policy.yml 부재 시에만 쓰는 최후 폴백. 정상 경로는 policy 를 읽는다.
 
 
@@ -201,16 +226,27 @@ class FbotError(Exception):
 
 # ── 경로·정책 ────────────────────────────────────────────────────────────────
 
+def _aoa_dir_mod():
+    """원장 디렉토리 판정 단일 지점(hooks/lib/fbot-aoa-dir.py, prj3#Issue1187) — 스텁·env 누락을 조용히 읽지 않는다."""
+    import importlib.util as _il
+    _sp = _il.spec_from_file_location(
+        "fbot_aoa_dir", os.path.join(os.path.dirname(os.path.abspath(__file__)), "lib", "fbot-aoa-dir.py"))
+    _m = _il.module_from_spec(_sp); _sp.loader.exec_module(_m)
+    return _m
+
+
 def aoa_dir() -> str:
-    """AOA_MEMORY_DIR env 를 존중한다(s0 래퍼 fbot-tick.sh 와 동일 방식)."""
-    return os.environ.get("AOA_MEMORY_DIR") or DEFAULT_AOA_DIR
+    """원장 폴더 후보 — `AOA_MEMORY_DIR` → 기본 위치. **검증 없음**(policy.yml 처럼 같은 폴더의 다른 파일을 찾는 자리용)."""
+    return _aoa_dir_mod().candidate_dir()
 
 
 def registry_path() -> str:
-    p = os.path.join(aoa_dir(), "registry.db")
-    if not os.path.exists(p):
-        raise FbotError(f"레지스트리 DB 없음: {p} (AOA_MEMORY_DIR 확인)")
-    return p
+    """원장 DB 경로 — 진짜 원장이 아니면(스텁·부재·env 누락 후 빈 기본 위치) FbotError (Issue1187)."""
+    m = _aoa_dir_mod()
+    try:
+        return m.resolve_registry_path()
+    except m.AoaDirError as e:
+        raise FbotError(str(e))
 
 
 def human_session_rejection(env=None) -> str:
@@ -239,7 +275,7 @@ def human_session_rejection(env=None) -> str:
             bots.append(bot_id)
     if not bots:
         return ""
-    con = sqlite3.connect(registry_path())
+    con = _DB.connect(registry_path(), row_factory=None)
     try:
         live = [row[0] for row in con.execute(
             "SELECT bot_id FROM bot WHERE bot_id IN (%s) AND state <> 'checkout'"
@@ -266,6 +302,57 @@ def idle_ttl_secs() -> int:
             if m:
                 return int(m.group(1))
     return 7200
+
+
+def _policy_int(key: str, default: int) -> int:
+    """policy.yml 평탄 키 1개의 정수값 — 부재·비정수는 `default` (`idle_ttl_secs` 와 같은 해석, prj3#Issue1169)."""
+    path = _policy_path()
+    if not os.path.exists(path):
+        return default
+    with open(path, encoding="utf-8") as fh:
+        for line in fh:
+            m = re.match(r"^%s:\s*(\d+)" % re.escape(key), line)
+            if m:
+                return int(m.group(1))
+    return default
+
+
+def reap_live_cap_secs() -> int:
+    """몸체가 살아 있는(present) 봇의 reap 유예 상한 — policy `reap_live_cap_secs`, 부재 시 21600 (prj3#Issue1169).
+
+    heartbeat 는 툴 호출에 걸려 있어 Monitor·wakeup 대기 중인 살아 있는 몸체는 lease 를 못 올린다. 그래서 몸체가 present 면
+    만료 후에도 reap 하지 않되, 무한 보호는 아니다 — pane 에 프로세스만 남은 멈춘 몸체는 이 시간 뒤엔 거둔다."""
+    return _policy_int("reap_live_cap_secs", 21600)
+
+
+def reap_dispatch_grace_secs() -> int:
+    """새 배분 직후 reap 유예 — policy `reap_dispatch_grace_secs`, 부재 시 900 (prj3#Issue1169·prj3#Issue1173).
+
+    배분이 붙은 뒤 몸체가 출근하기 전엔 봇의 lease 가 **직전 세션** 것이라 이미 낡았다. 몸체 기동 지연 구간(prj3#Issue1173)에
+    그 묵은 lease 로 reap 하면 생성 3분 만에 `worker_died` 가 된다. 진짜 미출근은 watch `no_checkin` 이 잡는다."""
+    return _policy_int("reap_dispatch_grace_secs", 900)
+
+
+def parse_boottime(text) -> "int | None":
+    """`sysctl -n kern.boottime` 출력 → 부팅 epoch (prj3#Issue1349). 예) `{ sec = 1794414447, usec = 1 } Wed …`. 파싱 불가 → None."""
+    m = re.search(r"\bsec\s*=\s*(\d+)", text or "")
+    return int(m.group(1)) if m else None
+
+
+def host_boottime() -> "int | None":
+    """호스트 부팅 시각(epoch) — **판정 단일 지점** (prj3#Issue1349). 판정 불가는 None(→ 종전 worker_died 경로).
+
+    env `FBOT_HOST_BOOTTIME` 이 있으면 그것이 정본이다(테스트 모의 주입): 정수 epoch · `none` = 판정 불가.
+    없으면 `sysctl -n kern.boottime`(macOS). 실패·비정상 출력은 None — 모르는 것을 호스트 재부팅으로 지어내지 않는다."""
+    env = os.environ.get("FBOT_HOST_BOOTTIME")
+    if env is not None:
+        env = env.strip()
+        return int(env) if env.isdigit() else None
+    try:
+        out = subprocess.run(["sysctl", "-n", "kern.boottime"], capture_output=True, text=True, timeout=5)
+    except (OSError, subprocess.SubprocessError):
+        return None
+    return parse_boottime(out.stdout) if out.returncode == 0 else None
 
 
 def _policy_path() -> str:
@@ -307,12 +394,8 @@ def lease_ttl_secs() -> int:
 # ── DB ──────────────────────────────────────────────────────────────────────
 
 def connect() -> sqlite3.Connection:
-    """WAL + busy_timeout 커넥션 (store.py 방식 승계 — 다중 프로세스 동시 접근 전제)."""
-    con = sqlite3.connect(registry_path(), timeout=10, isolation_level=None)
-    con.row_factory = sqlite3.Row
-    con.execute("PRAGMA journal_mode=WAL")
-    con.execute("PRAGMA busy_timeout=5000")
-    con.execute("PRAGMA foreign_keys=ON")
+    """원장 커넥션 — 설정은 hooks/lib/fbot-db.py 한 곳(prj3#Issue1188). 스키마 보장까지."""
+    con = _DB.connect(registry_path())
     ensure_schema(con)
     return con
 
@@ -350,12 +433,13 @@ def derive_label(etype: str, detail: str = "") -> str:
             to = etype[11:]
             cur = (detail or "").split("→")[0].strip()
             return f"{EMPLOYMENT_LABEL.get(cur, cur)} → {EMPLOYMENT_LABEL.get(to, to)}" if cur else EMPLOYMENT_LABEL.get(to, to)
-    except Exception:
+    except Exception:   # swallow-ok: 라벨 파생은 표시용 — 실패하면 빈 문자열을 돌려 hub 가 detail 로 폴백한다(설계)
         pass
     return ""
 
 
-def record_event(con: sqlite3.Connection, bot_id: str, etype: str, detail: str = "", ref: str = "", label: str = "") -> str:
+def record_event(con: sqlite3.Connection, bot_id: str, etype: str, detail: str = "", ref: str = "", label: str = "",
+                 extra: dict | None = None) -> str:
     """전이 1건 → `fbot_event` 1행 (같은 커넥션·같은 트랜잭션). 반환 id. 실패는 조용히 "" — 기록이 본 작업을 막지 않는다.
     `label` = 사람용 1줄(선택 · 미지정이면 `derive_label` 파생 · 없으면 payload 에 싣지 않는다 — prj3#Issue1012)."""
     now = int(time.time())
@@ -367,7 +451,7 @@ def record_event(con: sqlite3.Connection, bot_id: str, etype: str, detail: str =
             " VALUES (?,?,?,?,?,NULL,0,?,NULL,NULL,?)",
             (eid, "fbot", "fbot_event", "done",
              json.dumps({"type": etype, "detail": (detail or "")[:300], "ref": ref or "",
-                         **({"label": label} if label else {}), **body_stamp()},
+                         **({"label": label} if label else {}), **(extra or {}), **body_stamp()},
                         ensure_ascii=False),
              bot_id, now))
     except sqlite3.Error:
@@ -384,7 +468,7 @@ def notify_hub_event(bot_id: str, etype: str, ref: str = "") -> None:
         body = json.dumps({"bot": bot_id, "type": etype, "ref": ref}).encode("utf-8")
         req = urllib.request.Request(HUB_EVENT_URL, data=body, headers={"Content-Type": "application/json"}, method="POST")
         urllib.request.urlopen(req, timeout=0.3).read()
-    except Exception:
+    except Exception:   # swallow-ok: hub 는 best-effort 알림 — hub 가 죽어도 봇은 산다(0.3초 타임아웃, 설계 §이벤트 원장)
         pass
 
 
@@ -456,10 +540,7 @@ def _ensure_bot_prj_any(con: sqlite3.Connection) -> None:
             raise FbotError(f"bot 재작성 중단 — FK 위반 {fk_base}→{bad}건 (롤백함)")
         con.execute("COMMIT")
     except Exception:
-        try:
-            con.execute("ROLLBACK")
-        except sqlite3.Error:
-            pass
+        _DB.rollback(con, "state.rollback#1")
         raise
     finally:
         con.execute("PRAGMA foreign_keys=%s" % ("ON" if fk_was else "OFF"))
@@ -614,10 +695,7 @@ def _ensure_job_owner_fk(con: sqlite3.Connection) -> None:
             raise FbotError(f"job 재작성 중단 — FK 위반 {len(bad)}건 (롤백함)")
         con.execute("COMMIT")
     except Exception:
-        try:
-            con.execute("ROLLBACK")
-        except sqlite3.Error:
-            pass
+        _DB.rollback(con, "state.rollback#2")
         raise
     finally:
         con.execute("PRAGMA foreign_keys=%s" % ("ON" if fk_was else "OFF"))
@@ -1139,7 +1217,7 @@ def cmd_idle(args) -> int:
     hb = sid_marker_path(args.session_id).replace(".id", ".hb")
     try:
         os.remove(hb)
-    except OSError:
+    except OSError:   # swallow-ok: heartbeat 마커는 캐시 — 없으면 지울 것이 없다
         pass
     emit({"ok": True, "action": "idle", "session_id": args.session_id, "idled": targets})
     return 0
@@ -1206,6 +1284,14 @@ def claim_holder_verdict(con, pl, now=None, flow=None):
         exp = row["lease_expires"]
         if state == "checkout":
             return "stale", "몸체 퇴근 — 이 배분을 도는 세션이 없다"
+        if exp is not None and int(exp) <= now:
+            # prj3#Issue1188 — lease 만료만으로 «죽었다» 하지 않는다: 몸체가 pane/pid 로 살아 있으면(감시 대기 중) 스폰 잠금이 유지돼야
+            #   같은 일을 두 몸체가 돌지 않는다(prj3#Issue1165). 생사 판정은 `body_liveness` 단일 지점
+            full = con.execute("SELECT * FROM bot WHERE bot_id = ?", (worker,)).fetchone()
+            verdict, why = body_liveness(full, now)
+            if verdict == "alive":
+                return "alive", "몸체 %s — %s" % (worker, why)
+            return "stale", "%s — 몸체가 죽었다" % why
         if exp is None:
             # lease 가 없는 결속은 bind_occupancy_verdict 도 `unknown` 으로 본다. 같게 둔다
             return ("expired", "lease 없음 + TTL %ds 초과" % CLAIM_TTL_SECS) \
@@ -1468,6 +1554,156 @@ def session_presence(tmux_target) -> str:
     return "absent"
 
 
+RUNNERS = ("tmux", "detached", "pty")
+_RUN_REF_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]*$")
+
+
+def run_dir() -> str:
+    """detached 러너의 pid·로그·rc 보관 디렉토리 (prj3#Issue1159) — `~/.bin/fpm-do` 의 `PM_DO_RUN_DIR` 와 같은 값이다.
+    기본 `~/.claude/data/fpm-do-detached/` (자유 명령 로그 `fpm-do-free/` 와 같은 상태 파일 규약, gitignore)."""
+    return os.environ.get("PM_DO_RUN_DIR") or os.path.join(os.path.expanduser("~"), ".claude", "data", "fpm-do-detached")
+
+
+def _ps_lstart(pid) -> str:
+    try:
+        r = subprocess.run(["/bin/ps", "-o", "lstart=", "-p", str(pid)], capture_output=True, text=True, timeout=3)
+    except (OSError, subprocess.SubprocessError):
+        return ""
+    return r.stdout.strip() if r.returncode == 0 else ""
+
+
+def detached_presence(run_ref) -> str:
+    """detached 러너 몸체의 존재 — `session_presence` 와 같은 3값 (prj3#Issue1159).
+
+    present — pid 가 살아 있고 시작 시각이 기록과 같다 · absent — 기록이 없거나 rc 가 적혔거나(종료) pid 가 죽었거나
+    pid 가 재사용됐다 · unknown — 참조가 비었거나 형식이 틀렸거나 run 디렉토리를 읽을 수 없다.
+    ⚠️ 참조 형식을 `[A-Za-z0-9._-]` 로 좁힌다 — 경로 조립에 쓰이므로 `../` 주입이 판정 파일 밖을 읽지 못하게 한다."""
+    ref = (run_ref or "").strip()
+    if not ref or not _RUN_REF_RE.match(ref):
+        return "unknown"
+    d = run_dir()
+    if not os.path.isdir(d) or not os.access(d, os.R_OK | os.X_OK):
+        return "unknown"
+    if os.path.exists(os.path.join(d, ref + ".rc")):
+        return "absent"                       # 몸체가 끝났다(래퍼가 종료 코드를 적는다)
+    try:
+        with open(os.path.join(d, ref + ".pid"), encoding="utf-8") as f:
+            lines = f.read().splitlines()
+        pid = int(lines[0])
+        started = lines[1].strip() if len(lines) > 1 else ""
+    except (OSError, ValueError, IndexError):
+        return "absent"
+    try:
+        os.kill(pid, 0)
+    except ProcessLookupError:
+        return "absent"
+    except PermissionError:   # swallow-ok: 제어 흐름 — 다른 사용자의 살아 있는 pid. 아래 시작 시각 대조로 판정한다
+        pass                                  # 살아 있으나 다른 사용자 — 아래 시작 시각으로 가른다
+    cur = _ps_lstart(pid)
+    if not cur:
+        return "absent"
+    return "present" if (not started or cur == started) else "absent"   # 시작 시각 불일치 = pid 재사용
+
+
+def pty_presence(run_ref) -> str:
+    """hub 내장 pty 관리자(ptyhost) 창의 몸체 존재 — `session_presence` 와 같은 3값 (prj3#Issue1190).
+
+    근거는 `hooks/lib/ptyhost.sh list` 한 곳이다(위치 해석도 그 스크립트가 단일 지점). present — 창이 있고 alive ·
+    absent — 창이 없거나 끝났다(alive=false) 또는 호스트가 안 떠 있다(rc 3 — 창은 호스트가 소유하므로 호스트가 없으면 몸체도 없다) ·
+    unknown — 참조 형식 위반, ptyhost 를 못 찾음(rc 127), 그 밖의 실패. 모르는 것을 absent 로 읽지 않는다(Issue650·1159 와 같은 원칙).
+    ⚠️ 참조 형식을 `[A-Za-z0-9._-]` 로 좁힌다 — 창 이름 조회에만 쓰지만 detached 와 같은 계약으로 둔다."""
+    ref = (run_ref or "").strip()
+    if not ref or not _RUN_REF_RE.match(ref):
+        return "unknown"
+    sh = os.environ.get("FPM_PTYHOST_SH") or os.path.join(os.path.dirname(os.path.abspath(__file__)), "lib", "ptyhost.sh")
+    bash = _BASH.resolve_bash()
+    if not bash:
+        return "unknown"   # Git Bash 를 못 찾음 — WSL 런처로 폴백하지 않는다(판정 불능)
+    try:   # ⚠️ 직접 exec 금지 — Windows 는 shebang 을 해석하지 않아 OSError → unknown 으로 고정됐다(Issue1219)
+        r = subprocess.run([bash, sh, "list"], capture_output=True, text=True, timeout=8)
+    except (OSError, subprocess.SubprocessError):
+        return "unknown"
+    if r.returncode == 3:
+        return "absent"
+    if r.returncode != 0:
+        return "unknown"
+    for ln in r.stdout.splitlines():
+        try:
+            row = json.loads(ln)
+        except ValueError:
+            continue
+        if isinstance(row, dict) and row.get("name") == ref:
+            return "present" if row.get("alive") else "absent"
+    return "absent"
+
+
+def body_presence(runner, tmux_target=None, run_ref=None, session_id=None, form=None) -> str:
+    """몸체 존재 판정의 **단일 지점** — 러너가 달라도 같은 3값(present·absent·unknown), unknown 처방도 하나 (prj3#Issue1159·Issue650).
+
+    1차 입력은 네이티브 세션 레지스트리(prj3#Issue1193_2) — `session_id` 가 검증된 살아 있는 세션이면 러너 프로브 없이 present.
+    레지스트리가 없음·못 믿음(protocol 불일치·깨진 파일·pid 사망)이면 **absent 가 아니라 폴백**한다(내부 형식이라 단독 근거로 쓰지 않는다).
+    Agent 형태(`form='agent'`)는 부모 세션과 session_id 를 공유해 부모 생존 ≠ 그 Agent 생존이므로 레지스트리를 쓰지 않는다.
+    폴백: runner 가 비어 있으면(구 행) tmux_target 이 있을 때 tmux 로 본다. 대상 지정이 아예 없으면 unknown —
+    pane 이 없는 몸체(VSCode 세션·Agent 형태)를 absent 로 읽지 않는다."""
+    if session_id and (form or "") != "agent" and _NATIVE.lookup(session_id)["verdict"] == "present":
+        return "present"
+    r = (runner or "").strip().lower()
+    if r not in RUNNERS:
+        r = "tmux"
+    if r == "detached":
+        return detached_presence(run_ref)
+    if r == "pty":
+        return pty_presence(run_ref)
+    return session_presence(tmux_target)
+
+
+def row_presence(row) -> str:
+    """bot 행(sqlite3.Row·dict) → `body_presence`. `runner`·`run_ref` 열이 없는 구 스키마 행도 받는다."""
+    def g(k):
+        try:
+            return row[k]
+        except (KeyError, IndexError):
+            return None
+    return body_presence(g("runner"), g("tmux_target"), g("run_ref"), g("session_id"), g("form"))
+
+
+def body_liveness(row, now=None) -> tuple:
+    """몸체 **생존 판정의 단일 지점** — `(verdict, 근거)`, verdict 는 `alive`·`dead`·`unknown` (prj3#Issue1188).
+
+    lease(마지막 heartbeat) 만으로는 생존을 못 가른다: heartbeat 는 툴 호출에 걸려 있어 Monitor·wakeup 대기 중인 살아 있는 몸체는 lease 를
+    못 올린다(prj3#Issue1169 — 생존 팀장을 사망 처리해 서킷브레이커 오계상). 반대로 pane/pid 만 보면 lease 가 끊긴 멈춘 몸체가 영구 보호된다.
+    그래서 둘을 **한 함수**에서 합친다 — reap·watch(sweep)·claim·board 가 이 함수를 부른다(각자 `lease_expires < now` 를 쓰지 않는다).
+      · `checkout` ...................... dead (퇴근 = 기록된 사실)
+      · lease 유효 ....................... alive (몸체 판정 불요 — 살아 있다고 기록돼 있다)
+      · lease 없음 ....................... 몸체 present 면 alive, 아니면 unknown (생사 판정 불가 — 호출자가 age 규칙으로)
+      · lease 만료 + 몸체 present ........ `reap_live_cap_secs` 안이면 alive (감시 대기 중 몸체), 넘으면 dead (프로세스만 남은 멈춘 몸체)
+      · lease 만료 + `waiting_input` ..... 몸체가 absent 가 아니면 `idle_ttl_secs` 안에서 alive (유휴 ≠ 사망)
+      · 그 밖의 lease 만료 ............... dead — 몸체 absent·unknown 모두. 모르는 것을 산 것으로 지어내지 않는다
+    몸체 존재(present·absent·unknown)는 `row_presence` — 이 함수의 유일한 외부 신호다(tmux pane / detached pid)."""
+    def g(k):
+        try:
+            return row[k]
+        except (KeyError, IndexError):
+            return None
+    now = int(now if now is not None else time.time())
+    if g("state") == "checkout":
+        return "dead", "퇴근(checkout) — 몸체 없음"
+    exp = g("lease_expires")
+    if exp is None:
+        pres = row_presence(row)
+        return ("alive", "lease 없음·몸체 present") if pres == "present" else ("unknown", f"lease 없음·몸체 {pres}")
+    overdue = now - int(exp)
+    if overdue < 0:
+        return "alive", f"lease 유효(남은 {-overdue}초)"
+    pres = row_presence(row)
+    cap = reap_live_cap_secs()
+    if pres == "present" and overdue <= cap:
+        return "alive", f"lease 만료({overdue}초 경과) 이나 몸체 present(상한 {cap}초 안)"
+    if g("state") == "waiting_input" and pres != "absent" and overdue < idle_ttl_secs():
+        return "alive", f"수신대기 유휴(lease 만료 {overdue}초 경과 < idle {idle_ttl_secs()}초)"
+    return "dead", f"lease 만료({overdue}초 경과)·몸체 {pres}" + (f"(상한 {cap}초 초과)" if pres == "present" else "")
+
+
 def pane_human_active(tmux_target, now=None, window=None) -> bool:
     """사람이 **지금 이 pane 에서 입력 중**인가 — attach 중이고 그 pane 이 활성이며 최근 입력이 있다 (prj3#Issue859_3).
 
@@ -1587,6 +1823,55 @@ def _reap_dispatch_action(job_id, payload) -> tuple:
     return DISPATCH_DIED_BY, respawn
 
 
+def reap_exemption(con, e, now, ttl=None) -> str:
+    """lease 만료 봇을 이번 reap 에서 거두지 않을 사유 — `body-alive`·`dispatch-grace`·빈 문자열 (prj3#Issue1169).
+
+    **판정 단일 지점**이다 — reap 이 «lease 만료» 만 보면 lease 가 갱신되지 않는 정상 구간(툴 호출 없는 감시 대기·몸체
+    기동 전)의 봇을 사망으로 오판해 배분을 `blocked(worker_died)` 로 접고, 그것이 배분자 서킷브레이커의 실패로 셈된다.
+      ⓐ body-alive — 몸체가 present(`row_presence`) 이고 만료가 `reap_live_cap_secs` 안이다. absent·unknown 은 종전대로.
+      ⓑ dispatch-grace — 미종결 배분 중 `reap_dispatch_grace_secs` 안에 생성됐고 그 뒤 lease 가 한 번도 갱신되지 않았다
+         (`lease_expires - ttl` = 마지막 갱신 시각 < 배분 생성 시각 — 몸체 출근 전).
+    `--force` 는 호출자가 사망을 확정한 경우라 이 함수를 부르지 않는다."""
+    # prj3#Issue1188 — 생존 판정은 body_liveness 한 곳(present 상한 + 수신대기 유휴). reap 이 따로 판정하지 않는다
+    #   봇 lease 가 아직 유효한 채 호출되는 경우(몸체 단위 reap — 봇 lease = 몸체 lease 최댓값)는 그 lease 가 이 몸체를 대변하지
+    #   않는다 → lease 를 «지금 만료» 로 눌러 몸체 존재만 보게 한다(종전과 같은 의미)
+    if body_liveness({**e, "lease_expires": min(int(e["lease_expires"]), now)}, now)[0] == "alive":
+        return "body-alive"
+    ttl = ttl if ttl is not None else lease_ttl_secs()
+    grace = reap_dispatch_grace_secs()
+    last_beat = int(e["lease_expires"]) - ttl
+    for r in con.execute("SELECT id, payload, created_at FROM job WHERE kind = ? AND status = 'open'",
+                         (DISPATCH_KIND,)).fetchall():
+        if _dispatch_worker(r["payload"]) == e["bot_id"] and now - r["created_at"] < grace and last_beat < r["created_at"]:
+            return "dispatch-grace"
+    return ""
+
+
+def _body_row(pl, lease_until) -> dict:
+    """몸체 payload·lease → `body_liveness` 입력(몸체 행). 몸체는 runner·run_ref 를 싣지 않으므로 pane 으로 본다 (prj3#Issue1234_2)."""
+    return {"state": pl.get("state") or "working", "lease_expires": lease_until, "session_id": pl.get("session_id"),
+            "form": pl.get("form"), "tmux_target": pl.get("pane"), "runner": None, "run_ref": None}
+
+
+def _is_manager_row(row) -> bool:
+    """관리직 몸체 원장 적용 대상 — 스위치 on · nonexec. 판정 단일 지점(multibody_enabled·_is_nonexec) (prj3#Issue1234_2)."""
+    return multibody_enabled() and _is_nonexec(row["role"], on_error=False)
+
+
+def _manager_live_bodies(con, bot_id, now) -> int:
+    """관리직의 생존 몸체 수 — open 이면서 body_liveness 가 dead 가 아닌 것. 봇 퇴근은 이 값이 0 일 때만 (prj3#Issue1234_2)."""
+    n = 0
+    for r in con.execute("SELECT payload, lease_until FROM job WHERE kind=? AND owner=? AND status='open'",
+                         (BODY_KIND, bot_id)).fetchall():
+        try:
+            pl = json.loads(r["payload"] or "{}")
+        except ValueError:
+            pl = {}
+        if body_liveness(_body_row(pl, r["lease_until"]), now)[0] != "dead":
+            n += 1
+    return n
+
+
 def cmd_reap(args) -> int:
     """lease 만료 봇 스캔 → 강제 퇴근. 기본 dry-run, --apply 로 실제 적용.
 
@@ -1609,6 +1894,16 @@ def cmd_reap(args) -> int:
       작업 도중 죽은 몸체다(퇴근 훅도 못 돈 kill). `reaped` 는 terminal 이라 남은 일을 다시 배분할 길이 없었다.
       회수(fbot-lead `_reclaim_action`)와 같은 상태로 두고 재배분 명령을 `payload.worker_died.respawn` 에 남긴다. 완료·판정 불가·
       topic 배분은 종전대로 `reaped`(`_reap_dispatch_action`).
+
+    🔧 prj3#Issue1169 — **lease 만료 ≠ 사망.** heartbeat 는 툴 호출·훅에 걸려 있어 Monitor·wakeup 대기 중인 살아 있는 몸체는
+      lease 를 못 올린다(2026-10-25 prj100 팀장 몸체가 reap → 총괄 서킷브레이커 오계상). 판정은 `reap_exemption` 한 곳 —
+      ⓐ 몸체 present(`row_presence`)면 `reap_live_cap_secs` 안에서 거두지 않고 ⓑ 새 배분 뒤 몸체 출근 전이면
+      `reap_dispatch_grace_secs` 동안 묵은 lease 로 거두지 않는다. 건너뛴 봇은 출력 `skipped` 에 사유와 함께 남는다. `--force` 는 우회.
+
+    🔧 prj3#Issue1349 — **호스트 비정상 재부팅**(`host_boottime` > 봇 마지막 heartbeat = `lease_expires - ttl`)이면 몸체는 부팅과 함께 죽었다
+      (tmux 서버째 소멸 — 2026-11-11 21:57 워커 3건). lease 가 아직 유효해도 같은 reap 대상에 편입해(만료 ~25분 대기 없음) 이슈 미완료 배분은
+      `blocked(host_reboot)`(worker_died 표지 없음 → 서킷브레이커 제외 · sweep 의 `resume_host_reboot` 가 1회 재배분), 그 밖은 `reaped`+`result.cause=host_reboot`.
+      생존·배분 직후 유예(`reap_exemption`)는 그대로 적용한다. 부팅 시각 판정 불가(`host_boottime()` None)는 종전 경로.
     """
     now = int(time.time())
     con = connect()
@@ -1626,7 +1921,18 @@ def cmd_reap(args) -> int:
             dead = []
             for r in con.execute(_q, _p).fetchall():
                 pl = json.loads(r["payload"] or "{}")
+                _ob = con.execute("SELECT * FROM bot WHERE bot_id=?", (r["owner"],)).fetchone()
+                if _ob is not None and _is_manager_row(row_to_dict(_ob)):
+                    # prj3#Issue1234_2 (B1) — 관리직은 **몸체 행**으로 판정한다(body_liveness 한 곳). 봇 사영 판정·같은 봇의
+                    #   다른 몸체에 끌려 살아 있는 몸체(유휴 수신대기 등)를 닫지 않는다
+                    if body_liveness(_body_row(pl, r["lease_until"]), now)[0] == "dead":
+                        dead.append((r["id"], r["owner"], pl.get("session_id") or ""))
+                    continue
                 if pl.get("state") == "waiting_input" and now < int(r["lease_until"]) + _grace:
+                    continue
+                # prj3#Issue1169 — 생존 몸체·배분 직후 봇의 몸체는 닫지 않는다(닫으면 마커·툼스톤으로 살아 있는 세션이 축출 통보를 받는다)
+                if (_ob is not None and not getattr(args, "force", False) and _ob["lease_expires"] is not None
+                        and _ob["state"] != "checkout" and reap_exemption(con, row_to_dict(_ob), now)):
                     continue
                 dead.append((r["id"], r["owner"], pl.get("session_id") or ""))
             if dead:
@@ -1644,31 +1950,67 @@ def cmd_reap(args) -> int:
                     if sid_ and _j in closed_:
                         drop_sid_marker(sid_)
                         write_evict_tombstone(sid_, owner, "", kind="reaped")
-        rows = con.execute(
-            "SELECT * FROM bot WHERE state != 'checkout'"
-            " AND lease_expires IS NOT NULL AND lease_expires < ?"
-            " ORDER BY lease_expires",
-            (now,),
-        ).fetchall()
+        # prj3#Issue1349 — 호스트 비정상 재부팅: 부팅 시각 > 마지막 heartbeat(`lease_expires - ttl`) 인 봇은 lease 가 아직 유효해도
+        #   몸체가 부팅과 함께 죽은 것이다(tmux 서버째 소멸) — lease 만료(~25분)를 기다리지 않고 같은 reap 대상에 편입한다.
+        #   생존·배분 직후 유예는 아래 `reap_exemption` 이 그대로 거른다(부팅 뒤 새로 뜬 몸체를 거두지 않는다)
+        _ttl = lease_ttl_secs()
+        boot = host_boottime()
+        if boot is not None and boot > now:
+            boot = None                       # 시계 이상 — 판정 불가로 둔다
+        if boot is not None:
+            rows = con.execute(
+                "SELECT * FROM bot WHERE state != 'checkout' AND lease_expires IS NOT NULL"
+                " AND (lease_expires < ? OR lease_expires - ? < ?) ORDER BY lease_expires",
+                (now, _ttl, boot),
+            ).fetchall()
+        else:
+            rows = con.execute(
+                "SELECT * FROM bot WHERE state != 'checkout'"
+                " AND lease_expires IS NOT NULL AND lease_expires < ?"
+                " ORDER BY lease_expires",
+                (now,),
+            ).fetchall()
         expired = [row_to_dict(r) for r in rows]
+        for e in expired:
+            if boot is not None and int(e["lease_expires"]) - _ttl < boot:
+                e["host_reboot"] = True
+                e["boottime"] = boot
         # prj3#Issue554 — 수신대기 봇은 idle TTL 만큼 더 기다린다(유휴 ≠ 사망)
-        idle_grace = idle_ttl_secs()
         # prj3#Issue734 — `--force`(반드시 --bot-id 동반): 깨우려는 호출자(HR wake)가 bind 판정으로
         #   `dead` 를 확정한 경우다. idle 유예는 **tick 일괄 회수**를 보수적으로 두는 장치라, 호출자가
         #   있으면 기다리지 않는다. lease 만료 조건(위 SELECT)은 그대로 — 살아 있는 lease 는 못 거둔다.
         force = bool(getattr(args, "force", False))
         if force and not getattr(args, "bot_id", None):
             raise FbotError("reap --force 는 --bot-id 를 함께 요구한다 — 일괄 강제 회수는 idle 유예를 무력화한다")
-        #   prj3#Issue699_5 — 단 **몸체가 없으면** 유휴가 아니라 사망이다. 유예하면 그동안 HR wake 가
-        #   «활동 중» 으로 거절해 교착한다(2026-09-26 실측). 판정 불가(unknown)는 종전대로 유예한다.
-        expired = [e for e in expired
-                   if force or not (e.get("state") == "waiting_input"
-                           and now < int(e["lease_expires"]) + idle_grace
-                           and session_presence(e.get("tmux_target")) != "absent")]
+        #   prj3#Issue699_5 — 단 **몸체가 없으면** 유휴가 아니라 사망이다(유예하면 HR wake 가 교착, 2026-09-26 실측).
+        #   prj3#Issue1188 — 유휴 유예·몸체 판정은 아래 reap_exemption → body_liveness 가 한 곳에서 한다.
         if getattr(args, "bot_id", None):
             expired = [e for e in expired if e["bot_id"] == args.bot_id]
         for e in expired:
-            e["overdue_secs"] = now - int(e["lease_expires"])
+            e["overdue_secs"] = max(0, now - int(e["lease_expires"]))
+        # prj3#Issue1169 — 살아 있는 몸체·배분 직후 몸체 기동 전 구간은 lease 만료여도 거두지 않는다(`--force` 는 우회)
+        skipped = []
+        if not force:
+            kept = []
+            for e in expired:
+                why = reap_exemption(con, e, now)
+                if why:
+                    skipped.append({"bot_id": e["bot_id"], "reason": why, "overdue_secs": e["overdue_secs"]})
+                else:
+                    kept.append(e)
+            expired = kept
+        # prj3#Issue1234_2 (B1) — 관리직은 생존 몸체가 하나라도 있으면 봇을 퇴근시키지 않는다(`--force` 우회도 같다 —
+        #   봇 퇴근은 open 몸체 0 의 사영이다). 죽은 몸체는 위 몸체 루프가 몸체 단위로 이미 닫았다
+        _held = {}
+        for e in expired:
+            if _is_manager_row(e):
+                _live = _manager_live_bodies(con, e["bot_id"], now)
+                if _live:
+                    _held[e["bot_id"]] = _live
+        if _held:
+            expired = [e for e in expired if e["bot_id"] not in _held]
+            skipped.extend({"bot_id": b, "reason": "body-live(관리직 생존 몸체 %d)" % n, "live_bodies": n}
+                           for b, n in _held.items())
 
         # 각 만료 봇이 물고 있는 미종결 배분 — dry-run 에서도 보여야 판단이 된다.
         #   prj3#Issue788_2 — 배분별 처분(`dispatch_actions`)도 여기서 정한다. 판정이 Issue.md 를 읽고 재배분
@@ -1684,8 +2026,10 @@ def cmd_reap(args) -> int:
             e["dispatch_actions"] = {}
             for r in mine:
                 act, respawn = _reap_dispatch_action(r["id"], r["payload"])
+                if act == DISPATCH_DIED_BY and e.get("host_reboot"):
+                    act = DISPATCH_HOST_REBOOT      # prj3#Issue1349 — 같은 «이슈 미완료» 라도 원인이 호스트 재부팅이면 표지를 분리한다
                 e["dispatch_actions"][r["id"]] = act
-                if act == DISPATCH_DIED_BY:
+                if act in (DISPATCH_DIED_BY, DISPATCH_HOST_REBOOT):
                     respawns[r["id"]] = respawn
 
         reaped, closed, died = [], [], []
@@ -1728,6 +2072,27 @@ def cmd_reap(args) -> int:
                     write_evict_tombstone(e.get("session_id") or "", e["bot_id"], "",
                                           kind="reaped")
                     for job_id in e["open_dispatches"]:
+                        if e["dispatch_actions"].get(job_id) == DISPATCH_HOST_REBOOT:
+                            # prj3#Issue1349 — 호스트 비정상 재부팅 사망: `blocked(host_reboot)` — worker_died 표지는 달지 않는다
+                            #   (서킷브레이커·reopen·회수가 사망으로 읽지 않게). 재배분은 sweep 의 `resume_host_reboot` 가 1회 잇는다
+                            cur = con.execute(
+                                "UPDATE job SET status = 'blocked', blocked_since = ?,"
+                                " payload = json_set(payload, '$.blocked_by', ?, '$.host_reboot', json(?))"
+                                " WHERE id = ? AND status = 'open'",
+                                (now, DISPATCH_HOST_REBOOT,
+                                 json.dumps({"by": "reap", "at": now, "from_status": "open",
+                                             "reason": "호스트 비정상 재부팅으로 몸체 일괄 사망 — 이슈 미완료(자동 재배분 대상)",
+                                             "worker_bot_id": e["bot_id"], "boottime": e["boottime"],
+                                             "last_beat": int(e["lease_expires"]) - lease_ttl_secs(),
+                                             "body_presence": row_presence(e),
+                                             "respawn": respawns.get(job_id)}, ensure_ascii=False),
+                                 job_id),
+                            )
+                            if cur.rowcount == 1:
+                                record_event(con, e["bot_id"], "blocked",
+                                             f"{job_id}: host_reboot — reap(부팅 {e['boottime']} > 마지막 heartbeat, 이슈 미완료)", job_id)
+                                died.append(job_id)
+                            continue
                         if e["dispatch_actions"].get(job_id) == DISPATCH_DIED_BY:
                             # prj3#Issue788_2 — 이슈가 미완료다. 종결하지 않고 재배분 대기로 둔다(WIP 미점유 —
                             #   동시 상한은 open 만 센다). 재배분 명령은 원장에 남긴다: reap 은 무인 주기라 받을 호출자가 없다
@@ -1739,6 +2104,9 @@ def cmd_reap(args) -> int:
                                  json.dumps({"by": "reap", "at": now, "from_status": "open",
                                              "reason": "워커 lease 만료로 강제 퇴근 — 이슈 미완료(재배분 대상)",
                                              "worker_bot_id": e["bot_id"], "overdue_secs": e["overdue_secs"],
+                                             # prj3#Issue1169 — 원인 확정 증적: 마지막 갱신 시각·몸체 판정(생존 오판 사후 진단용)
+                                             "last_beat": int(e["lease_expires"]) - lease_ttl_secs(),
+                                             "body_presence": row_presence(e),
                                              "respawn": respawns.get(job_id)}, ensure_ascii=False),
                                  job_id),
                             )
@@ -1752,10 +2120,14 @@ def cmd_reap(args) -> int:
                             " WHERE id = ? AND status = 'open'",
                             (DISPATCH_REAPED,
                              json.dumps({"verdict": "reaped",
-                                         "reason": "워커 lease 만료로 강제 퇴근 — 완료 여부 미상",
+                                         "reason": ("호스트 비정상 재부팅으로 강제 퇴근 — 완료 여부 미상" if e.get("host_reboot")
+                                                    else "워커 lease 만료로 강제 퇴근 — 완료 여부 미상"),
                                          "worker_bot_id": e["bot_id"],
                                          "overdue_secs": e["overdue_secs"],
-                                         "reaped_at": now}, ensure_ascii=False),
+                                         "reaped_at": now,
+                                         # prj3#Issue1349 — 호스트 사건 표지: 서킷브레이커가 실패로 세지 않는다
+                                         **({"cause": "host_reboot", "boottime": e["boottime"]} if e.get("host_reboot") else {})},
+                                        ensure_ascii=False),
                              job_id),
                         )
                         closed.append(job_id)
@@ -1770,6 +2142,7 @@ def cmd_reap(args) -> int:
             "now": now, "lease_ttl_secs": lease_ttl_secs(),
             "expired_count": len(expired),
             "expired": expired,
+            "skipped": skipped,   # prj3#Issue1169 — lease 만료지만 거두지 않은 봇(body-alive·dispatch-grace)
             "reaped": reaped,
             "dispatches_closed": closed,
             "dispatches_blocked": died,   # prj3#Issue788_2 — blocked(worker_died), 재배분 대기
@@ -1782,9 +2155,118 @@ def cmd_reap(args) -> int:
 def cmd_get(args) -> int:
     con = connect()
     try:
-        emit({"ok": True, "action": "get", "bot": row_to_dict(fetch_bot(con, args.bot_id))})
+        d = row_to_dict(fetch_bot(con, args.bot_id))
+        d.update(_NATIVE.native_fields(d.get("session_id"), d.get("form")))   # 조인 결과 — 저장하지 않는다 (prj3#Issue1193_2)
+        emit({"ok": True, "action": "get", "bot": d})
     finally:
         con.close()
+    return 0
+
+
+def cmd_presence(args) -> int:
+    """몸체 존재 판정 조회 — `body_presence` 단일 지점의 CLI (prj3#Issue1159). fpm-do(zsh)가 부른다.
+
+    bare 한 단어(present|absent|unknown)만 낸다 — 판정 불가는 absent 가 아니라 unknown 이다.
+    `--bot-id` 는 원장에 결속된 그 봇의 몸체(runner·tmux_target·run_ref)로 판정한다 — 미등록 봇은 unknown."""
+    if getattr(args, "bot_id", None):
+        con = connect()
+        try:
+            row = con.execute("SELECT * FROM bot WHERE bot_id = ?", (args.bot_id,)).fetchone()
+        finally:
+            con.close()
+        print(row_presence(row) if row is not None else "unknown")
+        return 0
+    print(body_presence(args.runner, args.tmux_target, args.run_ref))
+    return 0
+
+
+_RUN_SUFFIXES = (".pid", ".rc", ".log", ".meta", ".pid.tmp", ".meta.tmp", ".rc.tmp")
+
+
+def _run_refs(d) -> dict:
+    """run 디렉토리의 ref → 그 ref 의 파일 경로 목록. ref 는 알려진 접미사를 뗀 이름이다(ref 안의 `.` 허용)."""
+    out = {}
+    try:
+        names = os.listdir(d)
+    except OSError:
+        return out
+    for fn in names:
+        for suf in _RUN_SUFFIXES:
+            if fn.endswith(suf) and len(fn) > len(suf):
+                ref = fn[:-len(suf)]
+                if _RUN_REF_RE.match(ref):
+                    out.setdefault(ref, []).append(os.path.join(d, fn))
+                break
+    return out
+
+
+def cmd_run_status(args) -> int:
+    """cwd 가 같은 **가장 최근 detached run** 의 존재 판정 + 로그 꼬리 (prj3#Issue1159 ⓕ).
+
+    tmux `--status` 는 창이 사라지면 조회 불가였다 — detached 는 로그가 파일이라 몸체가 끝난 뒤에도 본다.
+    rc 1 = 해당 cwd 의 기록 없음."""
+    d = run_dir()
+    want = os.path.realpath(os.path.expanduser(args.cwd))
+    best = None
+    for ref in _run_refs(d):
+        try:
+            with open(os.path.join(d, ref + ".meta"), encoding="utf-8") as f:
+                meta = json.load(f)
+        except (OSError, ValueError):
+            continue
+        if os.path.realpath(str(meta.get("cwd") or "")) != want:
+            continue
+        if best is None or int(meta.get("started") or 0) > int(best.get("started") or 0):
+            best = dict(meta, ref=ref)
+    if best is None:
+        print(f"detached 기록 없음: {want} (run 디렉토리 {d})")
+        return 1
+    ref = best["ref"]
+    print(f"=== detached:{ref} ({want}) · 존재 {detached_presence(ref)} ===")
+    n = max(1, int(args.lines))
+    try:
+        with open(os.path.join(d, ref + ".log"), "rb") as f:
+            f.seek(0, os.SEEK_END)
+            size = f.tell()
+            f.seek(max(0, size - 65536))
+            tail = f.read().decode("utf-8", "replace").splitlines()[-n:]
+        print("\n".join(tail))
+    except OSError:
+        print("(로그 없음)")
+    return 0
+
+
+def cmd_run_gc(args) -> int:
+    """끝난 detached run 의 기록(pid·rc·log·meta)을 회수 (prj3#Issue1159 ⓕ) — tmux `--gc` 의 껍데기 창 회수와 짝.
+
+    회수 조건 = 존재 판정 **absent** + 그 ref 파일의 가장 최근 mtime 이 유예(기본 120분)를 넘었다.
+    present(가동 중)·unknown(판정 불가 — run 디렉토리 접근 불가 등)은 건드리지 않는다: 모르면 지우지 않는다."""
+    d = run_dir()
+    now = time.time()
+    grace = max(0, int(args.grace_min)) * 60
+    removed = kept = 0
+    for ref, files in sorted(_run_refs(d).items()):
+        if detached_presence(ref) != "absent":
+            kept += 1
+            continue
+        try:
+            newest = max(os.path.getmtime(f) for f in files)
+        except OSError:
+            kept += 1
+            continue
+        if now - newest < grace:
+            kept += 1
+            continue
+        for f in files:
+            try:
+                os.unlink(f)   # swallow-ok: detached 기록 회수는 best-effort — 이미 지워졌으면 그만이다
+            except OSError:
+                pass
+        removed += 1
+    if removed:
+        print(f"[fpm-do gc] detached 기록 {removed}개 회수 (유예 {args.grace_min}분 경과분)")
+    if args.verbose:
+        print(f"[fpm-do gc] detached 회수 {removed} · 보존 {kept} (유예 {args.grace_min}분 · PM_DO_GC_MINUTES 로 조정)")
     return 0
 
 
@@ -1900,6 +2382,12 @@ def cmd_set_task(args) -> int:
 DECIDE_GRADES = ("C", "L")   # H 는 여기가 아니다 — mq `[컨펌] [H:<분류>]` 가 유일한 창구(prj3#Issue756)
 # 등급별 결정 자격 — C 는 상비 총괄, L 은 매니저(팀장·총괄). 권한표 정본 `_doc_arch/decision-authority.md`
 DECIDE_ROLES = {"C": ("chief",), "L": ("lead", "chief")}
+# 결정 근거 축 (prj3#Issue1185) — 권한표의 판정 한 줄 «밖에서 보이거나 되돌릴 수 없으면 H, 조직 안에서 되돌릴 수 있으면 C·L»
+#   outside-list = 열 분류 밖(H 목록에 없다) · reversible = 되돌릴 수 있다 · internal = 조직 안 · ambiguous = «애매하면 C»
+#   ambiguous 가 «애매하면 C» 표지의 **단일 표기**다 — 종전엔 자유 문구라 원칙 미사용인지 표지 누락인지 가를 수 없었다
+DECIDE_BASIS = ("outside-list", "reversible", "internal", "ambiguous")
+# 사후 통제 이벤트 (prj3#Issue1185·1186) — veto 는 번복, audit 는 무작위 재분류 감사. 대상은 decision 이벤트뿐
+AUDIT_VERDICTS = ("ok", "should-be-H", "should-be-C", "should-be-L")
 
 
 def _ident_mod():
@@ -1926,6 +2414,9 @@ def cmd_decide(args) -> int:
     topic, decision = (args.topic or "").strip(), (args.decision or "").strip()
     if not topic or not decision:
         raise FbotError("--topic·--decision 은 비울 수 없다 — 무엇을 어떻게 정했는지가 기록의 전부다")
+    basis = (getattr(args, "basis", None) or "").strip()
+    if basis and basis not in DECIDE_BASIS:
+        raise FbotError(f"--basis 는 {'|'.join(DECIDE_BASIS)} 만 허용 (받음: {basis!r})")
     # 사칭 차단 — `--by` 는 누구나 쓰는 문자열이다. 결정자 본인 세션(FBOT_ID)만 자기 이름으로 기록한다(엄격 — 사람 세션도 거부)
     err = _ident_mod().impersonation_error(args.by, "전결")
     if err:
@@ -1942,7 +2433,9 @@ def cmd_decide(args) -> int:
                 raise FbotError(f"{args.by} 은 상비 총괄이 아니다(parent 있음 — role=chief 이슈 워커)")
             if bot["career"] == "terminated" or (dict(bot).get("employment") or "") in ("terminated", "suspended"):
                 raise FbotError(f"{args.by} 은 재직 상태가 아니다 — 결정 자격 없음")
-            eid = record_event(con, args.by, "decision", f"[{grade}] {topic} → {decision}", args.ref or "")
+            eid = record_event(con, args.by, "decision",
+                               f"[{grade}] {topic} → {decision}" + (f" [basis:{basis}]" if basis else ""),
+                               args.ref or "", extra=({"basis": basis} if basis else None))
             if not eid:
                 raise FbotError("전결 기록 실패(fbot_event INSERT) — 기록 없는 결정은 결정이 아니다")
         except Exception:
@@ -1953,6 +2446,102 @@ def cmd_decide(args) -> int:
         con.close()
     notify_hub_event(args.by, "decision", args.ref or "")
     emit({"ok": True, "action": "decide", "event_id": eid, "by": args.by, "grade": grade})
+    return 0
+
+
+def _load_decision(con: sqlite3.Connection, eid: str):
+    """veto·audit 의 대상 검증 — fbot_event 이고 type=decision 이어야 한다(veto 를 veto 하거나 감사를 감사하지 않는다)."""
+    eid = (eid or "").strip()
+    if not eid:
+        raise FbotError("--target 은 비울 수 없다 — 대상 decision event_id(fbotev-…)")
+    row = con.execute("SELECT id, owner, payload FROM job WHERE id = ? AND kind = 'fbot_event'", (eid,)).fetchone()
+    if not row:
+        raise FbotError(f"대상 이벤트 없음: {eid} (decision event_id 는 daily «대신 결정한 것»·`/fbot-map` 에서)")
+    try:
+        pl = json.loads(row["payload"] or "{}")
+    except ValueError:
+        pl = {}
+    if pl.get("type") != "decision":
+        raise FbotError(f"대상이 decision 이벤트가 아니다: {eid} (type={pl.get('type')!r})")
+    detail = pl.get("detail") or ""
+    grade = detail[1:2] if detail.startswith("[") else "?"
+    return row, pl, grade
+
+
+def _actor(by: str, what: str):
+    """veto·audit 주체 — 사람 세션은 `human:<채널>` 접두로 허용(사칭 검사는 봇 id 에만). 봇은 본인 세션(FBOT_ID)·등재 필수.
+    반환 (by, is_bot)."""
+    by = (by or "").strip()
+    if not by:
+        raise FbotError("--by 는 비울 수 없다 — `human:<채널>` 또는 bot_id")
+    if by.startswith("human:"):
+        return by, False
+    err = _ident_mod().impersonation_error(by, what)
+    if err:
+        raise FbotError(err)
+    return by, True
+
+
+def cmd_veto(args) -> int:
+    """사후 거부·번복 기록 — prj3#Issue1185 (설계 SSOT `_doc_arch/decision-authority.md` «전결 기록과 사후 거부권»).
+
+    C·L 전결의 통제는 사후 거부권인데 원장에 거부·번복 유형이 없어 실효(번복률)를 잴 수 없었다
+    (zarxiv P10 §5.6 — 09-28 이후 전결 724건에 veto 0: 원칙이 안 쓰인 것인지 기록할 수 없던 것인지 구분 불가).
+    `fbot_event` type=`veto` · ref=대상 decision event_id · detail `[veto] 사유`. 사람은 `human:<채널>`, 봇은 본인 세션만.
+    """
+    by, is_bot = _actor(args.by, "거부")
+    reason = (args.reason or "").strip()
+    if not reason:
+        raise FbotError("--reason 은 비울 수 없다 — 왜 되돌리는지가 기록의 전부다")
+    con = connect()
+    try:
+        con.execute("BEGIN IMMEDIATE")
+        try:
+            if is_bot:
+                fetch_bot(con, by)   # 미등록이면 fail-loud
+            row, _pl, grade = _load_decision(con, args.target)
+            eid = record_event(con, by, "veto", f"[veto] {reason}", row["id"],
+                               extra={"grade": grade, "decision_by": row["owner"]})
+            if not eid:
+                raise FbotError("veto 기록 실패(fbot_event INSERT) — 기록 없는 번복은 번복이 아니다")
+        except Exception:
+            con.execute("ROLLBACK")
+            raise
+        con.execute("COMMIT")
+    finally:
+        con.close()
+    notify_hub_event(by, "veto", row["id"])
+    emit({"ok": True, "action": "veto", "event_id": eid, "by": by, "target": row["id"], "grade": grade})
+    return 0
+
+
+def cmd_audit(args) -> int:
+    """무작위 재분류 감사 기록 — prj3#Issue1186. 게이트는 태그 존재만 강제해(passive) H→C 하향 오분류를 검출할 길이 없었다.
+    daily «재분류 감사» 절이 최근 7일 C·L 결정에서 표본을 뽑고, 사람이 `--verdict` 로 다시 분류한다.
+    `fbot_event` type=`audit` · ref=대상 decision · payload verdict(ok|should-be-H|should-be-C|should-be-L)."""
+    by, is_bot = _actor(args.by, "감사")
+    verdict = (args.verdict or "").strip()
+    if verdict not in AUDIT_VERDICTS:
+        raise FbotError(f"--verdict 는 {'|'.join(AUDIT_VERDICTS)} 만 허용 (받음: {verdict!r})")
+    note = (getattr(args, "note", None) or "").strip()
+    con = connect()
+    try:
+        con.execute("BEGIN IMMEDIATE")
+        try:
+            if is_bot:
+                fetch_bot(con, by)
+            row, _pl, grade = _load_decision(con, args.target)
+            eid = record_event(con, by, "audit", f"[audit:{verdict}] {note}".rstrip(), row["id"],
+                               extra={"verdict": verdict, "grade": grade, "decision_by": row["owner"]})
+            if not eid:
+                raise FbotError("audit 기록 실패(fbot_event INSERT)")
+        except Exception:
+            con.execute("ROLLBACK")
+            raise
+        con.execute("COMMIT")
+    finally:
+        con.close()
+    emit({"ok": True, "action": "audit", "event_id": eid, "by": by, "target": row["id"], "grade": grade, "verdict": verdict})
     return 0
 
 
@@ -1975,8 +2564,8 @@ def cmd_set_title(args) -> int:
         con.execute("COMMIT")
         try:
             record_event(con, args.bot_id, "set-title", f"{old} → {title}"[:80], args.reason or "")
-        except Exception:
-            pass                                  # 이벤트 기록 실패가 이름 변경을 되돌리지 않는다
+        except Exception as e:                    # 이벤트 기록 실패가 이름 변경을 되돌리지는 않되, 사라진 사실을 남긴다(prj3#Issue1188)
+            _DB.swallowed("state.set-title.record_event", e)
         emit({"ok": True, "action": "set-title", "from": old, "bot": row_to_dict(fetch_bot(con, args.bot_id))})
     finally:
         con.close()
@@ -2008,16 +2597,28 @@ def sid_marker_path(session_id: str, form: str = "", bot_id: str = "") -> str:
     return _ident_mod().sid_marker_path(session_id, form, bot_id)   # prj3#Issue960 — 경로 계산은 fbot-ident 한 곳
 
 
+_PANE_UNRESOLVED_RE = re.compile(r"^:\.?$")   # prj3#Issue1326 — tmux pane 해석 실패값(`:.`·`:`)
+
+
 def write_sid_marker(session_id: str, bot_id: str, form: str = "") -> None:
     if not session_id:
         return
     path = sid_marker_path(session_id, form, bot_id)
     try:
+        # prj3#Issue1337 — 같은 봇의 재결속(SessionStart compact·resume 이 bind 를 다시 부른다)은 마커를 건드리지 않는다.
+        #   마커 mtime 은 «몸체 시작» 이다(fbot-hr-gate outer-nudge 가 그 이후 외부 엔진 호출만 센다) — 재기록하면 압축 시각으로 밀려
+        #   압축 전 호출이 빠지고 «배정 도구 미호출» 오탐이 난다. 다른 봇으로 바뀐 결속(인계)은 새 몸체라 아래에서 갱신한다
+        try:
+            with open(path, encoding="utf-8") as fh:
+                if fh.read().strip() == bot_id:
+                    return
+        except OSError:   # swallow-ok: 마커 없음 = 첫 결속 — 아래에서 만든다
+            pass
         os.makedirs(os.path.dirname(path), exist_ok=True)
         with open(path, "w", encoding="utf-8") as fh:
             fh.write(bot_id + "\n")
-    except OSError:
-        pass  # 마커는 캐시다 — 실패해도 DB 결속은 유효하다
+    except OSError:   # swallow-ok: 마커는 캐시다 — 실패해도 DB 결속은 유효하다
+        pass
 
 
 def drop_sid_marker(session_id: str) -> None:
@@ -2035,11 +2636,11 @@ def drop_sid_marker(session_id: str) -> None:
     try:
         import glob as _glob
         paths += _glob.glob(sid_marker_path(session_id).replace(".id", ".agent-*.id"))
-    except Exception:
+    except Exception:   # swallow-ok: glob 실패는 하청 슬롯 정리만 건너뛴다 — 캐시다
         pass
     for path in paths:
         try:
-            os.remove(path)
+            os.remove(path)   # swallow-ok: 마커 정리(아래 pass 사유 동일)
         except OSError:
             pass  # 마커는 캐시다 — 없어도 DB 결속이 정본이다
 
@@ -2093,8 +2694,8 @@ def write_evict_tombstone(session_id: str, bot_id: str, successor: str,
             # 사람이 읽는 시각은 **여기서** 만든다 — 읽는 쪽(bash)이 하면 `date -r`(BSD) 과
             #   `date -d @`(GNU) 로 갈리고 fork 가 하나 더 든다
             fh.write("at_human=" + time.strftime("%Y-%m-%d %H:%M:%S", time.localtime(now)) + "\n")
-    except OSError:
-        pass  # 통보 실패가 인계를 되돌리지는 않는다 — 결속은 이미 커밋됐다
+    except OSError:   # swallow-ok: 통보 실패가 인계를 되돌리지는 않는다 — 결속은 이미 커밋됐다
+        pass
 
 
 def bind_occupancy_verdict(row, incoming_sid, now=None):
@@ -2432,6 +3033,11 @@ def cmd_bind(args) -> int:
     조용히 끊고, 끊긴 세션은 자기가 여전히 그 봇인 줄 알고 계속 일한다.
     """
     form = validate_form(getattr(args, "form", None))
+    # prj3#Issue1326 — 죽은 TMUX_PANE 의 해석 실패값(`:.`·`:`)은 pane 이 아니다 — 기록하지 않는다(None = 기존 값 유지).
+    #   `tmux display-message -p -t <없는 pane>` 이 rc 0 + 빈 포맷으로 `:.` 를 내 487 봇 중 1건의 tmux_target 이 이 값으로 덮였다.
+    #   빈 문자열("")은 «명시 해제» 계약이라 건드리지 않는다. 판정 패턴은 fbot-checkin.sh `_pane_target` 과 같다
+    if getattr(args, "tmux_target", None) and _PANE_UNRESOLVED_RE.match(args.tmux_target.strip()):
+        args.tmux_target = None
     con = connect()
     try:
         con.execute("BEGIN IMMEDIATE")
@@ -2442,12 +3048,17 @@ def cmd_bind(args) -> int:
             #   워커 몸체는 배분 스폰(FBOT_ID 출근)·팀장의 `Agent(name=…)`(form=agent) 로만 선다.
             #   prj3#Issue820 — `--form` 생략도 판정 안이다. 출근 훅(form 없음·FBOT_ID=그 봇)만 스폰 경로로
             #   인정하고, 그 밖의 form 생략(FBOT_ID 부재·다른 봇)은 사람 경로로 **보수 판정**(session 과 같은 규칙).
+            #   prj3#Issue1346 — 예외: **빈 해제 결속**(`--session-id ""` 와 `--tmux-target ""` 둘 다 명시 빈 문자열 · form·runner 없음)은
+            #   결속이 아니라 몸체가 되는 경로가 아니다 — 사고로 덮인 원장(`:.`·타 세션 id)을 사람 세션이 비울 수 있어야 한다.
+            #   한쪽만 비우거나 form·runner·값이 섞이면 종전 가드 그대로(해제 예외가 결속을 열지 않는다)
+            release_only = (args.session_id == "" and args.tmux_target == "" and form is None
+                            and getattr(args, "runner", None) is None)
             if (form in ("session", None) and os.environ.get("FBOT_ID", "") != args.bot_id
-                    and not _is_nonexec(row["role"])):
+                    and not _is_nonexec(row["role"]) and not release_only):
                 raise FbotError(
                     f"{args.bot_id}(role={row['role']}) 는 사람 세션이 결속하지 않는다 — 사람의 지시는 "
                     f"총괄·팀장이 받는다(Issue757). 요청은 그 팀장 인박스로 보낸다: "
-                    f"python3 ~/.claude/hooks/fbot-inbox.py send --to {args.bot_id} --body '<요청>' "
+                    f"python3 {HOOKS_GUIDE}/fbot-inbox.py send --to {args.bot_id} --body '<요청>' "
                     f"(워커 수신은 그 팀장에게 돌려 적재된다)")
             evicted = None
             body = None
@@ -2476,6 +3087,23 @@ def cmd_bind(args) -> int:
             sets, params = [], []
             if args.tmux_target is not None:
                 sets.append("tmux_target = ?"); params.append(args.tmux_target or None)
+            # prj3#Issue1159 — 러너 결속. `tmux_target` 은 tmux 러너에서만 채우는 규칙 그대로 — detached 결속은 비운다.
+            #   tmux 결속(pane 이 있을 때)이면 run_ref 를 비운다: 한 몸체는 한 러너의 참조만 갖는다
+            run_ = getattr(args, "runner", None)
+            if run_ is not None and run_ not in RUNNERS:
+                raise FbotError(f"--runner 는 {'|'.join(RUNNERS)} 중 하나다: {run_}")
+            if run_ == "detached":
+                ref_ = (getattr(args, "run_ref", None) or "").strip()
+                if not _RUN_REF_RE.match(ref_):
+                    raise FbotError("--runner detached 는 --run-ref(영숫자·._-)를 요구한다")
+                sets += ["runner = ?", "run_ref = ?", "tmux_target = NULL"]; params += ["detached", ref_]
+            elif run_ == "pty":
+                ref_ = (getattr(args, "run_ref", None) or "").strip()
+                if not _RUN_REF_RE.match(ref_):
+                    raise FbotError("--runner pty 는 --run-ref(ptyhost 창 이름: 영숫자·._-)를 요구한다")
+                sets += ["runner = ?", "run_ref = ?", "tmux_target = NULL"]; params += ["pty", ref_]
+            elif run_ == "tmux" or (run_ is None and args.tmux_target):
+                sets += ["runner = ?", "run_ref = NULL"]; params += ["tmux"]
             if args.session_id is not None:
                 sets.append("session_id = ?"); params.append(args.session_id or None)
             if form is not None:
@@ -2576,6 +3204,7 @@ def cmd_whois(args) -> int:
             })
             return 0
         d = row_to_dict(row)
+        d.update(_NATIVE.native_fields(d.get("session_id"), d.get("form")))   # 조인 결과 — 저장하지 않는다 (prj3#Issue1193_2)
         emit({
             "ok": True, "action": "whois",
             "verdict": "retired" if d["state"] == "checkout" else "bot",
@@ -2593,54 +3222,14 @@ DISPATCH_KIND = "fbot_dispatch"       # 조직도·팀장핀봇이 공용하는 
 DISPATCH_LOGGED = "logged"
 
 
-def norm_issue(text: str) -> str:
-    """이슈 표기 정규화 — 중복 기록 판정에만 쓴다.
-
-    같은 배분을 팀장핀봇은 ``Issue335`` 로, fpm-do 는 ``prj42#Issue335`` 로 부른다.
-    문자열을 그대로 비교하면 같은 사건이 원장에 두 줄이 되어 "배분 2회" 라는 거짓말이 된다.
-    """
-    t = (text or "").strip().lower()
-    if _BARE_ISSUE_RE.match(t):
-        # prj3#Issue761 — `dispatch --issue 727`(맨 숫자)이 원장에 그대로 남았다. 여기서 `727` 과
-        #   fpm-do 의 `prj3#Issue727` 을 다른 일로 보자 같은 일이 두 행(open·logged)이 됐다
-        return "issue" + t
-    m = re.findall(r"issue[_-]?(\d+(?:_\d+)*)", t)
-    return "issue" + m[-1] if m else t
-
-
-_BARE_ISSUE_RE = re.compile(r"^\d+(?:_\d+)*$")      # 맨 숫자 이슈 번호 — `727`·`7_2` (문장 전체가 번호일 때만)
-
-
-def canon_issue(text: str) -> str:
-    """이슈 식별자 **기록 형식** 정규화 (prj3#Issue761) — 맨 숫자 `727` → `Issue` 접두. 나머지는 그대로.
-
-    원장 `payload.issue` 는 조인 키다 — sweep 의 완료 대조(`issue_completed_in` 은 `Issue<N>:` 헤더를 찾는다)·
-    이슈맵 오버레이·중복 판정이 모두 `Issue<N>` 형식을 전제한다. 맨 숫자로 적힌 배분은 어느 것에도 안 걸려
-    영구 잔류했다. 쓰는 자리(`fbot-lead dispatch`)와 읽는 자리(sweep 대조)가 같은 함수를 쓴다."""
-    t = (text or "").strip()
-    return "Issue" + t if _BARE_ISSUE_RE.match(t) else t
-
-
-def _issue_prj(issue: str, prj=None):
-    """이슈의 prj — **필드가 정본**, 표기 접두(`prj42#`)는 필드 없는 구형 기록의 보조."""
-    n = _PRJ.try_prj(prj)
-    if n is not None:
-        return n
-    m = re.findall(rf"prj({_PRJ.PRJ_TOKEN})#", (issue or "").lower())
-    return _PRJ.norm_prj(m[-1]) if m else None
-
-
-def same_issue(a: str, b: str, prj_a=None, prj_b=None) -> bool:
-    """두 이슈 표기가 같은 이슈인가 — ``norm_issue`` + **prj 접두 충돌 검사** (prj3#Issue699_6).
-
-    ``Issue335`` ↔ ``prj42#Issue335`` 는 같다(접두 생략 허용). 그러나 ``prj3#Issue335`` ↔
-    ``prj42#Issue335`` 는 번호만 같은 **다른 이슈**다 — norm_issue 만 쓰면 이 둘이 합쳐진다.
-    fbot-lead 는 prj 를 ``payload.prj`` 필드로 따로 적는다(`issue=Issue5, prj=42`) — 필드를 먼저 본다.
-    """
-    if norm_issue(a) != norm_issue(b):
-        return False
-    pa, pb = _issue_prj(a, prj_a), _issue_prj(b, prj_b)
-    return not (pa is not None and pb is not None and pa != pb)
+# prj3#Issue1204 — 이슈 키 표기 정규화는 lib/fbot-issue-key.py 단일 지점. 아래 이름은 종전 호출부·시험을 위한 재노출이다
+_iksp = _ilp.spec_from_file_location("fbot_issue_key", os.path.join(os.path.dirname(os.path.abspath(__file__)), "lib/fbot-issue-key.py"))
+_IK = _ilp.module_from_spec(_iksp)
+_iksp.loader.exec_module(_IK)
+norm_issue = _IK.norm_issue
+canon_issue = _IK.canon_issue
+same_issue = _IK.same_issue
+_issue_prj = _IK.issue_prj
 
 
 ISSUE_ID_RE = re.compile(rf"^(prj{_PRJ.PRJ_TOKEN}#)?(?:Issue|Req)\d+(_\d+)*$")   # 원장 조인 키 — 이슈맵·hub 가 이 형식으로 잇는다 · Req = 업무 접수 Request.md (Issue1096)
@@ -2779,6 +3368,36 @@ def lineage_fields(lin, job_id) -> dict:
     return out
 
 
+HOP_REASONS = ("hierarchy", "guard", "redispatch", "human")   # 배분 홉 사유 4종 — fbot-arch/12-dispatch-state-detail «홉 사유» (prj3#Issue1235)
+
+
+def hop_reason_fields(con, lin, explicit, issue, prj) -> dict:
+    """하위 배분의 **홉 사유** 표지 — `payload.hop_reason` (prj3#Issue1235, prj1 P3-c · M10c 사유 분해).
+
+    홉 = 배분이 한 단계 더 내려가는 것. 사유를 원장에 남겨 Harness 결함 홉(guard·redispatch)을 Bot 비용(hierarchy)에서 가른다.
+    판정 단일 지점 — `fbot-lead dispatch` 와 `dispatch-record` 가 같이 쓴다(계보 `dispatch_lineage` 와 같은 이유).
+      ① `explicit`(`--hop-reason`) — 호출자가 안다. 허용 4종 밖이면 FbotError. 부모가 없어도 명시값은 싣는다
+      ② 하위 배분이 아니면(부모 없음 · 모호 아님) 필드 없음 — root 는 홉이 아니다
+      ③ 같은 이슈(`same_issue`)의 **취소된** 선행 배분이 원장에 있으면 `redispatch`
+      ④ 그 밖의 하위 배분 = `hierarchy`(위계 위임 — 기본값)
+    `guard`(가드 판정 갈림으로 생긴 홉)·`human`(사람 지시로 생긴 홉)은 호출자만 안다 — 명시로만 기록한다(추정하지 않는다)."""
+    if explicit:
+        if explicit not in HOP_REASONS:
+            raise FbotError(f"--hop-reason {explicit}: 허용 값 {', '.join(HOP_REASONS)}")
+        return {"hop_reason": explicit}
+    if not (lin.get("parent_dispatch_id") or lin.get("parent_ambiguous")):
+        return {}
+    if issue:
+        for raw in con.execute("SELECT payload FROM job WHERE kind = ? AND status = 'cancelled'", (DISPATCH_KIND,)).fetchall():
+            try:
+                pl = json.loads(raw[0] or "{}")
+            except (ValueError, TypeError):
+                continue
+            if pl.get("issue") and same_issue(pl["issue"], issue, pl.get("prj"), prj):
+                return {"hop_reason": "redispatch"}
+    return {"hop_reason": "hierarchy"}
+
+
 def cmd_dispatch_record(args) -> int:
     """**이미 집행된** 배분을 원장에 사후 기록한다 (prj1#Issue445).
 
@@ -2877,8 +3496,9 @@ def cmd_dispatch_record(args) -> int:
             "source": args.source or "fpm-do",
         }
         # prj3#Issue739 M1-2 — 사후 기록도 같은 계보 규칙
-        payload.update(lineage_fields(dispatch_lineage(con, owner, getattr(args, "parent_dispatch", None),
-                                                       os.environ.get("FBOT_FLOW") or None), job_id))
+        _lin = dispatch_lineage(con, owner, getattr(args, "parent_dispatch", None), os.environ.get("FBOT_FLOW") or None)
+        payload.update(lineage_fields(_lin, job_id))
+        payload.update(hop_reason_fields(con, _lin, getattr(args, "hop_reason", None), args.issue, args.prj))   # prj3#Issue1235
         con.execute("BEGIN IMMEDIATE")
         try:
             con.execute(
@@ -2908,6 +3528,33 @@ def cmd_dispatch_record(args) -> int:
 #   단 송신·수신 **양쪽 다 봇이 아니면** 알림도 없다(Issue806) — 비봇 세션 간 대화는 원장 대상이 아니다.
 _SM_ISSUE_RE = re.compile(rf"(?<![\w#])((?:prj{_PRJ.PRJ_TOKEN}#)?Issue\d+(?:_\d+)*)")
 _SM_TAG = "[지시]"
+_SM_MEETING_CHARS = 200
+
+#   회의 (prj3#Issue1290, 2026-11-04 사용자 결정 «협의(회의)를 원장에 남겨야 한다 — 사람도 지시와 회의는 다르다»):
+#   배분(dispatch)으로 적히지 않은 성공 전송은 봇 쪽 원장에 `fbot_event type=meeting` 1행 — 지시는 배분 원장, 회의는 이벤트 원장.
+#   form: meeting(비지시형 협의) · report(보고 방향 지시형) · directive-unrecorded(판정 불가 지시형 — 알림과 함께)
+#   귀속: 송신 봇 우선(direction=out) · 송신이 비봇이면 수신 봇(direction=in) · 둘 다 못 정하면 무기록(오귀속보다 공백)
+
+
+def _sm_meeting(con, sender, receiver, to, msg, ev, form, issue=""):
+    """회의 1건 → fbot_event 1행. 반환 이벤트 id 또는 None(귀속 불가)."""
+    if sender:
+        owner, peer, direction = sender, receiver or to, "out"
+    elif receiver:
+        owner, direction = receiver, "in"
+        peer = ev.get("agent_id") or (f"session:{ev.get('session_id')}" if ev.get("session_id") else "?")
+    else:
+        return None
+    extra = {"peer": peer, "direction": direction, "form": form, "via": "sendmessage",
+             "session": ev.get("session_id") or ""}
+    if issue:
+        extra["issue"] = issue
+    if ev.get("agent_id"):
+        extra["agent_id"] = ev["agent_id"]
+    arrow = "→" if direction == "out" else "←"
+    label = {"meeting": "회의", "report": "보고", "directive-unrecorded": "지시(미기록)"}.get(form, form)
+    return record_event(con, owner, "meeting", msg[:_SM_MEETING_CHARS], ref=peer, label=f"{label} {arrow} {peer}",
+                        extra=extra) or None
 
 
 def _session_live_bots(con, sid):
@@ -2957,10 +3604,9 @@ def sendmessage_record(ev, env=None) -> dict:
     if not (isinstance(tr, dict) and tr.get("success") is True):
         return dict(out, reason="전송 실패·응답 미상 — 기록하지 않는다")
     m = _SM_ISSUE_RE.search(msg)
-    if not m and _SM_TAG not in msg:
-        return dict(out, reason="지시형 아님(이슈 식별자·[지시] 없음)")
+    directive = bool(m) or _SM_TAG in msg
     issue = m.group(1) if m else ""
-    out["issue"] = issue
+    out["issue"] = issue or None
     con = connect()
     try:
         # ① 송신 — agent_id 가 있으면 마커만(부모 세션의 FBOT_ID·결속은 부모 봇이라 쓰면 오귀속)
@@ -3004,29 +3650,37 @@ def sendmessage_record(ev, env=None) -> dict:
             rwhy = "" if receiver else f"수신 {to!r} 은 대장 bot_id·에이전트 마커가 아니다"
             r_nobot = not receiver
         out.update({"sender": sender, "receiver": receiver})
+        if sender and sender == receiver:
+            return dict(out, reason="자기 자신에게 보낸 메시지")
+        if not directive:
+            mid = _sm_meeting(con, sender, receiver, to, msg, ev, "meeting")
+            if mid:
+                return dict(out, meeting=mid, reason="회의 — 비지시형 협의(fbot_event meeting)")
+            return dict(out, reason="비지시형 · 귀속할 봇 없음 — 무기록")
         if not sender or not receiver:
             reason = "; ".join(x for x in (why and f"송신 미상({why})", rwhy and f"수신 미상({rwhy})") if x)
             if s_nobot and r_nobot:
                 # 양쪽 다 봇이 아니다 — 원장에 적을 것이 없으니 알림도 내지 않는다(Issue806: 비봇 세션 간 대화 오탐)
                 return dict(out, reason=f"양쪽 비봇 — 조용히({reason})")
-            return dict(out, reason=reason, notice=(
-                f"[fbot] SendMessage 지시 미기록 — {reason}. 원장에 남기려면: python3 ~/.claude/hooks/fbot-state.py "
+            mid = _sm_meeting(con, sender, receiver, to, msg, ev, "directive-unrecorded", issue)
+            return dict(out, reason=reason, **({"meeting": mid} if mid else {}), notice=(
+                f"[fbot] SendMessage 지시 미기록 — {reason}. 원장에 남기려면: python3 {HOOKS_GUIDE}/fbot-state.py "
                 f"dispatch-record --worker <수신 bot_id> --by <송신 bot_id> --issue {issue or '<Issue>'} --source sendmessage"))
-        if sender == receiver:
-            return dict(out, reason="자기 자신에게 보낸 메시지")
         # ③ 보고 방향 제외 — 수신자가 송신자에게 준 미종결 배분이 있으면 완료 통지·회신이다
         for raw, in con.execute("SELECT payload FROM job WHERE kind = ? AND owner = ? AND status IN (" + LINEAGE_LIVE_SQL + ")",
                                 (DISPATCH_KIND, receiver) + LINEAGE_LIVE).fetchall():
             try:
                 if json.loads(raw or "{}").get("worker_bot_id") == sender:
-                    return dict(out, reason="보고 방향 — 수신자가 송신자에게 준 미종결 배분이 있다")
+                    mid = _sm_meeting(con, sender, receiver, to, msg, ev, "report", issue)
+                    return dict(out, reason="보고 방향 — 수신자가 송신자에게 준 미종결 배분이 있다",
+                                **({"meeting": mid} if mid else {}))
             except (ValueError, TypeError):
                 continue
     finally:
         con.close()
     buf = io.StringIO()
     with contextlib.redirect_stdout(buf):
-        cmd_dispatch_record(argparse.Namespace(worker=receiver, by=sender, issue=issue, cwd=ev.get("cwd") or "",
+        cmd_dispatch_record(argparse.Namespace(worker=receiver, by=sender, issue=issue or "", cwd=ev.get("cwd") or "",
                                                prj=None, source="sendmessage", parent_dispatch=None))
     try:
         dr = json.loads(buf.getvalue() or "{}")
@@ -3043,6 +3697,69 @@ def cmd_sendmessage_record(args) -> int:
         emit({"ok": False, "recorded": False, "reason": "stdin JSON 아님"})
         return 0
     emit(dict(sendmessage_record(ev), ok=True, action="sendmessage-record"))
+    return 0
+
+
+# ── 봇별 kv 만료 처리 (prj3#Issue1289) ─────────────────────────────────────────
+# 봇별 kv 는 «퇴근 시 저장 → 출근 시 복원» 상태칸이다(fbot-arch §03). 처리 일지를 적으면 출근 상한(fbot-checkin.sh ·
+#   prj3#Issue931·1171 8,000자)을 넘겨 kv 절이 통째로 빠지고 진짜 상태도 복원되지 않는다(2026-11-04 총괄 302키·127,784자 실측).
+#   지우지 않고 **만료**만 한다 — 출근 복원·MCP kv_get_all 은 만료분을 제외하고, 원복은 `expires_at=NULL` 이다.
+#   만료 kv GC 는 구독 ns 한정(mcp/aoa-memory/worker.py)이라 행은 남는다. 적용 전 값은 봇별 json 으로 백업한다.
+KV_PRUNE_KEEP_EXACT = ("last_checkout_at", "last_cwd", "last_session_id", "wake_spawn_at", "human_channel")
+KV_PRUNE_KEEP_PREFIX = ("standing_order_", "watch_", "decision_")
+KV_PRUNE_DAYS = 7     # 처리 일지의 인수인계 수명 — 14일이면 총괄 잔여가 상한 8,000자를 넘는다(2026-11-04 실측 8,288자)
+
+
+def kv_prune_keep(key: str) -> bool:
+    """만료 대상에서 빼는 핵심 키인가 — 판정 단일 지점. `wake_spawn_at:<요청>` 같은 요청별 키는 핵심이 아니다."""
+    return key in KV_PRUNE_KEEP_EXACT or key.startswith(KV_PRUNE_KEEP_PREFIX)
+
+
+def _kv_archive_dir() -> str:
+    """백업 폴더 — 🧪 FBOT_KV_ARCHIVE_DIR 는 테스트 주입구(실 data 오염 방지)."""
+    return os.environ.get("FBOT_KV_ARCHIVE_DIR") or os.path.join(
+        os.path.expanduser("~"), ".claude", "data", "fbot", "kv-archive")
+
+
+def cmd_kv_prune(args) -> int:
+    """오래된 봇별 kv 를 만료 처리 — 기본 dry-run. 대상 = ns `fbot:fbot-*` 중 핵심 키가 아니고, 만료 미설정이며,
+    `updated_at` 이 기준일보다 오래된 키. `--apply` 면 봇별 백업(json) 뒤 `expires_at=now`."""
+    if not args.all and not args.bot_id:
+        raise FbotError("--all 또는 --bot-id 가 필요하다")
+    now = int(time.time())
+    cutoff = now - int(args.older_than_days) * 86400
+    con = connect()
+    try:
+        q = ("SELECT ns, key, value, updated_at FROM kv WHERE expires_at IS NULL AND updated_at < ?"
+             + (" AND ns = ?" if args.bot_id else " AND ns LIKE 'fbot:fbot-%'") + " ORDER BY ns, key")
+        params = (cutoff, f"fbot:{args.bot_id}") if args.bot_id else (cutoff,)
+        rows = [r for r in con.execute(q, params).fetchall() if not kv_prune_keep(r[1])]
+        cands = [{"ns": r[0], "key": r[1], "updated_at": r[3], "chars": len(r[2] or "")} for r in rows]
+        out = {"ok": True, "action": "kv-prune", "applied": bool(args.apply), "older_than_days": int(args.older_than_days),
+               "candidates": cands, "chars": sum(c["chars"] for c in cands), "archives": []}
+        if args.apply and rows:
+            by_ns = {}
+            for r in rows:
+                by_ns.setdefault(r[0], []).append({"ns": r[0], "key": r[1], "value": r[2], "updated_at": r[3]})
+            d = _kv_archive_dir()
+            os.makedirs(d, exist_ok=True)
+            stamp = time.strftime("%Y.%m.%d_%H%M%S", time.localtime(now))
+            for ns, recs in by_ns.items():   # 백업이 실패하면 만료하지 않는다(예외가 그대로 올라간다)
+                path = os.path.join(d, f"{ns.split(':', 1)[1]}-{stamp}.json")
+                with open(path, "w", encoding="utf-8") as f:
+                    json.dump(recs, f, ensure_ascii=False, indent=1)
+                out["archives"].append(path)
+            con.execute("BEGIN IMMEDIATE")
+            try:
+                for r in rows:
+                    con.execute("UPDATE kv SET expires_at=? WHERE ns=? AND key=? AND expires_at IS NULL", (now, r[0], r[1]))
+                con.execute("COMMIT")
+            except Exception:
+                con.execute("ROLLBACK")
+                raise
+    finally:
+        con.close()
+    emit(out)
     return 0
 
 # ── CLI ─────────────────────────────────────────────────────────────────────
@@ -3129,6 +3846,13 @@ def build_parser() -> argparse.ArgumentParser:
                     help="idle 유예 생략 — --bot-id 필수, lease 만료는 여전히 필요 (prj3#Issue734)")
     sp.set_defaults(func=cmd_reap)
 
+    sp = sub.add_parser("kv-prune", help="오래된 봇별 kv 만료 처리 — 핵심 키 보존·백업 뒤 expires_at (기본 dry-run, prj3#Issue1289)")
+    sp.add_argument("--bot-id", default=None, help="이 봇 ns 만")
+    sp.add_argument("--all", action="store_true", help="ns fbot:fbot-* 전부")
+    sp.add_argument("--older-than-days", type=int, default=KV_PRUNE_DAYS)
+    sp.add_argument("--apply", action="store_true", help="실제 만료 처리(백업 후)")
+    sp.set_defaults(func=cmd_kv_prune)
+
     sp = sub.add_parser("get", help="봇 1건 조회(JSON)")
     sp.add_argument("--bot-id", required=True)
     sp.set_defaults(func=cmd_get)
@@ -3138,10 +3862,30 @@ def build_parser() -> argparse.ArgumentParser:
     sp.add_argument("--role", default=None)
     sp.set_defaults(func=cmd_list)
 
+    sp = sub.add_parser("presence", help="몸체 존재 판정 3값(present|absent|unknown) — 러너 무관 단일 지점 (prj3#Issue1159)")
+    sp.add_argument("--runner", default=None, choices=RUNNERS, help="생략하면 tmux (구 행 호환)")
+    sp.add_argument("--tmux-target", default=None)
+    sp.add_argument("--run-ref", default=None)
+    sp.add_argument("--bot-id", default=None, help="원장에 결속된 그 봇의 몸체로 판정 (미등록이면 unknown)")
+    sp.set_defaults(func=cmd_presence)
+
+    sp = sub.add_parser("run-status", help="cwd 의 가장 최근 detached run — 존재 판정 + 로그 꼬리 (prj3#Issue1159)")
+    sp.add_argument("--cwd", required=True)
+    sp.add_argument("--lines", type=int, default=50)
+    sp.set_defaults(func=cmd_run_status)
+
+    sp = sub.add_parser("run-gc", help="끝난 detached run 기록 회수 — absent + 유예 경과분만 (prj3#Issue1159)")
+    sp.add_argument("--grace-min", type=int, default=120)
+    sp.add_argument("--verbose", action="store_true")
+    sp.set_defaults(func=cmd_run_gc)
+
     sp = sub.add_parser("bind", help="실행 형태(pane·세션) 결속 기록 — Issue448")
     sp.add_argument("--bot-id", required=True)
     sp.add_argument("--tmux-target", default=None, help="빈 문자열이면 NULL 로 지운다")
     sp.add_argument("--session-id", default=None, help="빈 문자열이면 NULL 로 지운다")
+    sp.add_argument("--runner", default=None, choices=RUNNERS,
+                    help="몸체를 띄운 러너 — detached·pty 는 --run-ref 필수·tmux_target 을 비운다 (prj3#Issue1159·1190)")
+    sp.add_argument("--run-ref", default=None, help="detached 러너 run 식별자(job id) · pty 러너 ptyhost 창 이름 (prj3#Issue1159·1190)")
     sp.add_argument("--form", default=None, choices=FORMS,
                     help="실행 형태 확정 — Agent 훅이 'agent' 를 찍는다 (Issue495)")
     sp.add_argument("--takeover", action="store_true",
@@ -3175,6 +3919,8 @@ def build_parser() -> argparse.ArgumentParser:
     sp.add_argument("--source", default="fpm-do", help="기록 유입 경로(기본 fpm-do)")
     sp.add_argument("--parent-dispatch", default=None,
                     help="부모 배분 id — 생략 시 계보 자동 판정(prj3#Issue739 M1-2)")
+    sp.add_argument("--hop-reason", default=None, choices=HOP_REASONS,
+                    help="하위 배분의 홉 사유 — 생략 시 판정 규칙(취소 선행=redispatch · 그 외 하위=hierarchy). prj3#Issue1235")
     sp.set_defaults(func=cmd_dispatch_record)
 
     sp = sub.add_parser("sendmessage-record",
@@ -3196,7 +3942,22 @@ def build_parser() -> argparse.ArgumentParser:
     sp.add_argument("--topic", required=True)
     sp.add_argument("--decision", required=True)
     sp.add_argument("--ref", default="", help="근거 — mq id·이슈·보고서 경로")
+    sp.add_argument("--basis", default="", choices=list(DECIDE_BASIS) + [""],
+                    help="결정 근거 축 outside-list|reversible|internal|ambiguous — ambiguous 가 «애매하면 C» 표지 (Issue1185)")
     sp.set_defaults(func=cmd_decide)
+
+    sp = sub.add_parser("veto", help="C·L 전결의 사후 거부·번복 기록 — fbot_event type=veto, ref=대상 decision (Issue1185)")
+    sp.add_argument("--target", required=True, help="대상 decision event_id (fbotev-…)")
+    sp.add_argument("--by", required=True, help="human:<채널> 또는 bot_id(본인 세션)")
+    sp.add_argument("--reason", required=True, help="왜 되돌리는가 1줄")
+    sp.set_defaults(func=cmd_veto)
+
+    sp = sub.add_parser("audit", help="C·L 결정 무작위 재분류 감사 기록 — fbot_event type=audit (Issue1186)")
+    sp.add_argument("--target", required=True, help="대상 decision event_id (daily «재분류 감사» 표본)")
+    sp.add_argument("--verdict", required=True, choices=list(AUDIT_VERDICTS), help="다시 분류한 결과")
+    sp.add_argument("--by", default="human:audit", help="감사 주체 — human:<채널> 또는 bot_id(본인 세션). 기본 human:audit")
+    sp.add_argument("--note", default="", help="근거 1줄(선택)")
+    sp.set_defaults(func=cmd_audit)
 
     sp = sub.add_parser("set-title", help="표시 이름 변경 — bot_id 불변 (Issue692)")
     sp.add_argument("--bot-id", required=True)

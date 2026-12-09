@@ -280,12 +280,12 @@ ex)
         ```
         * **인라인 init 불필요**: mermaid@11 UMD dist 는 `startOnLoad` 기본 true + `window.addEventListener("load", contentLoaded)` 훅을 번들에 내장 → `<pre class="mermaid">` 를 자동 스캔·렌더 (Issue244 Playwright 실측)
         * **인라인 금지 사유 (Issue244)**: VSCode HTML preview 확장의 CSP 는 `script-src https: vscode-resource:` — `'unsafe-inline'` 이 없어 인라인 `<script>` 를 통째로 차단함. 인라인 0줄인 이 형태만 `file://` · VSCode preview · hub 서빙 **3경로 전부**에서 렌더됨
-        * `theme: 'neutral'` (Issue58 흰 배경 정책, 다크 테마 금지)은 인라인 JS 대신 **각 다이어그램 소스 선두 frontmatter** 로 지정 — CSP 안전, Issue244 실측 확인(node fill `#eee` = neutral):
+        * `theme: 'default'` (Issue58 흰 배경 정책, 다크 테마 금지)는 인라인 JS 대신 **각 다이어그램 소스 선두 frontmatter** 로 지정 — CSP 안전(Issue244 실측: frontmatter 테마가 적용됨). ⚠️ `neutral` 금지(prj3#Issue1314) — mermaid 공식 정의상 **인쇄용 흑백** 테마라 pie 등 색 미지정 다이어그램이 회색 단계로만 그려지고 흰 조각은 범례가 사라진다. 흰 배경 정책의 요건은 «다크 금지»이지 «무채색»이 아니다:
             ```html
             <pre class="mermaid">
             ---
             config:
-              theme: neutral
+              theme: default
             ---
             flowchart TD
               A["시작"] --> B["끝"]

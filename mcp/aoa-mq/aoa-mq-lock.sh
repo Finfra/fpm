@@ -49,7 +49,10 @@ aoa_mq_lock_owner_pid() {
 }
 
 aoa_mq_lock_release() {
-  [ "$(cat "$MQ_DIR/.tick.lock.pid" 2>/dev/null)" = "$$" ] && rm -f "$MQ_DIR/.tick.lock.pid"
+  # 자기가 건 PID 일 때만 해제한다 — pid 파일이 남의 것이거나 없으면 락 디렉토리를 건드리지 않는다.
+  #   (예전엔 rmdir 이 무조건이라, 일찍 풀고 나간 호출자의 EXIT trap 이 그새 락을 잡은 다른 프로세스의 락을 지웠다 — prj3#Issue1322_2 리뷰 high)
+  [ "$(cat "$MQ_DIR/.tick.lock.pid" 2>/dev/null)" = "$$" ] || return 0
+  rm -f "$MQ_DIR/.tick.lock.pid"
   rmdir "$MQ_DIR/.tick.lock" 2>/dev/null
   return 0
 }

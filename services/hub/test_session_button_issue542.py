@@ -60,9 +60,18 @@ page = md_shell.render_md_shell("---\ntitle: t\nsid: sid-vs\n---\n# b\n", "t",
                                 "/p/_doc_work/htm/hub_htm_1.md", nonce, "/p", "p",
                                 editor="vscode", can_open=True).decode()
 header = page[page.index("<header>"):page.index("</header>")]
-check("헤더에 인라인 onclick 없음(CSP 차단 대상)", "onclick=" not in header.replace('onclick="window.close()"', ""))
+# Issue713: ✕ 닫기 버튼도 예외가 아니다 — 종전 `window.close()` 를 검사에서 빼 두어
+#   CSP 에 막힌 죽은 버튼이 통과했다(ego-browser 실측: 클릭 시 close 호출 0회)
+check("헤더에 인라인 핸들러(on*=) 없음 — 닫기 버튼 포함(CSP 차단 대상)",
+      re.search(r"\son[a-z]+=", header) is None)
 check("헤더 클릭 바인딩 스크립트가 nonce 로 실림",
       re.search(r'<script nonce="%s">[^<]*open-session' % re.escape(nonce), page) is not None)
+check("닫기 버튼(.close-btn) 클릭을 nonce 스크립트가 window.close 로 바인딩 (Issue713)",
+      re.search(r"\.close-btn['\"]\)[^<]*addEventListener\('click'[^<]*window\.close\(\)",
+                md_shell.HEADER_JS) is not None)
+check("닫기 바인딩이 세션 버튼 없는 헤더에서도 도달 (조기 return 앞)",
+      md_shell.HEADER_JS.find(".close-btn") != -1
+      and md_shell.HEADER_JS.find(".close-btn") < md_shell.HEADER_JS.find("if(!sl)return"))
 live = md_shell.render_live_shell("t", "/p", "p", "sid-zed", "h", "tok", nonce,
                                   editor="zed", can_open=False).decode()
 check("라이브 셸도 같은 헤더 규칙", "/editor-icon/zed.png" in live and 'data-open="0"' in live)

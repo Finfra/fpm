@@ -26,7 +26,7 @@ nPTiR (needs/Plan/Task/issue/Report) + SCAR (Skills/Commands/Agents/Rules) 글�
 | `rules/naming-rules.md`                          | 파일·폴더 네이밍 규칙                 |
 | `rules/issue-g.md`                               | 이슈 관리 공통 규칙                   |
 | `rules/info-files.md`                            | 정보 파일 저장 규칙                   |
-| `rules/opus-4-8-execution-rules.md`              | Opus 4.8 실행 제약                    |
+| `rules/execution-rules.md`                       | 공통 실행 제약                        |
 | `_doc_arch/rules-ondemand/md-rules.md`           | 마크다운 작성 규칙 (조건부 로드)      |
 | `_doc_arch/rules-ondemand/nptir-rules.md`        | nPTiR 워크플로우 규칙 (조건부 로드)   |
 | `_doc_arch/rules-ondemand/refs-rules.md`         | _doc_work/refs/ 관리 (조건부 로드)    |
@@ -58,6 +58,12 @@ nPTiR (needs/Plan/Task/issue/Report) + SCAR (Skills/Commands/Agents/Rules) 글�
 | **추가** | `skills/git/scripts/git_wrapper.sh` | 이미 배포되고 있었으나 표에서 누락돼 있던 항목 |
 
 ⚠️ `_doc_arch/rules-ondemand/` 는 `protect[]` 의 `_doc_arch/` 에 걸리므로 **`protect_exceptions[]` 예외가 없으면 배포에서 조용히 빠진다.** 그러면 함께 나가는 `CLAUDE.md` 의 조건부 로드 표가 전부 죽은 링크가 된다.
+
+## 2026.11.14 목록 변경 (Issue756)
+
+| 변경 | 대상 | 사유 |
+| :--- | :--- | :--- |
+| **개명** | `rules/opus-4-8-execution-rules.md` → `rules/execution-rules.md` | 상시 룰 파일명에서 모델 버전 제거(prj3#Issue1354) — 모델 세대마다 개명·참조 갱신이 반복되던 것을 끊음 |
 
 # 설치 방법
 

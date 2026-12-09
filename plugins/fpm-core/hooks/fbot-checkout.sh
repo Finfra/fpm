@@ -52,7 +52,7 @@ HANDOFF="$CLAUDE_DIR/.fbot-handoff/$FBOT_ID.json"
 _CO_SID="${CLAUDE_CODE_SESSION_ID:-}"
 [ -n "$_CO_SID" ] || _CO_SID="$(printf '%s' "$input" | jq -r '.session_id // empty' 2>/dev/null)"
 if [ -n "$_CO_SID" ] && [ -f "$DB" ] && [ ! -f "$CLAUDE_DIR/.fbot-handoff/sid-$_CO_SID.id" ]; then
-  _co_bot="${FBOT_ID//\'/\'\'}"; _co_sid="${_CO_SID//\'/\'\'}"
+  _q="'"; _co_bot="${FBOT_ID//$_q/$_q$_q}"; _co_sid="${_CO_SID//$_q/$_q$_q}"   # rep 무따옴표(bash 3.2, prj3#Issue1265)
   _co_bound="$(sqlite3 -cmd ".timeout 2000" "$DB" "SELECT COALESCE(session_id,'') FROM bot WHERE bot_id='$_co_bot';" 2>/dev/null)"
   if [ -n "$_co_bound" ] && [ "$_co_bound" != "$_CO_SID" ] \
      && [ -z "$(sqlite3 -cmd ".timeout 2000" "$DB" "SELECT 1 FROM job WHERE kind='fbot_body' AND status='open' AND owner='$_co_bot' AND json_extract(payload,'\$.session_id')='$_co_sid' LIMIT 1;" 2>/dev/null)" ]; then
@@ -67,7 +67,7 @@ fi
 #   손으로 하게 되어 주입 위험이 생긴다. 파라미터 바인딩이 있는 쪽으로 모은다.
 if [ -f "$DB" ]; then
   FBOT_DB="$DB" FBOT_HANDOFF="$HANDOFF" FBOT_EVENT="$input" \
-  FBOT_SESSION_END_LIB="$_HOOKS_SELF/lib/session-end.py" FBOT_ORG_PY="$_HOOKS_SELF/fbot-org.py" python3 - <<'PY' || true
+  FBOT_SESSION_END_LIB="$_HOOKS_SELF/lib/session-end.py" FBOT_ORG_PY="$_HOOKS_SELF/fbot-org.py" FBOT_DB_LIB="$_HOOKS_SELF/lib/fbot-db.py" python3 - <<'PY' || true
 import importlib.util, json, os, sqlite3, time, uuid
 
 db, handoff, bot = os.environ["FBOT_DB"], os.environ["FBOT_HANDOFF"], os.environ["FBOT_ID"]
@@ -122,8 +122,10 @@ if ev.get("cwd"):        pairs["last_cwd"] = str(ev["cwd"])
 
 ns = "fbot:%s" % bot
 try:
-    cx = sqlite3.connect(db, timeout=3)
-    cx.execute("PRAGMA busy_timeout=3000")
+    # prj3#Issue1188 — 접속 설정 단일 지점(lib/fbot-db.py). 훅 예산(3초)이라 잠금 대기만 짧게 준다
+    _dsp = importlib.util.spec_from_file_location("fbot_db", os.environ["FBOT_DB_LIB"])
+    _db = importlib.util.module_from_spec(_dsp); _dsp.loader.exec_module(_db)
+    cx = _db.connect(db, busy_ms=3000, row_factory=None, autocommit=False)
     with cx:
         cx.executemany(
             "INSERT INTO kv(ns,key,value,expires_at,updated_at,updated_by) VALUES(?,?,?,NULL,?,?) "
@@ -191,7 +193,8 @@ if [ -n "${CLAUDE_CODE_SESSION_ID:-}" ]; then
   #   `.id` 는 결속 조회용, `.hb` 는 heartbeat 스로틀용이라 남으면 퇴근한 봇이
   #   lease 를 되살린다. 불변은 "퇴근 = 마커 소멸".
   rm -f "$CLAUDE_DIR/.fbot-handoff/sid-$CLAUDE_CODE_SESSION_ID.id" \
-        "$CLAUDE_DIR/.fbot-handoff/sid-$CLAUDE_CODE_SESSION_ID.hb" 2>/dev/null || true
+        "$CLAUDE_DIR/.fbot-handoff/sid-$CLAUDE_CODE_SESSION_ID.hb" \
+        "$CLAUDE_DIR/.fbot-handoff/outer-nudged-$CLAUDE_CODE_SESSION_ID" 2>/dev/null || true   # prj3#Issue1270 — 외부 엔진 환기 1회 마커도 퇴근과 함께
 fi
 
 exit 0

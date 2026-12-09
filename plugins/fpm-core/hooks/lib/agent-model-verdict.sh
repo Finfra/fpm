@@ -40,7 +40,7 @@ except Exception:
     allowed = set()
 if st not in allowed:
     print(f"Fable 은 허용 목록(~/.claude/data/model-tier.yml fable_allowed.agents) 밖 agent 에 쓰지 않는다: {st} "
-          "— 허용 목록 0 (사용자 결정 2026-10-02 · prj3#Issue849). model 을 빼거나(frontmatter 기본값) sonnet·opus 로 "
+          "— 허용 목록은 Blueprint 직능만 (사용자 결정 2026-11-12 · prj3#Issue1350_3). model 을 빼거나(frontmatter 기본값) sonnet·opus 로 "
           "다시 호출할 것. Fable 이 꼭 필요하면 사람이 메인 세션을 /model fable 로 바꿔 직접 수행한다.")
 ' 2>/dev/null) || return 1
   [ -n "$r" ] || return 1

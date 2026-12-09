@@ -34,6 +34,9 @@ REPO = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)
 
 import importlib.util as _ilu, inspect as _insp, os as _os
 _op = _os.path.expanduser("~/.claude/hooks/fbot-org.py")
+# 소비자 머신(Windows·Linux 원격 러너)에는 ~/.claude/hooks 가 없다 — 번들 사본(bundle-in-sync 가 라이브와 동기를 보증)으로 폴백
+if not _os.path.exists(_op):
+    _op = _os.path.join(REPO, "hooks", "fbot-org.py")
 _org_mod = None
 if _os.path.exists(_op):
     _sp = _ilu.spec_from_file_location("fbot_org_t", _op)

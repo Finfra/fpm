@@ -1,0 +1,59 @@
+# 프로젝트 운영 속성 장부 스키마 (Issue753) — 장부 `Projects.csv` 의 열·값 목록·기본값·승인 등급
+#
+# * 값 목록(enum)의 정본은 이 파일이다. 값의 **뜻과 판정 질문**의 정본은
+#   prj6 `~/_git/___oracle/_doc_arch/project-attribute-scheme.md` — 둘이 어긋나면 목록은 여기, 뜻은 거기가 이긴다
+# * 이름·경로·이모지·색·Dmn 의 정본은 `Projects.md` 다. 장부의 `name` 은 읽기용 사본이고 `check` 가 대조한다
+# * 해석기 `sh/projects-attr` 가 이 파일을 읽는다 — enum 을 코드에 박지 않는다. 열을 더하는 절차는 `_doc_arch/projects-attr.md`
+# * 문법은 이 파일이 쓰는 YAML 부분집합만 — 들여쓰기 맵 · 흐름 목록 `[a, b]` · 흐름 맵 `{a: b}` · 스칼라 · `#` 주석
+#   (공개 설치본이 PyYAML 없이 돌도록 해석기가 직접 읽는다)
+#
+# 공통 값: `?` = 미정(check WARN) · `-` = 해당 없음
+
+version: 1
+
+# 열 순서 = 장부 열 순서. id·name 은 키 열이라 값 목록이 없다
+columns: [id, name, kind, life, request, tdd, index, remote, release, license, parent]
+
+attrs:
+  kind:
+    enum: [code, content, lecture, client, data, ops, sandbox]
+  life:
+    enum: [active, maintenance, dormant, archived]     # L1 status 어휘와 같다(prj6 §8-1)
+    default: active
+    approve_to: [archived]                             # 일몰은 사람 승인(prj6 조항 5)
+  request:
+    enum: [Y, N]
+    default: N
+    approve_any: true                                  # N↔Y 는 사람 허락(prj3#Issue1261)
+    free_initial: [N]
+  tdd:
+    enum: [have, new, na, hold]                        # new = 도입을 정했으나 tdd/ 미구축
+  index:
+    enum: [graphify, wiki, own, none]
+    default: none                                      # 인덱스는 지은 뒤에 올린다
+  remote:
+    enum: ['-', priv, pub]
+    approve_to: [pub]                                  # 공개 전환은 H(공개)
+    approve_from: [pub]
+  release:
+    enum: ['-', appstore, github, web, plugin, mirror, steam]
+    default: '-'
+    approve_any: true                                  # 출고 채널은 H(배포)
+    free_initial: ['-']
+  license:
+    enum: [F, P, C, B, '-']                            # 배정 정본은 prj6 license-profiles.md §0
+    default: '-'
+    approve_any: true                                  # 라이선스는 H(법무)
+    free_initial: ['-']
+  parent:
+    ref: id                                            # 값은 등록 id 또는 `-`
+
+# `projects-attr add` 가 kind 에 따라 채우는 초기값 — 명시값·실태 스캔이 이긴다
+kind_defaults:
+  code:    {tdd: new}
+  content: {tdd: na}
+  lecture: {tdd: na}
+  client:  {tdd: na}
+  data:    {tdd: na}
+  ops:     {tdd: na}
+  sandbox: {tdd: hold}

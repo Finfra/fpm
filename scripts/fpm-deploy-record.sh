@@ -106,7 +106,22 @@ for n, line in enumerate(open(rows_f, encoding="utf-8").read().splitlines(), 1):
 if not rows:
     sys.stderr.write("❌ 행 결과 0건 — 돌지 않은 것은 통과가 아니다\n")
     sys.exit(1)
-results = [r[1] for r in rows]
+# best-effort 표지 (Issue779): 러너가 비고 머리에 `[best-effort <X.Y.Z]` 를 붙인 fail·partial 행은
+#   출고 버전이 X.Y.Z 미만일 때만 result 집계에서 뺀다 — 버전을 여기서 다시 확인해 낡은 표지로 통과하지 못하게 한다.
+#   행 표에는 원래 결과를 그대로 쓰고 frontmatter `waived:` 에 행 id 를 남긴다(숨기지 않는다)
+import re
+def _vt(v):
+    try:
+        return tuple(int(x) for x in v.strip().lstrip("v").split("."))
+    except ValueError:
+        return None
+waived = []
+for rid, res, note in rows:
+    m = re.match(r"\[best-effort <(\d+(?:\.\d+)*)\]", note)
+    if m and res in ("fail", "partial") and _vt(ver) is not None and _vt(m.group(1)) is not None \
+            and _vt(ver) < _vt(m.group(1)):
+        waived.append(rid)
+results = [r[1] for r in rows if r[0] not in waived]
 result = "fail" if "fail" in results else ("partial" if ("skip" in results or "partial" in results) else "pass")
 now = datetime.datetime.now()
 esc = lambda s: s.replace("|", "\\|").replace("\n", " ")
@@ -118,6 +133,7 @@ out = [
     f"commit: {commit}",
     f"dirty: {dirty}",
     f"result: {result}",
+] + ([f"waived: {','.join(waived)}"] if waived else []) + [
     f"env: {env}",
     f"peers: {peers}",
     f"date: {now:%Y.%m.%d}",
@@ -134,6 +150,7 @@ out += [
     "",
     f"* 후보: `{commit}` ({branch}) · 기록: {now:%Y-%m-%d %H:%M:%S}",
     "* result 규칙: fail 1건 이상 → `fail` · skip·partial 1건 이상 → `partial` · 전건 pass → `pass`. R2(`release-test-audit.py recheck`)는 `pass`·`dirty: no` 만 근거로 쓴다",
+] + ([f"* best-effort 비차단(Issue779): {', '.join(f'`{w}`' for w in waived)} — 표지 버전 미만 출고라 result 집계에서 뺐다. 행 결과는 위 표 그대로다"] if waived else []) + [
     "* ⚠️ 기록기가 쓴다 — 손으로 고치지 않는다(`scripts/fpm-deploy-record.sh --gate release --rows`). 재실행하면 같은 버전 증거를 덮어쓰고 이력은 `data/releases/release-gates.yml` 색인에 남는다",
     "",
 ]

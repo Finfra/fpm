@@ -9,11 +9,15 @@
 //   판정 ④ 출력이 없는 기록(pause·resume·락 skip)엔 링크가 없다 · pid 없는 detail 은 run 을 빼고 단다
 //
 //   실행: node plugins/fpm-core/services/hub/test_mq_sched_log_link_issue580.js [url]
-//         (기본 http://127.0.0.1:9876/mq — hub 가 떠 있어야 한다)
+//         (기본값 없음 — FPM_HUB_BASE 또는 URL 인자, 운영 hub 무접촉)
 //   종료: 0=전건 통과 · 1=판정 실패 · 2=페이지·스크립트 취득 실패
 'use strict';
 const vm = require('vm');
-const URL_ = process.argv[2] || 'http://127.0.0.1:9876/mq';
+const URL_ = process.argv[2] || (process.env.FPM_HUB_BASE ? process.env.FPM_HUB_BASE.replace(/\/$/, '') + '/mq' : '');
+if (!URL_) {   // 운영 hub(9876) 기본값을 두지 않는다 — 격리 강제(prj1#Issue663_9)
+  console.error('FPM_HUB_BASE 미설정 — 격리 hub 가 필요하다(운영 hub 무접촉). bash tdd/run-playlist.sh --only <id> 또는 URL 인자');
+  process.exit(2);
+}
 
 const LAST = { ts:'2026-09-28T09:00:05', event:'t-0900', job:'j-user', rc:'0', detail:'5s pid=300 raw=0' };
 const JOBS = [

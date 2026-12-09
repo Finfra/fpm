@@ -1,0 +1,77 @@
+/* fbot-map 디자인 토큰 — prj1 이 구현 때 그대로 가져가는 정본 (Req21 · prj7 cg)
+ * 라이트가 기본, 다크는 OS 설정(prefers-color-scheme) 또는 <html data-theme="dark|light"> 강제.
+ * 상태색은 색만으로 구분하지 않는다 — 항상 모양(●◐▲✓○)과 글자를 같이 쓴다. */
+:root {
+  /* 면 */
+  --bg: #F7F6F3;
+  --surface: #FFFFFF;
+  --surface-2: #F1F0EC;
+  --surface-hover: #F5F4F0;
+  --line: #E4E2DC;
+  --line-strong: #CFCCC3;
+  --scrim: rgba(24, 22, 18, .32);
+  /* 글 */
+  --text: #1B1A17;
+  --text-2: #55524B;
+  --text-3: #6E6A61;      /* 보조 라벨 — surface-2 위에서도 4.7:1 */
+  --text-inv: #FFFFFF;
+  /* 강조(한 색) */
+  --accent: #4A43D6;
+  --accent-soft: #ECEBFF;
+  --accent-line: #C9C5FA;
+  /* 상태 — fg 는 글자·아이콘, bg 는 칩 바탕, line 은 칩 테두리 */
+  --st-working: #167A42;   --st-working-bg: #E5F4EA;   --st-working-line: #B5DFC5;
+  --st-waiting: #8F5A06;   --st-waiting-bg: #FCF1DC;   --st-waiting-line: #EFD39A;
+  --st-child:   #1F5FC4;   --st-child-bg:   #E6EFFC;   --st-child-line:   #B5CDF3;
+  --st-blocked: #BE2D2D;   --st-blocked-bg: #FBE8E7;   --st-blocked-line: #F1BDBA;
+  --st-done:    #5C6470;   --st-done-bg:    #ECEEF1;   --st-done-line:    #D3D7DD;
+  --st-off:     #6F6B62;   --st-off-bg:     #F1F0EC;   --st-off-line:     #E4E2DC;
+  /* 역할 색조(아바타) — hue 만 쓰고 채도·명도는 면이 정한다 */
+  --role-chief: 262; --role-lead: 224; --role-developer: 160; --role-qa: 32;
+  --role-architect: 330; --role-release: 8; --role-advisor: 190; --role-other: 90;
+  /* 글꼴·크기 */
+  --font: -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", "Noto Sans KR", "Segoe UI", system-ui, sans-serif;
+  --mono: ui-monospace, "SF Mono", Menlo, Consolas, "D2Coding", monospace;
+  --fs-xs: 11px; --fs-s: 12px; --fs-m: 13px; --fs-l: 15px; --fs-xl: 20px; --fs-kpi: 28px;
+  /* 간격(4 배수) · 모서리 · 그림자 */
+  --sp-1: 4px; --sp-2: 8px; --sp-3: 12px; --sp-4: 16px; --sp-5: 24px; --sp-6: 32px;
+  --r-s: 6px; --r-m: 10px; --r-l: 14px;
+  --shadow-1: 0 1px 2px rgba(24,22,18,.06);
+  --shadow-2: 0 8px 30px rgba(24,22,18,.14), 0 1px 3px rgba(24,22,18,.08);
+  --focus: 0 0 0 2px var(--bg), 0 0 0 4px var(--accent);
+  --rail-w: 216px; --drawer-w: 440px; --topbar-h: 52px;
+}
+:root[data-theme="dark"] { color-scheme: dark; }
+:root[data-theme="light"] { color-scheme: light; }
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #121211; --surface: #1A1A18; --surface-2: #222220; --surface-hover: #1F1F1D;
+    --line: #2C2B28; --line-strong: #403E3A; --scrim: rgba(0,0,0,.55);
+    --text: #ECEAE4; --text-2: #B0ACA2; --text-3: #928E84; --text-inv: #121211;
+    --accent: #9A9CFF; --accent-soft: #24244A; --accent-line: #3C3C80;
+    --st-working: #5FD08A; --st-working-bg: #14301F; --st-working-line: #25502F;
+    --st-waiting: #E8B455; --st-waiting-bg: #38290D; --st-waiting-line: #5C4414;
+    --st-child:   #7FAAF5; --st-child-bg:   #14243F; --st-child-line:   #25427A;
+    --st-blocked: #F28A87; --st-blocked-bg: #3D1A19; --st-blocked-line: #6B2C2A;
+    --st-done:    #A2A9B4; --st-done-bg:    #23262B; --st-done-line:    #353A41;
+    --st-off:     #96928A; --st-off-bg:     #1D1D1B; --st-off-line:     #2C2B28;
+    --shadow-1: 0 1px 2px rgba(0,0,0,.4);
+    --shadow-2: 0 10px 34px rgba(0,0,0,.55), 0 0 0 1px rgba(255,255,255,.04);
+    --focus: 0 0 0 2px var(--bg), 0 0 0 4px var(--accent);
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #121211; --surface: #1A1A18; --surface-2: #222220; --surface-hover: #1F1F1D;
+  --line: #2C2B28; --line-strong: #403E3A; --scrim: rgba(0,0,0,.55);
+  --text: #ECEAE4; --text-2: #B0ACA2; --text-3: #928E84; --text-inv: #121211;
+  --accent: #9A9CFF; --accent-soft: #24244A; --accent-line: #3C3C80;
+  --st-working: #5FD08A; --st-working-bg: #14301F; --st-working-line: #25502F;
+  --st-waiting: #E8B455; --st-waiting-bg: #38290D; --st-waiting-line: #5C4414;
+  --st-child:   #7FAAF5; --st-child-bg:   #14243F; --st-child-line:   #25427A;
+  --st-blocked: #F28A87; --st-blocked-bg: #3D1A19; --st-blocked-line: #6B2C2A;
+  --st-done:    #A2A9B4; --st-done-bg:    #23262B; --st-done-line:    #353A41;
+  --st-off:     #96928A; --st-off-bg:     #1D1D1B; --st-off-line:     #2C2B28;
+  --shadow-1: 0 1px 2px rgba(0,0,0,.4);
+  --shadow-2: 0 10px 34px rgba(0,0,0,.55), 0 0 0 1px rgba(255,255,255,.04);
+}

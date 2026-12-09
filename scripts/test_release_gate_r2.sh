@@ -31,12 +31,13 @@ echo "[test_release_gate_r2]"
 
 # 대상 함수 추출 — 정의 블록(^name() { … ^}) 그대로
 FUNCS="$SB/funcs.sh"
-for fn in next_patch_version deploy_target_version release_gate_recheck; do
-    awk -v f="$fn" '$0 ~ "^"f"\\(\\) \\{" {p=1} p {print} p && /^}/ {p=0}' "$SYNC" >> "$FUNCS"
+for fn in _rs_cur next_patch_version version_released line_reopened line_closed line_state deploy_target_version rs_r2_recheck release_gate_recheck; do
+    awk -v f="$fn" '$0 ~ "^"f"\\(\\) \\{" {p=1} p {print} p && /^}/ {p=0}' "$SYNC" "$(dirname "$SYNC")/fpm-release-state.sh" >> "$FUNCS"
 done
 
 R="$SB/repo"
 mkdir -p "$R/tdd" "$R/sh" "$R/scripts" "$R/plugins/fpm-core/skills/x" "$R/data/releases"
+cp "$REPO/sh/fbot-python.sh" "$R/sh/"   # R2 재확인 인터프리터 해석 단일 지점(rs_r2_recheck, Issue663_5)
 echo "0.1.0" > "$R/VERSION"
 printf -- '---\ntitle: t\ngate: pre-merge\ncode_paths: plugins/**,.claude/**\ndoc_paths: data/releases/\n---\n' > "$R/tdd/release.md"
 echo "# skill" > "$R/plugins/fpm-core/skills/x/SKILL.md"

@@ -11,6 +11,13 @@
       "Edit(~/.claude/skills/md-rule-apply/**)",
       "Edit(/.claude/skills/pm/**)"
     ],
+    "deny": [
+      "Bash(git push --force *)",
+      "Bash(git push -f *)",
+      "Bash(git reset --hard *)",
+      "Bash(git clean -fd *)",
+      "Read(./.env)"
+    ],
     "defaultMode": "bypassPermissions",
     "additionalDirectories": [
       "$HOME/_git/__all/social",

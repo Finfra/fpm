@@ -1,13 +1,20 @@
 # 에디터 설정 — sh/fpm_editors.sh(런처·어댑터) + sh/fpm-projects-sync(색 writer) + hub server.py 가 읽음.
 # flat key:value only (hub_setting.yml 과 동일 파싱 관례 — yq 무의존).
-# 📖 설계 SSOT: _doc_arch/editor-abstraction-design.md
+# 📖 설계 SSOT: _doc_arch/editor-abstraction.md
 
 default_editor: vscode        # vscode | zed — cdfv·v/z 미지정 시 대상, hub 서버의 비세션 open 대상
-enabled_editors: vscode,zed   # 색 동기 등 "쓰는 만큼 전부" 반영할 대상 (쉼표 구분)
+enabled_editors: vscode,zed,orca  # 색 동기 등 "쓰는 만큼 전부" 반영할 대상 (쉼표 구분) · orca=Orca 사이드바 표장(Issue762_5)
 color_sync: all               # all=enabled 전부 / default=default_editor 만 / off
 
 short_launchers: true         # v/z/zn/za/zw/vn/vw 1글자 런처 정의 여부 (이름 충돌 시 false)
 set_editor_env: false         # true 면 EDITOR/VISUAL 을 default_editor 의 wait 모드로 export
+
+# Orca 표장 투영 판 가드 (Issue762_5·780) — 내부 RPC 를 실측한 판은 그대로 쓰고, 그 밖의 판은 repo.list 응답 모양 프로브로 가른다
+# (통과=쓰기+«새 판 N 통과» 기록 · 실패=대조만). 기본 확인 판은 sh/fpm_orca_sync.py KNOWN_VERSIONS. 새 판을 실측했으면 쉼표로 더해 굳힌다
+orca_versions:
+# worktree 보이기 (Issue762_6) — 빈 값=손대지 않음(기본 · Orca 설정을 몰래 바꾸지 않는다) / show / hide.
+#   등록 repo 의 외부 worktree 와 Claude Code worktree(.claude/worktrees/agent-*)를 Orca 사이드바에 보이거나 숨긴다
+orca_worktree_visibility:
 
 # CLI 실행 파일 경로 override (빈 값=자동 탐색: PATH → .app 내부 CLI 후보)
 bin_vscode:

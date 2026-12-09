@@ -42,7 +42,7 @@ for f in sorted(glob.glob(os.path.join(root, "sh", "*.sh"))):
         if m:
             d, j = m.group(1), i + 1
             while j < len(L) and L[j].strip() != d:
-                if re.search(r"(?<!\\)`", L[j]):
+                if re.search(r"(?<!\\)\x60", L[j]):   # 백틱을 \x60 로 — bash 3.2 는 $( ) 안 heredoc 의 백틱을 명령 치환으로 읽는다 (Issue783 B10, jma 실측)
                     out.append(f"{os.path.relpath(f, root)}:{j+1}")
                 j += 1
             i = j

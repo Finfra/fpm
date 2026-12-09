@@ -1,7 +1,7 @@
 # shellcheck shell=bash
 # sh/fpm_editors.sh — 에디터 어댑터 + 경로 런처 (Issue327)
 #
-# 설계 SSOT: _doc_arch/editor-abstraction-design.md
+# 설계 SSOT: _doc_arch/editor-abstraction.md
 #
 # 제공:
 #   _fpm_editor_cfg <key>            : data/editor.yml 값 조회 (flat key:value)

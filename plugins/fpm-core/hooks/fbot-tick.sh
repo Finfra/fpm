@@ -54,6 +54,21 @@ LOG_MAX_BYTES="${FBOT_LOG_MAX_BYTES:-1048576}"   # 1MB 초과 시 1회 회전(.1
 unit="${1:-}"
 [ -n "$unit" ] || { echo "usage: fbot-tick.sh {worker|ingest}" >&2; exit 2; }
 
+# 단계별 rc 수집 → 끝에서 연속 실패 감시(prj3#Issue1392). fail-soft 는 그대로 — 감시는 N tick 연속 실패만 mq alert 1회로 올린다
+TICK_RESULTS=""
+res() { TICK_RESULTS="${TICK_RESULTS} $1=$2"; }
+# 필수 모듈 점검 — 2026-11-14 brew python 3.15(PyYAML 없음) 승격 뒤 reap·sweep·watch 가 10일 무신호 rc=2 였다.
+#   차단하지 않는다(어느 단계는 돌 수 있다). 원인을 로그 첫 줄과 경보에 남긴다
+PYMOD_DETAIL=""
+if command -v py_require_modules >/dev/null 2>&1; then
+  # shellcheck disable=SC2086
+  if PYMOD_DETAIL="$(py_require_modules "$PY" ${FBOT_PY_MODULES:-yaml} 2>&1)"; then
+    res py-modules 0
+  else
+    res py-modules 3
+  fi
+fi
+
 log() { printf '[%s] %s\n' "$(date '+%Y-%m-%d %H:%M:%S')" "$*"; }
 
 # 로그 회전 — launchd 는 append 만 하므로 여기서 상한을 건다
@@ -182,6 +197,54 @@ job_gc_gate() {
   return 0
 }
 
+# ── 원장 무결성 감시 + 일일 백업 게이트 (prj3#Issue1175) ──────────────────────
+# 왜 tick 편입인가 — 2026-10-26 00:32 원장이 끊긴 채(헤더 12951쪽 · 파일 12950쪽) 22시간 동안 아무도 몰랐다. 아래 fail-soft 단계들이
+#   `enqueue 실패 rc=1` 을 로그에만 남기고 계속 돌았고, 사람은 조직이 서고 나서야 알았다. 감시가 없던 것이 2차 결함이다.
+#   검사는 값싸다(50MB 원장 0.2초) — 그래서 **매 tick** 건다. 경보는 같은 증상 24시간 1회(fbot-registry-health.py 단일 지점).
+# 일일 백업 — 종전 백업은 gc 가 지울 행이 있을 때만 «파괴 직전» 에 떴다(정기 백업 0). 건강할 때만 하루 1회 뜬다 —
+#   손상본을 백업으로 굳히지 않는다(worker.backup_db 가 사본을 열어 검증하고, 실패하면 마커를 갱신하지 않아 다음 tick 이 재시도).
+REGISTRY_BACKUP_MARKER="$HOME/.claude/data/fbot/.last-registry-backup"
+registry_health_gate() {
+  [ -f "$HOOKS_DIR/fbot-registry-health.py" ] || return 0     # ← 무비용 가드(번들 사본에 아직 없을 수 있다)
+  local out
+  if out="$("$PY" "$HOOKS_DIR/fbot-registry-health.py" check --alert 2>&1)"; then
+    return 0
+  fi
+  log "🚨 원장 손상 — $(printf '%s' "$out" | tr '\n' ' ')"
+  return 1
+}
+registry_backup_gate() {
+  local day marker brc
+  day="$(date +%Y-%m-%d)"
+  marker="$(cat "$REGISTRY_BACKUP_MARKER" 2>/dev/null || true)"
+  if [ "$marker" = "$day" ]; then
+    log "registry-backup skip — 오늘 이미 실행($day)"
+    return 0
+  fi
+  log "tick worker — registry-backup (1일 1회)"
+  if "$PY" "$SRC/worker.py" backup; then
+    mkdir -p "$(dirname "$REGISTRY_BACKUP_MARKER")"
+    printf '%s\n' "$day" > "$REGISTRY_BACKUP_MARKER"
+  else
+    brc=$?
+    log "⚠️ registry-backup 실패 rc=$brc — tick 계속(fail-soft, 마커 미갱신 → 다음 tick 재시도)"
+  fi
+  return 0
+}
+
+# prj 재번호 추종 (prj3#Issue1170) — 번호가 아니라 경로가 정체성이다. `projects/{번호}` 파일이 바뀌면 원장 bot.prj·자리·조직 선언을
+#   새 번호로 옮긴다(스냅샷 대조 · 값싸다 — 파일 수십 개 read). 실패는 tick 을 막지 않는다(fail-soft, 다음 tick 재시도).
+prj_renumber_gate() {
+  [ -f "$HOOKS_DIR/fbot-org.py" ] || return 0
+  local out
+  if out="$("$PY" "$HOOKS_DIR/fbot-org.py" reconcile-prj --apply 2>&1)"; then
+    printf '%s' "$out" | grep -q '"old"' && log "prj 재번호 추종 — $(printf '%s' "$out" | tr -d '\n ')"
+  else
+    log "⚠️ prj 재번호 추종 실패 — tick 계속: $(printf '%s' "$out" | tail -2 | tr '\n' ' ')"
+  fi
+  return 0
+}
+
 DAILY_REPORT_MARKER="$HOME/.claude/data/fbot/.last-daily-report"
 daily_report_gate() {
   local day marker drc
@@ -271,11 +334,33 @@ OUTBOX_ROOT="$HOME/.claude/data/fbot/outbox"
 #   초과 open 요청을 aoa-mq alert 로 사람에게 묶음 1회 올린다. 요청을 대신 처리하지 않는다.
 #   재알림 방지는 payload.escalated_at (fbot-inbox.py 단일 지점) — 큐 파일을 뒤지지 않는다.
 inbox_escalate_gate() {
-  [ -f "$HOME/.claude/hooks/fbot-inbox.py" ] || return 0     # ← 무비용 가드
+  [ -f "$HOOKS_DIR/fbot-inbox.py" ] || return 0     # ← 무비용 가드
   local out n
-  out="$("$PY" "$HOME/.claude/hooks/fbot-inbox.py" escalate --apply 2>/dev/null || true)"
+  out="$("$PY" "$HOOKS_DIR/fbot-inbox.py" escalate --apply 2>/dev/null || true)"
   n="$(printf '%s' "$out" | "$PY" -c 'import json,sys;print(len(json.load(sys.stdin).get("alerted") or []))' 2>/dev/null || echo 0)"
   [ "${n:-0}" -gt 0 ] && log "inbox-escalate — 매니저 미응답 요청 $n 건 alert"
+  return 0
+}
+
+# prj3#Issue1288 — 종결 경로 없는 오래된 «수령(accepted)» 보고(defer·unconfirmed) 자동 종결.
+#   판정·종결은 fbot-inbox.py 단일 지점(수령 7일 경과 ∧ needs_human·연결 배분 없음). ask·decision 은 닫지 않는다.
+inbox_stale_accepted_gate() {
+  [ -f "$HOOKS_DIR/fbot-inbox.py" ] || return 0     # ← 무비용 가드
+  local out n
+  out="$("$PY" "$HOOKS_DIR/fbot-inbox.py" close-stale-accepted --apply 2>/dev/null || true)"
+  n="$(printf '%s' "$out" | "$PY" -c 'import json,sys;print(len(json.load(sys.stdin).get("closed") or []))' 2>/dev/null || echo 0)"
+  [ "${n:-0}" -gt 0 ] && log "inbox-stale-accepted — 수령 뒤 고착 보고 $n 건 종결"
+  return 0
+}
+
+# prj3#Issue1289 — 봇별 kv 의 오래된 비핵심 키(처리 일지) 만료 — 출근 상한(8,000자)에 kv 절이 통째로 빠지는 것 방지.
+#   판정·백업·만료는 fbot-state.py kv-prune 단일 지점(핵심 키 kv_prune_keep 보존 · 삭제 아님). 멱등이라 매 tick 돌아도 된다.
+kv_prune_gate() {
+  [ -f "$HOOKS_DIR/fbot-state.py" ] || return 0     # ← 무비용 가드
+  local out n
+  out="$("$PY" "$HOOKS_DIR/fbot-state.py" kv-prune --all --apply 2>/dev/null || true)"
+  n="$(printf '%s' "$out" | "$PY" -c 'import json,sys;print(len(json.load(sys.stdin).get("candidates") or []))' 2>/dev/null || echo 0)"
+  [ "${n:-0}" -gt 0 ] && log "kv-prune — 오래된 봇별 kv $n 키 만료(백업 data/fbot/kv-archive/)"
   return 0
 }
 
@@ -315,8 +400,8 @@ remote_msg_pull_gate() {
   done < "$REMOTE_HOSTS_FILE"
   [ "$n" -gt 0 ] && log "remote-msg-pull — $n 건 회수"
   # 접수는 로컬 처리다 — 당겨온 것 + 이전에 남은 것을 함께 소화한다
-  if [ -x "$HOME/.claude/hooks/fbot-outbox.py" ] || [ -f "$HOME/.claude/hooks/fbot-outbox.py" ]; then
-    "$PY" "$HOME/.claude/hooks/fbot-outbox.py" consume --apply >/dev/null 2>&1 \
+  if [ -x "$HOOKS_DIR/fbot-outbox.py" ] || [ -f "$HOOKS_DIR/fbot-outbox.py" ]; then
+    "$PY" "$HOOKS_DIR/fbot-outbox.py" consume --apply >/dev/null 2>&1 \
       || log "remote-msg-consume 실패(다음 tick 재시도)"
   fi
   return 0
@@ -324,16 +409,23 @@ remote_msg_pull_gate() {
 
 case "$unit" in
   worker)
+    # 원장 감시 → (건강하면) 일일 백업 (prj3#Issue1175). 손상이면 백업을 건너뛰되 tick 은 계속한다 — 다음 단계가 각자 실패를 남긴다
+    if registry_health_gate; then
+      registry_backup_gate
+      prj_renumber_gate
+    else
+      rc=1
+    fi
     # 생산자 → 소비자. enqueue 실패 시에도 run 은 시도한다(이전 주기 잔여 잡 소비)
     log "tick worker — enqueue"
-    "$PY" "$SRC/worker.py" enqueue || { rc=$?; log "⚠️ enqueue 실패 rc=$rc"; }
+    "$PY" "$SRC/worker.py" enqueue; s=$?; res enqueue "$s"; [ "$s" = 0 ] || { rc=$s; log "⚠️ enqueue 실패 rc=$rc"; }
     log "tick worker — run"
-    "$PY" "$SRC/worker.py" run || { rc=$?; log "⚠️ run 실패 rc=$rc"; }
+    "$PY" "$SRC/worker.py" run; s=$?; res run "$s"; [ "$s" = 0 ] || { rc=$s; log "⚠️ run 실패 rc=$rc"; }
     # maint: 종결 job·통지 표식 GC (prj3#Issue938 — 1일 1회, 관측 에이징 제외)
     job_gc_gate
     # maint: lease 만료 봇 강제 퇴근 (계약 §상태 기계 — 크래시 봇이 "작업중" 영구 잔류 차단)
     log "tick worker — reap"
-    "$PY" "$HOOKS_DIR/fbot-state.py" reap --apply || { rc=$?; log "⚠️ reap 실패 rc=$rc"; }
+    "$PY" "$HOOKS_DIR/fbot-state.py" reap --apply; s=$?; res reap "$s"; [ "$s" = 0 ] || { rc=$s; log "⚠️ reap 실패 rc=$rc"; }
     # maint: 고아 agent 마커 GC (Issue751_5) — reap **뒤**여야 방금 강제 퇴근된 봇의 마커까지 거둔다
     log "tick worker — $(bash "$HOOKS_DIR/fbot-agent-done.sh" --gc 2>&1 | tail -1)"
     # maint: 배분 완료 감지·통지 (Issue438 ④ — 상태 전이 시점 통지. 묶음 1회)
@@ -341,19 +433,19 @@ case "$unit" in
     #   않는다. 무인 주기에 얹기에 부작용이 가장 작은 단위다.
     #   예외 1종(prj3#Issue947): «완료 미확인» 통지가 재통지 상한에 닿은 배분은 mq 경보(묶음)를 낸다 — 정상 배분당 1회, 경보 실패·표지 고착 시 백오프 뒤 재경보.
     log "tick worker — dispatch sweep"
-    "$PY" "$HOOKS_DIR/fbot-lead.py" sweep >/dev/null || {
-      src=$?; log "⚠️ sweep 실패 rc=$src — tick 계속(fail-soft)"; }
+    "$PY" "$HOOKS_DIR/fbot-lead.py" sweep >/dev/null; src=$?; res sweep "$src"
+    [ "$src" = 0 ] || log "⚠️ sweep 실패 rc=$src — tick 계속(fail-soft)"
     # maint: 승격된 미룬 배분 몸체 기동 (prj3#Issue904) — sweep 이 open 으로 당기며 spawn_pending 을 남긴 행만.
     #   승격분은 sweep 호출이 이어 기동한다(prj3#Issue992 ②) — 여기는 실패·동시 상한 대기분 백스톱. 배치 판정은 dispatch 와 같은 HR 게이트 경유
     log "tick worker — deferred spawn"
-    "$PY" "$HOOKS_DIR/fbot-lead.py" spawn --pending >/dev/null || {
-      src=$?; log "⚠️ spawn --pending 실패 rc=$src — tick 계속(fail-soft)"; }
+    "$PY" "$HOOKS_DIR/fbot-lead.py" spawn --pending >/dev/null; src=$?; res spawn-pending "$src"
+    [ "$src" = 0 ] || log "⚠️ spawn --pending 실패 rc=$src — tick 계속(fail-soft)"
     # maint: 열린 배분의 퇴근·부재 대상 재기상 + 정체 mq 에스컬레이션 (prj3#Issue1085)
     #   종전엔 tick 이 watch 를 부르지 않아, 워커가 중도 종료한 열린 배분이 재기동도 알림도 없이 방치됐다(2026-10-10 실측 2.1h).
     #   sweep·spawn --pending 을 방금 돌렸으므로 --no-sweep(이중 통지 방지). 시도마다 attempts 를 태워 상한(RETRY_LIMIT) 뒤 mq alert + blocked
     log "tick worker — dispatch watch (wake)"
-    "$PY" "$HOOKS_DIR/fbot-lead.py" watch --wake --no-sweep >/dev/null || {
-      src=$?; log "⚠️ watch --wake 실패 rc=$src — tick 계속(fail-soft)"; }
+    "$PY" "$HOOKS_DIR/fbot-lead.py" watch --wake --no-sweep >/dev/null; src=$?; res watch-wake "$src"
+    [ "$src" = 0 ] || log "⚠️ watch --wake 실패 rc=$src — tick 계속(fail-soft)"
     # maint: 매뉴얼 개정 루프 (계약 §매뉴얼 체계 — 산출은 draft 까지, 정본 반영은 사람 승인 후)
     manual_review_gate
     # maint: instinct 승격 초안 → 총괄 결정 티어 (prj3#Issue853 — 주 1회, 매뉴얼 개정 루프와 같은 주기)
@@ -369,15 +461,23 @@ case "$unit" in
     #   방금 도착한 원격 요청은 임계를 새로 세기 시작한다.
     inbox_wake_gate
     inbox_escalate_gate
+    inbox_stale_accepted_gate
+    kv_prune_gate
     daily_report_gate
     ;;
   ingest)
     log "tick ingest — observations 적재"
-    "$PY" "$SRC/ingest_obs.py" --quiet || { rc=$?; log "⚠️ ingest 실패 rc=$rc"; }
+    registry_health_gate || rc=1     # prj3#Issue1175 — ingest 도 원장을 연다. 손상이면 13시간 실패가 무음이었다(2026-10-26)
+    "$PY" "$SRC/ingest_obs.py" --quiet; s=$?; res ingest "$s"; [ "$s" = 0 ] || { rc=$s; log "⚠️ ingest 실패 rc=$rc"; }
     ;;
   *)
     echo "unknown unit: $unit" >&2; exit 2 ;;
 esac
+
+# 연속 실패 감시 (prj3#Issue1392) — stdlib 전용 helper 라 필수 모듈이 깨진 인터프리터에서도 돈다. 감시 실패는 tick 을 막지 않는다
+[ -n "$PYMOD_DETAIL" ] && log "${PYMOD_DETAIL##*] }"
+log "tick $unit — $("$PY" "$HOOKS_DIR/lib/fbot-tick-failwatch.py" note --unit "$unit" --results "$TICK_RESULTS" \
+    --detail "${PYMOD_DETAIL##*] }" 2>&1 | tail -1 || true)"
 
 log "tick $unit 종료 rc=$rc"
 exit "$rc"

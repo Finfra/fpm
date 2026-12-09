@@ -39,10 +39,10 @@ if [[ ! -x "$MONITOR" ]]; then
 fi
 mkdir -p "$OUT_DIR"
 
-python3 - "$DATA_FILE" "$TOPIC" "$INTERVAL" "$FORCE" <<'PYTHON'
+python3 - "$DATA_FILE" "$TOPIC" "$INTERVAL" "$FORCE" "$MONITOR" <<'PYTHON'
 import os, sys, time, yaml
 
-data_file, topic, interval, force = sys.argv[1], sys.argv[2], int(sys.argv[3]), sys.argv[4] == "1"
+data_file, topic, interval, force, mon = sys.argv[1], sys.argv[2], int(sys.argv[3]), sys.argv[4] == "1", sys.argv[5]
 
 old = {}
 if os.path.exists(data_file):
@@ -62,7 +62,11 @@ if live and not force:
     sys.exit(0)
 
 # dynamic_eval 은 monitor 스크립트 경로 호출만. $HOME 상대화(개인 경로 하드코딩 금지)
-mon = '$HOME/.claude/hooks/fbot-board-monitor.sh'
+# prj3#Issue1192 — monitor 경로는 셸이 자기 위치(_HOOKS_SELF)로 해소해 넘긴다. `$HOME/.claude/hooks` 고정이면
+#   플러그인 전용 설치에서 runner 가 존재하지 않는 경로를 부른다. HOME 아래면 `$HOME` 상대로 적는다.
+_home = os.path.expanduser('~')
+if mon.startswith(_home + os.sep):
+    mon = '$HOME' + mon[len(_home):]
 doc = {
     "title": topic,
     # ⚠️ **`running` 이 아니다** (Issue455, 2026-08-29). init 은 data 파일만 준비하고

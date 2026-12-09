@@ -56,8 +56,11 @@ else
 fi
 # prj3#Issue863_17 — «이 작업이 배분할 실작업인가 관리 행위인가» Jev shadow(기록만). hook 이 못 가르던 판정의 재료다.
 #   같은 작업은 매 턴 다시 묻지 않는다 — 작업 문자열 해시를 캐시 키로(7일). 분리 기동이라 기다리지 않는다
+# prj3#Issue1192 — 형제 hook 은 자기 위치 기준으로 부른다. 플러그인 전용 설치(prj3 체크아웃 없음·Windows)에는
+#   `$HOME/.claude/hooks` 가 없다. 개발 머신(prj3)에서는 같은 값이 나온다. fork 0(hot path 비용 불변).
+_HOOKS_SELF="${BASH_SOURCE[0]:-$0}"; case "$_HOOKS_SELF" in */*) _HOOKS_SELF="${_HOOKS_SELF%/*}" ;; *) _HOOKS_SELF="$PWD" ;; esac
 _tkey="$(printf '%s' "$_task" | shasum 2>/dev/null | cut -c1-16)"
-. "$HOME/.claude/hooks/lib/selection-shadow.sh" 2>/dev/null && sel_shadow hook.chief_real_work "$_task" yes "$_tkey"
+. "$_HOOKS_SELF/lib/selection-shadow.sh" 2>/dev/null && sel_shadow hook.chief_real_work "$_task" yes "$_tkey"
 printf '[핀봇 위임 환기 — %s] 현재 작업 "%s" 에 대해 **열린 배분이 0건**이다. 관리직이 하는 것은 회의·모색·지시·수령·전달뿐이다(Issue757) — 읽은 결과가 보고 본문(점검·조사 결과)이 되면 그것은 실작업이다. %s 배분 없이 끝내면 그 작업은 원장에 안 남아 보드·작업 체인에서 사라진다. 회의·모색(배분 판단을 위한 읽기) 중이라 배분이 아직이면 이 줄을 무시한다.\n' \
   "$_BOT" "${_task:0:60}" "$_hint"
 exit 0

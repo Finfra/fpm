@@ -17,7 +17,7 @@ import server  # noqa: E402
 
 PASS = 0
 FAIL = 0
-SRC = open(server.__file__, encoding="utf-8").read()
+SRC = "".join(open(_p, encoding="utf-8").read() for _p in [server.__file__] + sorted(__import__("glob").glob(os.path.join(os.path.dirname(server.__file__), "hub_page_*.py"))))
 REASON = "증거 세션 없음 — 배분 뒤 몸체 미기동"
 
 

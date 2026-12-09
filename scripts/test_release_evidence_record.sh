@@ -57,7 +57,10 @@ check "frontmatter peers" "$(fmv "$F" peers)" "prj3@abc1234"
 check "행별 결과 표 2행" "$(grep -c '^| [0-9]' "$F" 2>/dev/null)" "2"
 um="$(umask)"; want_mode="$(printf '%o' $(( 0666 & ~0$um )))"
 got_mode="$(python3 -c 'import os,sys; print("%o" % (os.stat(sys.argv[1]).st_mode & 0o777))' "$F" 2>/dev/null)"   # BSD·GNU stat 문법 차이 회피
-check "증거 파일 권한 = umask 기준 (mkstemp 0600 아님)" "$got_mode" "$want_mode"
+case "$(uname -s)" in
+  MINGW*|MSYS*|CYGWIN*) skip "증거 파일 권한 = umask 기준 (NTFS 는 POSIX 권한 비트·umask 가 없다 — 666 고정, Issue770)" ;;
+  *) check "증거 파일 권한 = umask 기준 (mkstemp 0600 아님)" "$got_mode" "$want_mode" ;;
+esac
 idx="$(grep 'suite: release-test' "$FPM_RELEASE_GATE_STATE" 2>/dev/null | tail -1)"
 case "$idx" in *"version: 0.0.2"*"result: pass"*"evidence: "*) ok "yml 색인 1줄 (suite: release-test·result·evidence)" ;; *) fail "yml 색인 1줄 (got: $idx)" ;; esac
 
@@ -82,7 +85,11 @@ if [ ! -f "$(EV 0.0.5)" ]; then ok "행 0건 → 증거 파일 안 만든다"; e
 printf 'a\tok\t\n' > "$SB/bad.tsv"
 REC --rows "$SB/bad.tsv" --version 0.0.6 >/dev/null 2>&1; rc=$?
 check "허용 외 결과 토큰 → rc 1" "$rc" "1"
-FPM_RELEASE_EVIDENCE_DIR="/dev/null/nope" REC --rows "$SB/rows1.tsv" --version 0.0.7 >/dev/null 2>&1; rc=$?
+# 쓰기 불가 경로 — «/dev/null/nope» 는 네이티브 Windows 에서 C:\dev\null\nope 로 만들어져 버린다. 파일 밑 디렉토리는 어디서나 실패한다.
+#   경로는 네이티브 표기(npath: Windows C:/… · POSIX 그대로)로 넘긴다 — 파일 밑 /tmp/… 는 Git Bash 가 변환하지 못해 C:\tmp 로 샌다(Issue770)
+: > "$SB/notadir"
+nb="$SB"; command -v cygpath >/dev/null 2>&1 && nb="$(cygpath -m "$SB")"
+FPM_RELEASE_EVIDENCE_DIR="$nb/notadir/nope" REC --rows "$SB/rows1.tsv" --version 0.0.7 >/dev/null 2>&1; rc=$?
 check "증거 쓰기 실패 → rc 1" "$rc" "1"
 
 # ── ⑤ dirty 트리는 dirty: yes 로 남는다(판정을 느슨하게 하지 않는다) ──

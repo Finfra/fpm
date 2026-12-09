@@ -39,6 +39,7 @@ simple_browser_focus: gate   # 자동 렌더가 Simple Browser 를 열며 VSCode
 tab_close_shortcut: alt+w    # hub 내부 탭 닫기 단축키 ([ctrl+][alt+][shift+][meta+]<key>). ⚠️ ctrl+w/meta+w 는 브라우저가 OS 탭 닫기로 선점 가능
 hub_single_window: true      # 호스트(source-IP)당 hub 쉘 창 1개 강제 — true=2번째 창 takeover 안내 / false=다중 창 허용
 hub_lease_ttl: 30            # hub 쉘 리스 heartbeat 만료(초). SSE keepalive 미수신이 이 시간 초과 시 리스 회수
+ask_inpage_modal: false      # Issue673: ..ask 질문을 새 탭 대신 /hub 대시보드 위 중앙 모달로 — 기본 off(hook 이 /ask-register 응답의 delivered 를 읽도록 갱신된 뒤 켠다)
 bind_host: 127.0.0.1       # hub 서버 listen 인터페이스 — 127.0.0.1=루프백 전용(외부 차단, allowlist/DNS 부담 없음) / 0.0.0.0=전 인터페이스 / 특정 IP / [a, b]=멀티 bind
 # advertise_host: 192.168.1.5  # render_target=hub|both 일 때 URL host. 생략 시 bind_host fallback.
 #   ⚠️ bind_host=0.0.0.0 이면 생략 금지.

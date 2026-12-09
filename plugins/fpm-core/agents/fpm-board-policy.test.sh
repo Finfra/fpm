@@ -64,7 +64,7 @@ check "interval_idle yml"          "21"  "$(sv_var INTERVAL_IDLE)"
 echo "[precedence] sentinel 경로 — SENTINEL_DIR > FPM_TMP_ROOT > yml > /tmp/___pm"
 sid=$(python3 -c 'import hashlib,sys; print(hashlib.md5(sys.argv[1].encode()).hexdigest()[:12])' "$TL_TMP/sv/q.yaml")
 check "yml sentinel_base"          "$TL_TMP/yml-sentinel/$sid.sentinel" "$(sv_var SENTINEL_DIR)"
-check "FPM_TMP_ROOT env > yml"     "$TL_TMP/root/___pm/$sid.sentinel" \
+pcheck "FPM_TMP_ROOT env > yml"     "$TL_TMP/root/___pm/$sid.sentinel" \
   "$(sv_var SENTINEL_DIR FPM_TMP_ROOT="$TL_TMP/root")"
 check "SENTINEL_DIR env 최우선"    "$TL_TMP/explicit" \
   "$(sv_var SENTINEL_DIR SENTINEL_DIR="$TL_TMP/explicit" FPM_TMP_ROOT="$TL_TMP/root")"

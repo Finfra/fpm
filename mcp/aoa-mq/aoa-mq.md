@@ -29,6 +29,7 @@ description: 메시지 큐 AOA — "N일 후 작업" 예약 리마인드·장기
 
 * `--due`: `+Nd`(N일 후 09:00) | `YYYY-MM-DD`(09:00 부여) | `YYYY-MM-DDTHH:MM[:SS]`
 * `--watch-pane`: tmux target(`session[:window[.pane]]`) — pane 부재 또는 idle(입력창 프롬프트 복귀) 시 완료 판정
+* ⚠️ 사람이 할 일이 없는 **봇 신호는 `--alert` 로 직접 적재하지 않는다** — `hooks/lib/aoa-signal.py` 로 토픽을 발행한다(받는 곳·등급은 토픽 등록부가 정함). 허용 목록 `data/aoa/mq/direct-enqueue-allow.yml` 밖의 직접 적재는 `sh/test-mq-direct-enqueue-guard.py` 가 막는다 — [06 «신호 토픽 이행»](../../_doc_arch/aoa-mq/06-event-lifecycle.md)
 * `--alert`: 등록 주체가 즉시성 필요 시 enqueue 직후 `aoa-mq-tick.sh` 를 1회 직접 kick (다음 `t-5m` 을 기다리지 않고 즉시)
 * **잡 지목 (`--job <잡> [--arg V]`, prj3#Issue691)**: `--due` 와 함께만. 등록 시 `schedule.sh catalog --json` 으로 **선언 존재 검증**(없으면 exit≠0). `kind` 는 `post` 고정, `--message` 는 생략 가능(`잡 실행: <잡>[ ⟨arg⟩]` 자동). 항목에 `job`·`job_arg` 필드
     - due 도달 시 tick 이 whitelist 게이트 대신 `schedule.sh dispatch --job <잡> --event mq-<id> --json` 을 **동기 실행**(선언된 잡만 = 그 자체가 whitelist). 결과를 `job_result`·`job_rc`·`result`·`result_ts` 에 쓰고 `done_unacked` 로 올린다 — 사람이 결과를 보고 ACK
@@ -94,6 +95,7 @@ description: 메시지 큐 AOA — "N일 후 작업" 예약 리마인드·장기
 * **⏳ 대기(`wait`)**: 외부 조건을 기다려야 하면 진행 중으로 방치하지 않고 `waiting` 으로 옮긴다. 7.7 적체·7.8 기동·세션 넛지에서 빠진다. `--recheck` 생략 시 3일 뒤(policy `wait_default_recheck_days`) — 그때 `due` 로 다시 묻는다. `--for mq:<id>` 는 그 항목이 종결되면 tick 이 자동 `resume`
 * **`resume` 은 원래 상태(wait_from)로만** 돌린다 — `due` 였던 항목이 `in_progress` 가 되지 않는다
 * **🙋 사람 몫(`need`)**: 사람의 결정·행동이 필요하면 산문으로 적고 턴을 끝내지 말고 여기 올린다(대화 중이면 AskUserQuestion). `decide:`·`act:` 접두 필수. 해소는 `need-done`(hub 의 개별 승인이 여기로 온다)
+* **결정 기록(`aoa-mq-decide.py`, prj3#Issue1322_3)**: 사람 결정은 Req(`Request.md`)로 남는다. 항목에 `anchor`(`prj<N>#Req<M>`)가 있으면 어디서 결정하든(hub·채팅·폼) `python3 ~/.claude/mcp/aoa-mq/aoa-mq-decide.py decide <anchor> --result "<결정 원문>" [--status done|rejected] [--keep-mq]` 한 번이 **Req ✅|🚫 → 요청 회신 → mq 종결(confirmed|dismissed) → `decision.made` 발행** 을 한다. `aoa_mq_ack` 로 따로 닫으면 Req 가 열려 남는다. `--keep-mq` 는 «결정 기록 → launch → 몸체 종료 때 mq close» 순서의 실행 건용(launch 는 종결 항목을 거부한다). 같은 호출 재실행은 멱등. 원천(Req `* 대상:`)이 소멸하면 `decision.moot` → Req 🚫(moot) → mq dismissed 로 자동 정리된다. `confirm_struct: require` 에서 `[컨펌]` 은 `--anchor` 필수 — 원천이 없는 결정만 `--no-anchor "<사유>"`
 * **`target`**: 대상 prj·cwd 판정(`aoa-mq-lib.sh` 단일 지점) — tick·session-inbox·hub 가 같은 답을 본다
 * **`launch`**: 사람의 [진행] 직후 대상 prj cwd 에서 `claude -p` 를 즉시 띄운다(무인 기동 7.8 과 같은 lib 한 벌 · `wake_count` 공유). policy `allow_start_launch`(기본 true) · 재클릭 쿨다운 `start_launch_cooldown_mins`(기본 10) · 거부 rc 3. 세션이 부를 일은 없다 — hub 가 부른다(타 prj 세션 기동은 사람 클릭이 곧 승인)
 * MCP: `aoa_mq_progress` 가 `wait_for`·`recheck`·`resume`·`needs_human`·`needs_human_done` 을 받는다(위 helper 위임). `aoa_mq_ack snoozed` 는 `--reschedule` 위임 — `status=pending`·원래 시각 보존

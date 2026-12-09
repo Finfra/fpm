@@ -8,6 +8,7 @@ date: 2026.07.29
 
 > 본 파일은 **예제 템플릿**. 실제 운영 파일 `Projects.md`는 개인 경로를 담아 `.gitignore` 처리됨.
 > `install.sh` 실행 시 `Projects.md`가 없으면 본 파일이 복사됨. 복사 후 자신의 프로젝트로 교체할 것.
+> 📒 **운영 속성(`kind`·`life`·`request`·`tdd`·`index`·`remote`·`release`·`license`·`parent`)은 장부 `Projects.csv` 가 정본** — 예제는 [Projects_org.csv](Projects_org.csv). 장부가 없으면 `sh/projects-attr init` 이 **자기 `Projects.md`** 에서 만든다(예제를 복사하지 않는다 — 남의 id 가 섞인다). 조회·변경·대조는 `sh/projects-attr get|set|list|check`, 값 목록은 [projects-attr-schema.yml](data/projects-attr-schema.yml)
 
 ## 번호 대역 규칙
 
@@ -54,11 +55,7 @@ id 는 정수 또는 **접미 id**를 취한다. 접미 id 는 그 프로젝트�
 | 81   | client-a    | 클라이언트A | g      | `~/work/client-a`            | 예시 외주 작업    | 💻      | #d4c9e3 |
 
 > Dmn == Domain (`g`:global, `w`:web, `m`:macOS, `v`:unity, `d`:dashboard, `g-c`/`m-c`:CLI 변형)
-> 포함(하위 자산) 관계
-
-```
-51 ⊃ 51a
-```
+> 포함(하위 자산) 관계는 장부 `Projects.csv` 의 `parent` 열이 갖는다(ex) `51a` 의 parent = `51`)
 
 > 한국어명칭은 macOS `say` 음성 안내용 (선택).
 > `peacock.color`는 각 프로젝트 `.vscode/settings.json`에 반영 (`/peacock-sync`).

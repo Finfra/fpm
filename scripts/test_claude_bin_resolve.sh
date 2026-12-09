@@ -63,7 +63,15 @@ H="$SB/h2"; stub "$H/.claude/local/claude"
 check "② ~/.claude/local" "$(resolve "$H" "$NOCLAUDE" | cut -d'|' -f1,2)" "0|$H/.claude/local/claude"
 # ③ nvm — 여러 버전이면 최신
 H="$SB/h3"; stub "$H/.nvm/versions/node/v18.2.0/bin/claude"; stub "$H/.nvm/versions/node/v20.11.1/bin/claude"
-check "③ nvm 최신 버전" "$(resolve "$H" "$NOCLAUDE" | cut -d'|' -f1,2)" "0|$H/.nvm/versions/node/v20.11.1/bin/claude"
+# 후보 순서상 시스템 경로(/opt/homebrew/bin 등)가 nvm 보다 앞이다 — 이 머신에 시스템 claude 가 있으면
+#   nvm 단계까지 내려오지 않으므로 ③ 은 판정 불가(⑤ 와 같은 전제 · Issue783 B10, jma /opt/homebrew/bin/claude 실측)
+if [ -z "$SYS" ]; then
+    check "③ nvm 최신 버전" "$(resolve "$H" "$NOCLAUDE" | cut -d'|' -f1,2)" "0|$H/.nvm/versions/node/v20.11.1/bin/claude"
+else
+    echo "  skip ③ 이 머신 시스템 경로에 claude 존재($SYS) — nvm 단계 판정 불가"
+fi
+# ③' nvm 최신 선택 자체는 시스템 경로와 무관하게 본다(글롭 정렬 v18 < v9 함정)
+check "③' nvm 최신 선택 헬퍼" "$(env -i HOME="$H" PATH="$NOCLAUDE" bash -c '. "'"$R"'" 2>/dev/null; _fpm_claude_nvm_latest')" "$H/.nvm/versions/node/v20.11.1/bin/claude"
 # ④ PATH 우선
 H="$SB/h4"; stub "$H/.local/bin/claude"; stub "$SB/pathbin/claude"
 check "④ PATH 쪽이 먼저" "$(resolve "$H" "$SB/pathbin:$NOCLAUDE" | cut -d'|' -f1,2)" "0|$SB/pathbin/claude"

@@ -35,7 +35,7 @@ skill: "pm" (action: query)
   설명:    {설명}
   이모지:  {이모지}
   컬러:    {peacock.color}
-  SCAR:    {Harness.md 내 해당 프로젝트 엔트리 요약}
+  SCAR:    {해당 프로젝트 noteForHuman.md 의 로컬 SCAR 절 요약 — 없으면 «없음»}
 ```
 
 ## 4. 타입 필터 모드 (`general` / `web` / `mac`)
@@ -76,7 +76,7 @@ Usage: /pm-query [대상]
 
 # Opus 4.8 실행 제약
 
-공통 제약은 [`~/.claude/rules/opus-4-8-execution-rules.md`](../rules/opus-4-8-execution-rules.md) 참조.
+공통 제약은 [`~/.claude/rules/execution-rules.md`](../rules/execution-rules.md) 참조.
 
 요지:
 * 단계별 종료 조건을 명시, 무한 루프 금지

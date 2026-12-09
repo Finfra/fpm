@@ -37,22 +37,39 @@ for a in "$@"; do
     esac
 done
 
+# 인터프리터는 해석 단일 지점(sh/fbot-python.sh) — 맨 python3 는 Windows 스토어 스텁·3.10 호스트에서 깨진다 (Issue663_5)
+# shellcheck source=fbot-python.sh
+. "$HERE/fbot-python.sh"
+fbot_resolve_python || { echo "[fpm] ❌ python 해석 실패: ${FBOT_PY_WARN:-후보 없음} — FBOT_PYTHON 지정" >&2; exit 1; }
+PY=("${FBOT_PY_ARGV[@]}")
+
 STAGE_FAIL=0
 hr()  { printf '════════════════════════════════════════\n'; }
 run() { if [ "$QUIET" -eq 1 ]; then "$@" >/dev/null 2>&1; else "$@"; fi; }
 
 # ── 스테이지 1: 단위/회귀 (B·C·D) ────────────────────────────────
-hr; echo "[1/3] 단위·회귀 테스트 (services/hub/test_*.py)"; hr
+# 실체 경로로 돈다 (Issue717) — `services/hub` 는 번들 `plugins/fpm-core/services/hub` 를 가리키는 심볼릭 링크라(Issue465)
+#   링크 경로로 띄우면 테스트의 저장소 루트(`hub_core.HUB_REPO_ROOT` = abspath 3단계 위)가 번들 루트가 아니라 이 repo 루트가 되어
+#   사용자 설정(`data/hub_setting.yml` 의 log_level·ask_inpage_modal)·번들 전용 자산(`data/locales`·`sh/issue-tx.py`)을 엉뚱하게 읽는다
+#   (2026-11-02·03 실측 FAIL 3 — 단독 실행은 green). 재생목록 행도 실체 경로를 쓴다. 미러에서 링크가 실디렉토리로 펴진 경우도 실체 경로가 있으면 그쪽
+HUB_TEST_DIR="$REPO/plugins/fpm-core/services/hub"
+[ -d "$HUB_TEST_DIR" ] || HUB_TEST_DIR="$REPO/services/hub"
+hr; echo "[1/3] 단위·회귀 테스트 (${HUB_TEST_DIR#$REPO/}/test_*.py)"; hr
 unit_fail=0
-for t in "$REPO"/services/hub/test_*.py; do
+# Issue783 O4: 테스트는 server 모듈을 import 한다 — 격리 변수가 없으면 STATE_DIR(pid·tokens·sessions·server.log)·
+#   DATA_HUB_DIR(hook-feed)이 **운영** 경로로 잡혀 1회 실행에 운영 server.log 로 204줄이 흘러들었다(jm4 실측).
+#   실행마다 새 임시 루트를 주고 끝나면 지운다 — 각 테스트가 따로 FPM_TMP_ROOT 를 주는 경우는 그 값이 이긴다.
+UNIT_TMP="$(mktemp -d "${TMPDIR:-/tmp}/release-check-unit.XXXXXX")"
+for t in "$HUB_TEST_DIR"/test_*.py; do
     [ -f "$t" ] || continue
     name="$(basename "$t")"
-    if run env python3 "$t"; then
+    if run env FPM_TMP_ROOT="$UNIT_TMP" "${PY[@]}" "$t"; then
         [ "$QUIET" -eq 1 ] && printf '  PASS %s\n' "$name"
     else
         printf '  \033[31mFAIL\033[0m %s\n' "$name"; unit_fail=$((unit_fail+1))
     fi
 done
+rm -rf "$UNIT_TMP"
 [ "$unit_fail" -eq 0 ] && echo "→ 스테이지1 PASS" || { echo "→ 스테이지1 FAIL ($unit_fail)"; STAGE_FAIL=$((STAGE_FAIL+1)); }
 
 # ── 스테이지 2: 공개 게이트 (E) ──────────────────────────────────
@@ -142,7 +159,7 @@ ver_fail=0
 [ -f "$REPO/data/install_manifest.sh" ] && source "$REPO/data/install_manifest.sh"
 SRC_PJSON="$REPO/${FPM_PLUGIN_SRC_REL_REPO:-plugins/fpm-core}/.claude-plugin/plugin.json"
 REPO_VER="$(cat "$REPO/VERSION" 2>/dev/null | tr -d '[:space:]')"
-SRC_VER="$(python3 -c 'import json,sys;print(json.load(open(sys.argv[1]))["version"])' "$SRC_PJSON" 2>/dev/null)"
+SRC_VER="$("${PY[@]}" -c 'import json,sys;print(json.load(open(sys.argv[1]))["version"])' "$SRC_PJSON" 2>/dev/null)"
 echo "  VERSION=$REPO_VER  소스 plugin.json=$SRC_VER"
 if [ -n "$REPO_VER" ] && [ -n "$SRC_VER" ] && [ "$REPO_VER" = "$SRC_VER" ]; then
     echo "  in-repo 일치 PASS"
@@ -154,8 +171,8 @@ for c in "${FPM_MKT_LOCAL:-}" "$REPO/../f-claude-plugins" "$HOME/_git/__all/f-cl
     [ -n "$c" ] && [ -d "$c/.claude-plugin" ] && { MKT="$c"; break; }
 done
 if [ -n "$MKT" ]; then
-    MKT_PV="$(python3 -c 'import json,sys;print(json.load(open(sys.argv[1]))["version"])' "$MKT/${FPM_PLUGIN_NAME:-fpm-core}/.claude-plugin/plugin.json" 2>/dev/null)"
-    MKT_EV="$(python3 -c 'import json,sys;m=json.load(open(sys.argv[1]));print(next((p["version"] for p in m["plugins"] if p.get("name")==sys.argv[2]),"?"))' "$MKT/.claude-plugin/marketplace.json" "${FPM_PLUGIN_NAME:-fpm-core}" 2>/dev/null)"
+    MKT_PV="$("${PY[@]}" -c 'import json,sys;print(json.load(open(sys.argv[1]))["version"])' "$MKT/${FPM_PLUGIN_NAME:-fpm-core}/.claude-plugin/plugin.json" 2>/dev/null)"
+    MKT_EV="$("${PY[@]}" -c 'import json,sys;m=json.load(open(sys.argv[1]));print(next((p["version"] for p in m["plugins"] if p.get("name")==sys.argv[2]),"?"))' "$MKT/.claude-plugin/marketplace.json" "${FPM_PLUGIN_NAME:-fpm-core}" 2>/dev/null)"
     echo "  마켓 plugin.json=$MKT_PV  marketplace.json entry=$MKT_EV"
     if [ "$MKT_PV" = "$SRC_VER" ] && [ "$MKT_EV" = "$SRC_VER" ]; then
         echo "  마켓 일치 PASS"

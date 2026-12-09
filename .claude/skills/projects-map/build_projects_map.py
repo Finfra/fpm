@@ -1639,6 +1639,136 @@ POPUP_SCRIPT_TMPL = """
 """
 
 
+# Issue726 ③: «📡 토픽 구독» 오버레이 — aoa-mq 토픽 구독(prj3#Issue1287) 중 prj 간 구독을 맵 위에 선으로 긋는다.
+#   데이터는 hub `GET /topics-data` 의 `prj_edges`(토픽 소유 prj → 채널 prj) 하나뿐이다 — 등록부·엔진을 여기서 읽지
+#   않는다(판정은 엔진, 엣지 계산은 hub topics.py). 맵 재빌드와 무관하게 열 때마다 읽는다. 쓰기 경로 없음(GET 전용).
+#   노드 탐색은 활성 세션 오버레이와 같은 규칙(`g.node[id*="flowchart-P{id}-"]`) — 두 노드가 **같은 맵(svg)** 에 있을 때만
+#   선을 긋고, 아니면 범례에 «맵에 없음» 으로 남긴다. 선은 노드 아래에 깔아(svg 첫 자식) 라벨을 가리지 않는다.
+TOPIC_PANEL_HTML = """
+<style>
+  #topic-overlay { margin: 1rem 0; padding: 0.5rem 1.1rem 0.7rem; border: 1px solid #d8d8d0;
+    border-radius: 8px; background: #faf7fc; }
+  #topic-overlay > summary { cursor: pointer; font-weight: 600; }
+  #topic-overlay .t-bar { display: flex; align-items: center; gap: 0.6rem; margin: 0.4rem 0; font-size: 0.9rem; }
+  #topic-legend ul { margin: 0.2rem 0; padding-left: 1.2rem; font-size: 0.88rem; }
+  #topic-legend .t-miss, #topic-legend .t-out { color: #888; }
+  #topic-legend .t-err { color: #c0392b; }
+  #topic-legend code { font-size: 0.85rem; }
+  .topic-line { fill: none; stroke: #8e44ad; stroke-width: 2; stroke-dasharray: 6 4; opacity: 0.75; }
+  @media (prefers-color-scheme: dark) {
+    #topic-overlay { background: #241f29; border-color: #3a3b40; }
+    .topic-line { stroke: #c39bd3; }
+  }
+</style>
+<details id="topic-overlay" open>
+  <summary>📡 토픽 구독 (prj 간) <span id="topic-count"></span></summary>
+  <div class="t-bar"><label><input type="checkbox" id="topic-toggle" checked> 맵에 구독 선 보기</label>
+    <a href="/mq?tab=topics" target="fpm-mq" title="구독 편집 — /mq 구독 탭">📮 구독 편집</a></div>
+  <div id="topic-legend">불러오는 중…</div>
+</details>
+"""
+
+TOPIC_SCRIPT = r"""
+<script>
+(function () {
+  var SVG_NS = 'http://www.w3.org/2000/svg';
+  var KEY = 'projects-map.topic-lines';
+  var DATA = null;
+  function esc(t) {
+    return String(t == null ? '' : t).replace(/[&<>"]/g, function (c) {
+      return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c];
+    });
+  }
+  // 엣지 → 그릴 선(같은 맵·같은 쌍은 1개로 묶음) + 맵에 없는 엣지. present(svg, prjId) 는 그 맵에 노드가 있는가
+  function plan(edges, svgs, present) {
+    var lines = [], missing = [], idx = {};
+    (edges || []).forEach(function (e) {
+      var placed = false;
+      (svgs || []).forEach(function (svg, si) {
+        if (!present(svg, e.from) || !present(svg, e.to)) return;
+        placed = true;
+        var k = si + '|' + e.from + '|' + e.to;
+        if (!idx[k]) { idx[k] = { svg: svg, from: e.from, to: e.to, topics: [], grades: [] }; lines.push(idx[k]); }
+        if (idx[k].topics.indexOf(e.topic) < 0) idx[k].topics.push(e.topic);
+        if (idx[k].grades.indexOf(e.grade) < 0) idx[k].grades.push(e.grade);
+      });
+      if (!placed) missing.push(e);
+    });
+    return { lines: lines, missing: missing };
+  }
+  function legendHtml(d, p) {
+    if (!d || !d.ok) return '<span class="t-err">구독 등록부를 읽지 못했다 — ' + esc((d && d.error) || 'hub 응답 없음') + '</span>';
+    if (d.empty) return '등록부 없음 또는 비어 있음 — 토픽·구독이 아직 없다';
+    var pe = d.prj_edges || {}, ed = pe.edges || [], od = pe.outside || [];
+    if (!ed.length && !od.length) return 'prj 간 구독 없음 — 명시 구독이 없다(암묵 구독 depends·origin 은 선으로 그리지 않는다)';
+    var miss = {};
+    ((p && p.missing) || []).forEach(function (e) { miss[e.sub] = 1; });
+    var li = ed.map(function (e) {
+      return '<li' + (miss[e.sub] ? ' class="t-miss"' : '') + '>prj' + esc(e.from) + ' → prj' + esc(e.to) + ' · <code>'
+        + esc(e.topic) + '</code> [' + esc(e.grade) + ']' + (miss[e.sub] ? ' — 맵에 없음(두 노드가 같은 맵에 없다)' : '') + '</li>';
+    }).concat(od.map(function (o) {
+      return '<li class="t-out"><code>' + esc(o.topic) + '</code> → <code>' + esc(o.channel) + '</code> — ' + esc(o.reason) + '</li>';
+    }));
+    return '<ul>' + li.join('') + '</ul>';
+  }
+  function nodeOf(svg, id) { return svg.querySelector('g.node[id*="flowchart-P' + id + '-"]'); }
+  function center(svg, g) {
+    var bb = g.getBBox(), pt = svg.createSVGPoint();
+    pt.x = bb.x + bb.width / 2; pt.y = bb.y + bb.height / 2;
+    return pt.matrixTransform(svg.getScreenCTM().inverse().multiply(g.getScreenCTM()));
+  }
+  function on() { try { return localStorage.getItem(KEY) !== '0'; } catch (e) { return true; } }
+  function svgs() { return Array.prototype.slice.call(document.querySelectorAll('#map-canvas svg')); }
+  function draw() {
+    document.querySelectorAll('.topic-lines').forEach(function (n) { n.remove(); });
+    var ed = (DATA && DATA.ok && DATA.prj_edges && DATA.prj_edges.edges) || [];
+    var ss = svgs();
+    var p = plan(ed, ss, function (svg, id) { return !!nodeOf(svg, id); });
+    document.getElementById('topic-legend').innerHTML = legendHtml(DATA, p);
+    document.getElementById('topic-count').textContent = DATA && DATA.ok ? '— 선 ' + p.lines.length + '개' : '';
+    if (!on()) return p;
+    p.lines.forEach(function (l, i) {
+      var a, b;
+      try { a = center(l.svg, nodeOf(l.svg, l.from)); b = center(l.svg, nodeOf(l.svg, l.to)); } catch (e) { return; }
+      var mid = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
+      var g = document.createElementNS(SVG_NS, 'g');
+      g.setAttribute('class', 'topic-lines');
+      var mk = 'topic-arrow-' + i;
+      g.innerHTML = '<defs><marker id="' + mk + '" viewBox="0 0 10 10" refX="5" refY="5" markerWidth="7" markerHeight="7" orient="auto">'
+        + '<path d="M0,0 L10,5 L0,10 z" fill="#8e44ad"/></marker></defs>';
+      var pl = document.createElementNS(SVG_NS, 'polyline');
+      pl.setAttribute('class', 'topic-line');
+      pl.setAttribute('points', a.x + ',' + a.y + ' ' + mid.x + ',' + mid.y + ' ' + b.x + ',' + b.y);
+      pl.setAttribute('marker-mid', 'url(#' + mk + ')');
+      var t = document.createElementNS(SVG_NS, 'title');
+      t.textContent = 'prj' + l.from + ' → prj' + l.to + ' · ' + l.topics.join(', ') + ' [' + l.grades.join('·') + ']';
+      pl.appendChild(t);
+      g.appendChild(pl);
+      l.svg.insertBefore(g, l.svg.firstChild);
+    });
+    return p;
+  }
+  // mermaid 렌더는 비동기다 — 노드가 생길 때까지 0.5초 간격으로 최대 20회 다시 긋는다
+  function settle(n) {
+    var p = draw();
+    if (n > 0 && p && !document.querySelectorAll('#map-canvas svg g.node').length) setTimeout(function () { settle(n - 1); }, 500);
+  }
+  window.TopicOverlay = { plan: plan, legendHtml: legendHtml, draw: draw };
+  var tg = document.getElementById('topic-toggle');
+  tg.checked = on();
+  tg.addEventListener('change', function () {
+    try { localStorage.setItem(KEY, tg.checked ? '1' : '0'); } catch (e) { /* 저장 불가 — 이번 화면만 */ }
+    draw();
+  });
+  fetch('/topics-data', { cache: 'no-store' })
+    .then(function (r) { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); })
+    .then(function (d) { DATA = d; settle(20); })
+    .catch(function (e) { DATA = { ok: false, error: 'hub /topics-data 실패 — ' + e.message }; draw(); });
+})();
+</script>
+"""
+
+
 def render_click_script(note_href, projects_href):
     return (CLICK_SCRIPT_TMPL
             .replace("__NOTE_HREF__", note_href)
@@ -1876,6 +2006,7 @@ def main():
         *canvas_html,
         "</div>",
         "<!-- /PROJECTS-MAP:MERMAID -->",
+        TOPIC_PANEL_HTML,               # Issue726: prj 간 토픽 구독 범례·토글
         misc_html,
         hidden_html,
         '<details id="text-tree"><summary>텍스트 트리 (필터·복사)</summary>',
@@ -1885,6 +2016,7 @@ def main():
         "<!-- /PROJECTS-MAP:TREE -->",
         "</details>",
         render_session_script(table),   # Issue299: 활성 세션 오버레이 (</body> 앞)
+        TOPIC_SCRIPT,                   # Issue726: 토픽 구독 선 오버레이(GET /topics-data)
         GROUPS_SCRIPT,                  # Issue631
         DETAILS_PERSIST_SCRIPT,         # Issue632: 접힘 상태 영속
         POPUP_SCRIPT_TMPL,              # Issue371: 노드 hover → 이슈맵 진입 팝업

@@ -12,6 +12,7 @@ cases:
     run: |
       s="$REPO_DIR/scripts/fpm-bundle-sync.sh"
       [ -x "$s" ] || { echo "skip(저작 머신 전용)"; exit 0; }
+      [ -f "$REPO_DIR/scripts/fpm-sync.sh" ] || { echo "skip(저작 머신 전용 — 미러는 번들 동기 대상 아님)"; exit 0; }
       # Issue543 M3 — 스크립트 존재만으로는 저작 머신을 못 가른다(prj1 후보 트리엔 늘 있다).
       #   원격 네이티브 실행에선 그 머신의 ~/.claude 가 라이브 소스로 잡혀 DRIFT 가 났다
       #   (jma = 9/1 부분 사본). 번들 동기 판정은 저작 머신의 1행(dev-playlist) 소관이다
@@ -253,16 +254,18 @@ cases:
     expect: nonempty
 
   - id: version-consistency
-    desc: VERSION 과 플러그인 버전이 일치한다
+    desc: VERSION·plugin.json·marketplace.json 3종 버전이 일치한다
     why: |
       R1(fpm-gitflow.md) — 브랜치명이 곧 릴리스 라인 선언이다. VERSION·
       plugin.json·marketplace.json 이 갈리면 소비자가 무엇을 받는지 알 수 없다.
+      Issue687 — 종전엔 VERSION·plugin.json 둘만 직접 비교해 marketplace.json 표류를 못 봤다.
+      판정은 커밋 가드와 같은 단일 지점(fpm-version.sh check → version-guard.sh consistency)을 쓴다.
     run: |
-      v=$(cat "$REPO_DIR/VERSION" 2>/dev/null | tr -d ' \n')
-      pj="$REPO_DIR/plugins/fpm-core/.claude-plugin/plugin.json"
-      [ -f "$pj" ] || { echo "skip(번들 미보유)"; exit 0; }
-      pv=$(grep -m1 -o '"version"[[:space:]]*:[[:space:]]*"[^"]*"' "$pj" | sed 's/.*"\([0-9][^"]*\)"/\1/')
-      [ "$v" = "$pv" ] && echo ok || echo "MISMATCH: VERSION=$v plugin=$pv"
+      fv="$REPO_DIR/scripts/fpm-version.sh"
+      [ -f "$fv" ] || { echo "skip(fpm-version.sh 미보유)"; exit 0; }
+      # check 는 version-guard.sh 에 위임한다 — 가드는 저작 머신 전용이라 반출되지 않는다(정책 exclude · S705b fg1 실측)
+      [ -f "$REPO_DIR/scripts/version-guard.sh" ] || { echo "skip(version-guard.sh 미반출 — 저작 머신 전용 가드)"; exit 0; }
+      bash "$fv" check --root "$REPO_DIR" 2>&1 | grep -q '정합:' && echo ok || bash "$fv" check --root "$REPO_DIR" 2>&1 | sed 's/^/MISMATCH /'
     expect: contains:ok
 
   - id: hub-single-source
@@ -532,4 +535,156 @@ cases:
               bad.append("SANITIZE-NOT-SCOPED")
       print("ok" if not bad else ":".join(bad))
       PYEOF
+    expect: contains:ok
+
+  - id: win-bash-single-point
+    desc: 원격 Windows 셸 경로는 consumer_win_bash 한 곳에서만 정한다
+    why: |
+      Issue663_8 PW-4 — `"C:\Program Files\Git\bin\bash.exe"` 리터럴이 post-release·ship-verify·
+      propagate·run-remote 4곳에 복제돼 있었다. Git 을 기본 위치 밖에 깐 Windows 11 호스트가 오면
+      한 곳만 고쳐져 출고 검증과 전파가 서로 다른 셸을 부른다. 리터럴은 정의 1곳, 덮어쓰기는 FPM_WIN_BASH.
+    run: |
+      f="$REPO_DIR/scripts/fpm-consumer-hosts.sh"
+      [ -f "$f" ] || { echo "skip(배포 스크립트 미보유)"; exit 0; }
+      n="$(git -C "$REPO_DIR" grep -n 'Git\\\\*bin\\\\*bash.exe' -- scripts tdd sh ':(exclude)*.md' ':(exclude)scripts/test_*' ':(exclude)tdd/cases/deploy.yml' 2>/dev/null | grep -v '^[^:]*:[0-9]*:[[:space:]]*#' | wc -l | tr -d ' ')"
+      d="$(. "$f"; consumer_win_bash)"
+      o="$(FPM_WIN_BASH='"D:\G\bash.exe"'; . "$f"; consumer_win_bash)"
+      bad=""
+      [ "$n" = 1 ] || bad="$bad LITERAL-$n"
+      case "$d" in *'Program Files\Git\bin\bash.exe"') ;; *) bad="$bad DEFAULT" ;; esac
+      [ "$o" = '"D:\G\bash.exe"' ] || bad="$bad OVERRIDE"
+      [ -z "$bad" ] && echo ok || echo "BAD:$bad"
+    expect: contains:ok
+
+  - id: no-new-tracked-symlink
+    desc: 추적 심링크는 허용 목록(services/hub)뿐이다
+    why: |
+      Issue663_8 PW-3 — Windows 는 심링크 체크아웃이 권한·설정에 따라 텍스트 파일로 풀린다.
+      유일한 추적 심링크 services/hub 는 미러 반출 때 실파일로 펼친다(hub-symlink-materialized-for-mirror).
+      새 심링크가 들어오면 Windows 소비자에서 그 경로가 조용히 죽는다 — 들어오는 시점에 막는다.
+    run: |
+      git -C "$REPO_DIR" rev-parse --git-dir >/dev/null 2>&1 || { echo "skip(git 체크아웃 아님)"; exit 0; }
+      extra="$(git -C "$REPO_DIR" ls-files -s | awk '$1=="120000"{print $4}' | grep -vx 'services/hub' || true)"
+      [ -z "$extra" ] && echo ok || echo "NEW-SYMLINK: $(echo $extra)"
+    expect: contains:ok
+
+  - id: hook-smoke-empty-home
+    desc: 등록 hook 23개 + 번들 bin/fpm-do(--help)가 빈 HOME 에서 rc=0·stderr 오류 0 으로 돈다
+    why: |
+      Issue682 (Req8 plan S0-e · B1) — 첫 설치 사용자는 ~/.claude 가 비어 있다. 번들 hook 이
+      번들 밖 형제 자산(~/.claude/hooks/hub-scope.sh·hook-input.sh, lib/hub-browser.sh)에
+      기대면 hook 은 rc=0 으로 끝나고 stderr 에만 `No such file` 을 남긴다 — rc 만 보면 거짓 PASS.
+      실측 2026-10-31: 공개 미러 v0.8.3 5개 fail · prj1 HEAD 1개(lib/hub-browser.sh 미동반 → bundle-sync lib_refs 보강).
+      Issue692 P5 — hooks.json 에 없는 실행체 bin/fpm-do 도 진입점으로 편입. 번들에 없으면 skip 이 아니라 FAIL(누락)이다.
+    run: |
+      python3 "$REPO_DIR/scripts/hook-smoke-empty-home.py" --root "$REPO_DIR/plugins/fpm-core"
+    expect: exit0
+
+  - id: os-test-payload-issue688
+    desc: zero-base 페이로드가 단계 타임스탬프와 빈 HOME hook 스모크 판정을 남긴다
+    why: |
+      Issue688 (Req8 plan S0-d · B2) — M4 계측 재료(stage/total 줄) + 설치 성립 검증 항목(hook_smoke 줄).
+      샌드박스 실행이라 원격 호스트 없이 돈다. 실패 hook 은 FAIL 로 판정되고 페이로드는 rc 0 으로 끝난다.
+    run: bash "$REPO_DIR/scripts/test_os_test_payload_issue688.sh"
+    expect: exit0
+
+  - id: os-test-candidate-issue705
+    desc: 후보 커밋을 공개·push 없이 번들로 반송해 zero-base 설치한다 (공용 lib · ctl --candidate · 페이로드 @candidate)
+    why: |
+      Issue705 (S2-c) — 태그를 달아야만 3 OS zero-base 검증이 가능하면 «검증 → 출고» 순서가 «출고 → 검증» 으로 뒤집힌다.
+      반출 트리(exclude → services/hub 실파일 → sanitize)를 이력 없는 단일 커밋 번들 + 로컬 마켓으로 올린다.
+      fixture repo·가짜 ssh/scp·stub git/claude 라 원격 호스트 없이 돈다. 접속 전 구성 실패는 rc 2, scp 실패는 페이로드 전 rc 3.
+    run: |
+      # 후보 반출은 저작 머신만 한다 — 공개 정책 lib(fpm-policy-lib.sh)는 반출되지 않으므로 소비자 클론에서는 역할 밖(S705b fg1 실측)
+      [ -f "$REPO_DIR/scripts/fpm-policy-lib.sh" ] || { echo "skip(저작 머신 전용 — fpm-policy-lib.sh 미반출)"; exit 0; }
+      bash "$REPO_DIR/scripts/test_os_test_candidate_issue705.sh"
+    expect: exit0
+
+  - id: os-test-session-e2e-issue705
+    desc: 설치 직후 claude -p 1회로 SessionStart·질문 가로채기·Stop 발화를 부작용으로 판정한다
+    why: |
+      Issue705 (S2-c · 9c) — hook_smoke 는 hook 을 따로 돌려 rc 를 본다. 이 판정기는 실제 세션이 hook 을 부르는지 본다.
+      가짜 claude·가짜 플러그인 루트라 실 claude·실 hub 없이 돈다. claude 가 못 돌면 FAIL 이 아니라 ERROR(판정 불가).
+    run: |
+      # 가짜 claude 가 bash 스크립트라 Windows python(Popen)이 실행하지 못한다(S705c2 jpc1 실측 rc 2) — 판정 로직은 플랫폼 무관이라
+      # macOS·Linux 에서 검증하고, Windows 실 판정은 os-test 페이로드 session_e2e 단계(jpc1 ok)가 맡는다
+      case "$(uname -s)" in MINGW*|MSYS*|CYGWIN*) echo "skip(Windows — 가짜 claude 실행 불가, 실 판정은 페이로드 session_e2e)"; exit 0 ;; esac
+      bash "$REPO_DIR/scripts/test_os_test_session_e2e_issue705.sh"
+    expect: exit0
+
+  # ── Issue692 P5 — fpm-do·원장 도구 번들 배송 (설계 _doc_arch/fpm-delivery-ledger-tools.md §4) ──
+  #   네 케이스 모두 «번들에 있어야 하는 것이 없으면 FAIL» 이다 — skip 으로 새지 않는다(침묵 통과 금지).
+  #   번들 사본이 생기기 전에는 red 가 정상이다(P3 번들 편입 선행).
+  - id: fpm-do-in-bundle
+    desc: 번들에 bin/fpm-do 가 있고 실행 권한이 있다
+    why: |
+      Issue692 P5 ① — fpm-do 는 ~/.bin 원본(prj1 밖 repo)이라 번들에 사본을 싣지 않으면 소비자는 위임 도구가 없다.
+      권한은 git 인덱스 모드(100755)로 본다 — Windows 체크아웃·rsync 가 파일시스템 x 비트를 잃어도 소비자 설치는
+      인덱스 모드를 따르기 때문이다. 인덱스에 없으면(미추적 신규) 파일시스템 x 비트로 대체한다.
+    run: |
+      f="$REPO_DIR/plugins/fpm-core/bin/fpm-do"
+      [ -f "$f" ] || { echo "MISSING: plugins/fpm-core/bin/fpm-do"; exit 0; }
+      mode="$(git -C "$REPO_DIR" ls-files -s -- plugins/fpm-core/bin/fpm-do 2>/dev/null | awk '{print $1}')"
+      if [ -n "$mode" ]; then
+        [ "$mode" = 100755 ] && echo ok || echo "NOT-EXECUTABLE(index mode=$mode)"
+      else
+        [ -x "$f" ] && echo ok || echo "NOT-EXECUTABLE(fs)"
+      fi
+    expect: contains:ok
+
+  - id: issue-tx-in-bundle
+    desc: 번들 sh/issue-tx.py 가 형제 hooks/lib/issue-completion.py 를 찾고 빈 HOME 에서 --help 가 돈다
+    why: |
+      Issue692 P5 ② — issue-tx.py 는 COMPLETION_PY = dirname(dirname(realpath(__file__)))/hooks/lib/issue-completion.py
+      로 자기 위치 기준 해석한다. 번들이 sh/·hooks/ 를 형제로 두지 않으면 완료 표기 점검이 «판정 모듈 로드 실패» 로 조용히
+      생략된다(rc 에는 안 보인다). 형제 배치와 빈 HOME(락 디렉토리 자동 생성) 기동을 함께 본다.
+      해석기는 맨 python3 가 아니라 sh/fbot-python.sh 단일 지점이다(Windows 스토어 스텁 회피).
+    run: |
+      b="$REPO_DIR/plugins/fpm-core"
+      [ -f "$b/sh/issue-tx.py" ] || { echo "MISSING: plugins/fpm-core/sh/issue-tx.py"; exit 0; }
+      [ -f "$b/hooks/lib/issue-completion.py" ] || { echo "MISSING: plugins/fpm-core/hooks/lib/issue-completion.py"; exit 0; }
+      grep -q 'hooks.*lib.*issue-completion.py\|issue-completion.py' "$b/sh/issue-tx.py" || { echo "NO-COMPLETION-REF"; exit 0; }
+      . "$REPO_DIR/sh/fbot-python.sh"
+      fbot_resolve_python || { echo "NO-PYTHON"; exit 0; }
+      h="$(mktemp -d)"
+      HOME="$h" USERPROFILE="$h" "${FBOT_PY_ARGV[@]}" "$b/sh/issue-tx.py" --help >"$h/out" 2>"$h/err"; rc=$?
+      if [ "$rc" = 0 ] && ! grep -qE 'No such file|Traceback|ModuleNotFound' "$h/err"; then echo ok; else echo "HELP-FAIL rc=$rc $(head -c 200 "$h/err")"; fi
+      rm -rf "$h"
+    expect: contains:ok
+
+  - id: closer-no-local-path
+    desc: 번들 commands/issue-closer-g.md 에 저작 머신 로컬 경로가 0건이다
+    why: |
+      Issue692 P5 ③ — issue-closer-g 본문의 `$HOME/_git/___pm`·`$HOME` 는 소비자 머신에 없는 경로다.
+      그대로 배송하면 종결 절차가 소비자에서 «No such file» 로 멈춘다. 설계 §3 치환이 끝난 사본만 통과한다.
+      점검 대상은 설계 §4 의 두 문자열 — `$HOME/_git/___pm`(`${HOME}/…` 포함)과 `$HOME` 의 고정 문자열 검색이다.
+      `~/_git/___pm/_doc_arch/…` 문서 링크는 실행 경로가 아니라 §3 «공개 미러에 없는 링크» 항목(P7 sanitize 소관)이라 여기 포함하지 않는다.
+    run: |
+      f="$REPO_DIR/plugins/fpm-core/commands/issue-closer-g.md"
+      [ -f "$f" ] || { echo "MISSING: plugins/fpm-core/commands/issue-closer-g.md"; exit 0; }
+      # 홈 절대 경로는 특정 사용자 이름이 아니라 «/Users/<이름>/·/home/<이름>/» 형태로 찾는다 — 리터럴 사용자 경로를 쓰면
+      #   공개 반출 sanitize(`publishable-policy` 의 사용자 경로 → `$HOME`)가 이 패턴 자체를 `$HOME` 으로 바꿔
+      #   소비자에서 `$HOME/.claude/…` 줄을 전부 오탐했다(Issue705 S705a5 jma 실측, 2026-11-03)
+      pat='[$][{]?HOME[}]?/_git/___pm|(/Users|/home)/[A-Za-z0-9._-]+/'
+      n="$(grep -cE "$pat" "$f")"
+      [ "$n" = 0 ] && echo ok || echo "LOCAL-PATH x$n: $(grep -nE "$pat" "$f" | head -2 | cut -c1-120 | tr '\n' '|')"
+    expect: contains:ok
+
+  - id: hooks-declared
+    desc: scar-manifest 번들 hooks 에 session-send·session-inbox·fbot-env-scrub 3종이 선언돼 있다
+    why: |
+      Issue692 P5 ④ — fpm-do 가 부르는 prj3 hook 3종은 번들에 선언이 없어 «번들에서 사라져도 신호가 없던» 상태였다
+      (jpc1 실측: 경고·완료 알림 없음). 선언(payloads.plugin.scar.hooks)이 «번들이 무엇을 ship 하는가» 의 SSOT 다
+      (Issue412) — 선언이 없으면 fpm-bundle-sync.sh --check 가 누락을 DRIFT 로 잡지 못한다.
+    run: |
+      . "$REPO_DIR/sh/fbot-python.sh"
+      fbot_resolve_python yaml || { echo "NO-PYTHON-YAML"; exit 0; }
+      "${FBOT_PY_ARGV[@]}" -c '
+      import sys, yaml
+      d = yaml.safe_load(open(sys.argv[1], encoding="utf-8")) or {}
+      hooks = (((d.get("payloads") or {}).get("plugin") or {}).get("scar") or {}).get("hooks") or []
+      need = ["session-send.sh", "session-inbox.sh", "fbot-env-scrub.sh"]
+      miss = [n for n in need if n not in hooks]
+      print("ok" if not miss else "UNDECLARED: " + ",".join(miss))
+      ' "$REPO_DIR/data/scar-manifest.yml"
     expect: contains:ok

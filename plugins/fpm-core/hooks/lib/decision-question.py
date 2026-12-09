@@ -43,7 +43,10 @@ DECISION_PHRASES = (
 
 # Issue983 — `?` 없이 «결정 부탁드립니다» 로 끝나는 봇 몸체의 결정 요청. 이 문구가 있고 **그 뒤** 번호 선택지 2~4개가 있을 때만 질문
 #   (앞쪽 변경 내용 bullet 이 선택지로 세지지 않게 문구 뒤만 본다). 완료 보고·단순 인사는 문구나 선택지가 없어 걸리지 않는다
-ASK_PHRASES = ("결정 부탁", "결정해 주세요", "결정해주세요", "선택 부탁", "판단 부탁", "답 부탁")
+ASK_PHRASES = ("결정 부탁", "결정해 주세요", "결정해주세요", "선택 부탁", "판단 부탁", "답 부탁",
+               # prj3#Issue1279 — «어느 쪽으로 진행할지 정해 주세요. 1. … 2. … 3. …» (격리 배분 워커의 착수 게이트 질문 실측 —
+               #   `?` 도 «결정» 도 없어 질문 판정을 빗나가 kind=defer 보고로 가서 팀장의 답이 워커 재기동으로 이어지지 않았다)
+               "정해 주세요", "정해주세요", "정해 주십시오", "골라 주세요", "골라주세요", "선택해 주세요", "선택해주세요")
 _NUM_OPT = re.compile(r"(?m)^\s*\d+[.)]\s+(\S.*)$")
 _LINE_OPT = re.compile(r"(?m)^\s*(?:\d+[.)]|[A-Da-d][.)]|[-*])\s+(\S.*)$")
 # 한 줄 안 번호 선택지 — `1)` 형만 본다(`1.` 은 버전·문장 번호와 겹친다)
@@ -125,6 +128,22 @@ def _inline_options(text):
     return []
 
 
+def _numbered_gate(analysis):
+    """중간 번호 목록 안의 질문 (prj3#Issue1283) — 줄머리 번호 항목 2~4개이고, 첫 항목 바로 윗줄 또는 목록 구간(마지막 항목 뒤 빈 줄까지) 안에 `?` 가 있으면
+    그 항목들을 선택지로 돌려준다. 아니면 []. bullet 은 세지 않는다(앞쪽 설명 bullet 이 선택지 수를 4 너머로 밀어내는 격리 워커 질문의 원인)."""
+    ms = list(_NUM_OPT.finditer(analysis))
+    if not 2 <= len(ms) <= 4:
+        return []
+    start = analysis.rfind("\n", 0, ms[0].start()) + 1
+    prev = analysis[:start].rstrip("\n")
+    head = prev.rsplit("\n", 1)[-1] if prev else ""
+    blank = analysis.find("\n\n", ms[-1].end())
+    span = analysis[start:blank if blank >= 0 else len(analysis)]
+    if "?" not in span and "？" not in span and "?" not in head and "？" not in head:
+        return []
+    return [m.group(1).strip() for m in ms]
+
+
 def judge(text):
     """반환 `{"question": bool, "signal": "strong"|"binary"|"", "options": [...]}`."""
     out = {"question": False, "signal": "", "options": []}
@@ -147,6 +166,12 @@ def judge(text):
     opts = line_opts if 2 <= len(line_opts) <= 4 else _inline_options(analysis)
     if opts:
         out.update(question=True, signal="strong", options=opts)
+        return out
+    # prj3#Issue1283 — 질문이 끝 문단이 아니라 중간 «번호 목록» 에 있고 뒤에 부속 문단이 붙거나(앞 bullet 이 많아 위 선택지 수 판정이 4 를 넘는 경우 포함)
+    #   하는 격리 배분 워커의 착수 게이트 질문. 줄머리 **번호** 항목(bullet 제외) 2~4개 + 그 목록 안(또는 «확인이 필요» 머리말 절 안) `?` 가 있어야 한다
+    gate = _numbered_gate(analysis)
+    if gate:
+        out.update(question=True, signal="strong", options=gate)
         return out
     if re.search("[?？]\\s*$", analysis.rstrip()) and len(stripped) <= SHORT_MAX:
         out.update(question=True, signal="binary")
@@ -188,13 +213,16 @@ def main(argv=None):
     g.add_argument("--transcript")
     g.add_argument("--text")
     ap.add_argument("--json", action="store_true", help="판정 전체를 JSON 으로")
+    ap.add_argument("--no-shadow", action="store_true",
+                    help="Jev shadow 를 띄우지 않는다 — 같은 Stop 의 다른 소비처(defer)가 이미 shadow 하는 사전 조회용 (prj3#Issue1279)")
     a = ap.parse_args(argv)
     text = a.text if a.text is not None else (
         last_assistant_text(a.transcript) if a.transcript and os.path.exists(a.transcript) else "")
     if a.transcript and os.path.exists(a.transcript) and turn_intercepted(a.transcript):
         text = ""            # prj3#Issue1004 ③ — 같은 턴 가로채기 안내문은 평문 질문이 아니다
     v = judge(text)
-    shadow(text, v)          # prj3#Issue863_11 — 분리 기동, 판정 불변
+    if not a.no_shadow:
+        shadow(text, v)      # prj3#Issue863_11 — 분리 기동, 판정 불변
     if a.json:
         print(json.dumps(v, ensure_ascii=False))
     elif v["question"]:

@@ -48,9 +48,12 @@ import importlib.util
 _psp = importlib.util.spec_from_file_location("fbot_prj", os.path.join(os.path.dirname(os.path.abspath(__file__)), "lib/fbot-prj.py"))
 _PRJ = importlib.util.module_from_spec(_psp)
 _psp.loader.exec_module(_PRJ)
+# prj3#Issue1188 — 원장 접속·삼킴 기록 단일 지점
+_dsp = importlib.util.spec_from_file_location("fbot_db", os.path.join(os.path.dirname(os.path.abspath(__file__)), "lib/fbot-db.py"))
+_DB = importlib.util.module_from_spec(_dsp)
+_dsp.loader.exec_module(_DB)
 
-# 경로 계약 (Issue450) — env 가 정식 설정. 미설정 시 제품 중립 기본(prj5 미클론 머신 대응).
-DEFAULT_AOA_DIR = os.path.join(os.path.expanduser("~"), ".claude", "data", "aoa")
+# 경로 계약 (Issue450) — env 가 정식 설정. 미설정 시 제품 중립 기본(prj5 미클론 머신 대응) — 판정은 lib/fbot-aoa-dir.py (Issue1198).
 
 # role 카탈로그 SSOT — fbot-icon 스킬 소유 (fbot-arch.md §조직 role 등록 절차 ⑤단계).
 #   env 는 테스트 픽스처 주입용(fbot-scout.py 와 동일 규약).
@@ -118,15 +121,26 @@ class Reject(Exception):
 
 # ── 경로·정책·카탈로그 ──────────────────────────────────────────────────────
 
+def _aoa_dir_mod():
+    """원장 디렉토리 판정 단일 지점(hooks/lib/fbot-aoa-dir.py, prj3#Issue1187·1198) — 스텁·env 누락을 조용히 읽지 않는다."""
+    _sp = importlib.util.spec_from_file_location(
+        "fbot_aoa_dir", os.path.join(os.path.dirname(os.path.abspath(__file__)), "lib", "fbot-aoa-dir.py"))
+    _m = importlib.util.module_from_spec(_sp); _sp.loader.exec_module(_m)
+    return _m
+
+
 def aoa_dir() -> str:
-    return os.environ.get("AOA_MEMORY_DIR") or DEFAULT_AOA_DIR
+    """원장 폴더 후보 — **검증 없음**(policy.yml 처럼 같은 폴더의 다른 파일을 찾는 자리용)."""
+    return _aoa_dir_mod().candidate_dir()
 
 
 def registry_path() -> str:
-    p = os.path.join(aoa_dir(), "registry.db")
-    if not os.path.exists(p):
-        raise FbotError(f"레지스트리 DB 없음: {p} (AOA_MEMORY_DIR 확인)")
-    return p
+    """원장 DB 경로 — 진짜 원장이 아니면(스텁·부재·env 누락 후 빈 기본 위치) FbotError."""
+    m = _aoa_dir_mod()
+    try:
+        return m.resolve_registry_path()
+    except m.AoaDirError as e:
+        raise FbotError(str(e))
 
 
 def load_policy(keys=POLICY_KEYS) -> dict:
@@ -236,6 +250,400 @@ def load_catalog() -> dict:
     return roles
 
 
+# ── 외부 엔진 배정 (prj3#Issue1245) ───────────────────────────────────────────
+# 사용자 지시(2026-11-01) «인사핀봇이 agy·codex 를 적극 사용해야 한다». 실측 30일 실업무 배분 developer 805건이 전부
+#   Claude 몸체였고 codex-patcher 호출은 25건 — 채용은 사람(봇)만 앉히고 도구는 몸체 재량이었다. 인사가 배분마다
+#   직능별 외부 엔진 기본 경로를 «배정»해 출근 컨텍스트에 싣는다(fbot-lead `outer_section`). 배분을 막지 않는다(판정 ⑥ 아님).
+# 배정 원천 = 카탈로그 `tools=a|b` (직능 속성 SSOT — engine·checker 와 같은 자리). 용도 문구는 아래 표, 엔진은 이름 접두로 판다.
+#   표 밖 이름은 엔진 None·용도 빈칸으로 그대로 싣는다(카탈로그가 이긴다 — 표는 설명일 뿐).
+OUTER_TOOL_USE = {
+    "codex-patcher": "테스트 러너가 있는 구현·버그 수정이면(격리 worktree 에서 patch 회수)",
+    "codex-migrator": "3개 파일 이상 기계적 변경(이름·경로·API 이행·형식 통일)이면",
+    "codex-test-auditor": "테스트가 주장한 성질을 실제로 검증하는지 볼 때",
+    "codex-diff-reviewer": "커밋 전 변경분 독립 리뷰가 필요하면(버그·계약 위반·침묵 실패)",
+    "codex-plan-checker": "plan·task 를 확정하기 전 실행 가능성 점검이 필요하면",
+    "codex-arch-checker": "설계 문서와 구현이 어긋났는지 대조할 때",
+    "codex-completion-auditor": "완료를 보고하기 전 명세 대비 HEAD 독립 검증",
+    "agy-file-processor": "10KB 넘는 로그·문서를 읽어 요약해야 하면",
+    # prj3#Issue1375_1 — 2차(prj3#Issue1347) lane 을 배정에 싣는다. agy 안 Claude 는 «독립된 눈» 이 아니므로 검증 자리 문구는 두지 않는다
+    "agy-claude-worker": "여러 파일을 읽어 조사·검토만 하면 되는 일(호출처 추적·선례 조사·문서 대조)이면",
+    "agy-patcher": "codex-patcher 가 불가(rc 3·4)일 때 같은 계약(worktree·patch)으로",
+    "agy-visual-qa": "화면·캡처가 기대 상태인지 판정할 때",
+    "agy-image-describer": "이미지 내용을 판독해야 하면",
+    "agy-scrapper": "웹 페이지를 수집·요약해야 하면",
+    "agy-diff-reviewer": "변경분 2차 의견이 필요하면(Gemini)",
+    "img-add-codex": "삽화·이미지를 생성해야 하면",
+}
+OUTER_BRIEF_MAX = 900     # 출근 컨텍스트 몫(전체 상한 fbot-checkin.sh FBOT_CHECKIN_CTX_MAX 8,000)
+# 증적 (prj3#Issue1247) — 배정을 안 쓴 몸체는 사유를 남긴다. **비차단**: 사용자 결정(2026-11-01) «Claude 가 메인 — 구독이 가장 큼» 이라
+#   외부 엔진 호출을 완료 조건으로 걸지 않는다. 원장은 사용률 3분류(호출·예외·무응답)의 재료일 뿐이다. 🧪 FBOT_OUTER_EXEMPT 는 테스트 주입구
+OUTER_EXEMPT_PATH = os.environ.get("FBOT_OUTER_EXEMPT") or os.path.join(
+    os.path.expanduser("~"), ".claude", "data", "fbot", "outer-exempt.jsonl")
+OUTER_EXEMPT_CMD = "python3 ~/.claude/hooks/fbot-hr-gate.py outer-exempt"
+
+
+# 호출 방식 — agent 정의(`agents/<n>.md`)면 Agent, 스킬(`skills/<n>/`)이면 Skill. 🧪 FBOT_SCAR_ROOT 는 fbot-scout 와 같은 주입구
+OUTER_SCAR_ROOT = os.environ.get("FBOT_SCAR_ROOT") or os.path.join(os.path.expanduser("~"), ".claude")
+
+
+def tool_via(name: str):
+    if os.path.exists(os.path.join(OUTER_SCAR_ROOT, "agents", f"{name}.md")):
+        return "agent"
+    if os.path.isdir(os.path.join(OUTER_SCAR_ROOT, "skills", name)):
+        return "skill"
+    return None
+
+
+def _tool_engine(name: str):
+    if name.startswith("codex-") or name.endswith("-codex"):
+        return "codex"
+    if name.startswith("agy-"):
+        return "agy"
+    return None
+
+
+def _catalog_line_attrs(role: str) -> dict:
+    """카탈로그에서 그 role 한 줄의 k=v 속성 — 아카이브·미등재·부재는 {} (배정은 판정 ① 과 달리 fail-loud 하지 않는다)."""
+    if not role or not os.path.exists(CATALOG_PATH):
+        return {}
+    with open(CATALOG_PATH, encoding="utf-8") as fh:
+        for line in fh:
+            if not line.startswith(f"{role}:"):
+                continue
+            attrs = dict(kv.split("=", 1) for kv in line.split(":", 1)[1].split() if "=" in kv)
+            return {} if attrs.get("status") == "archived" else attrs
+    return {}
+
+
+def outer_assignment(role) -> dict:
+    """직능의 외부 엔진 배정 — 판정 단일 지점 (prj3#Issue1245). `{role, tools:[{name,engine,use}], engines}`."""
+    names = [n for n in (_catalog_line_attrs(role).get("tools") or "").split("|") if n]
+    tools = [{"name": n, "engine": _tool_engine(n), "via": tool_via(n), "use": OUTER_TOOL_USE.get(n, "")} for n in names]
+    return {"role": role, "tools": tools, "engines": sorted({t["engine"] for t in tools if t["engine"]})}
+
+
+# 유휴 신호 (prj3#Issue1375_1) — «지금 남는 한도와 거기로 가는 도구». 판정 기준은 outer-quota `is_idle`(balance) 그대로 읽기만 하고,
+#   **쿼터 캐시만** 본다(출근·hook 경로에서 실측 금지 — 실측 약 6초, checkin-slow.log 재발 방지). 캐시가 없거나 낡으면 신호 없음.
+#   Claude Max(몸체 자신)는 외부 엔진 묶음이 아니므로 뺀다. 묶음 → 배정 도구: codex=codex 엔진 · Claude·GPT=agy 안 Claude lane ·
+#   Gemini=그 밖의 agy 도구
+OUTER_IDLE_MAX_AGE_MIN = 360   # 캐시가 이보다 낡으면 유휴 줄 생략 (outer-quota claude_pressed_max_age_min 기본과 같은 값)
+OUTER_AGY_CLAUDE_LANE = ("agy-claude-worker", "agy-patcher")
+OUTER_QUOTA_PY = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "sh", "outer-quota.py")
+
+
+def outer_idle_bundles(now=None) -> list:
+    """유휴 외부 엔진 묶음 — balance() 의 idle 행 중 캐시가 OUTER_IDLE_MAX_AGE_MIN 이내인 것. 실패·캐시 없음은 [](fail-soft)."""
+    try:
+        sp = importlib.util.spec_from_file_location("_outer_quota_idle", OUTER_QUOTA_PY)
+        oq = importlib.util.module_from_spec(sp); sp.loader.exec_module(oq)
+        rows = oq.balance(now)
+    except Exception:   # noqa: BLE001 — 안내 부속물이라 출근을 막지 않는다
+        return []
+    return [r for r in rows if r.get("idle") and r.get("provider") != "claude"
+            and r.get("age_min") is not None and r["age_min"] <= OUTER_IDLE_MAX_AGE_MIN]
+
+
+def _idle_tools(bundle: dict, tools: list) -> list:
+    if bundle["provider"] == "codex":
+        return [t["name"] for t in tools if t["engine"] == "codex"]
+    lane = bundle["bundle"] == "Claude·GPT"
+    return [t["name"] for t in tools if t["engine"] == "agy" and (t["name"] in OUTER_AGY_CLAUDE_LANE) == lane]
+
+
+def outer_idle_line(role, now=None) -> str:
+    """출근 안내 끝 유휴 묶음 1줄 — 유휴 묶음이 없거나 캐시가 없·낡으면 빈 문자열."""
+    idle = outer_idle_bundles(now)
+    if not idle:
+        return ""
+    tools = outer_assignment(role)["tools"]
+    parts = []
+    for b in idle:
+        names = _idle_tools(b, tools)
+        parts.append(f"{b['bundle']} {b['used_pct']:.0f}%" + (f" → `{'`·`'.join(names)}`" if names else ""))
+    return "💤 남는 한도(2일 안 초기화·30% 미만 — 안 쓰면 소멸): " + " · ".join(parts)
+
+
+# 배분 시점 외부 구현 적격 1줄 (prj3#Issue1375_4) — fbot-lead `outer_fit` 이 payload 에 fit=true 를 남긴 배분에만 싣는다.
+#   상한 900자 안에 들이려 기존 문구를 줄였다(상한은 올리지 않는다 — 최악 길이는 test-fbot-outer-assign Q 가 고정)
+#   F1 규모·F2 러너·F3 격리·F4 코드(정의는 fbot-lead `outer_fit`)
+OUTER_FIT_LINE = "🎯 외부 구현 적격(F1~F4) — `codex-patcher` 먼저 · 안 맡기면 outer-exempt 에 틀린 조건(prj3#Issue1375_4)"
+
+
+def outer_brief(role, now=None, fit=False) -> str:
+    """출근 컨텍스트 «외부 엔진 배정» 절 — 배정이 없으면 빈 문자열. 끝에 유휴 묶음 1줄(쿼터 캐시만, Issue1375_1)과
+    배분이 외부 구현 적격(`fit=True`)이면 적격 1줄(Issue1375_4). 넘치면 적격 줄이 아니라 앞 문구를 자른다."""
+    a = outer_assignment(role)
+    if not a["tools"]:
+        return ""
+    # prj3#Issue1270 — «상황 → 도구» 형태. 몸체가 목록을 훑고 지나치지 않게 트리거(상황)를 앞에, 도구를 뒤에 둔다
+    lines = [f"## 외부 엔진 배정 — 인사핀봇 (prj3#Issue1245·1270)", "",
+             f"주 실행자·판단은 Claude(나)다({role}). 아래 상황이면 **먼저 맡기고** 결과를 "
+             "판단·적용·커밋한다(agent=Agent `subagent_type`, skill=Skill):"]
+    for t in a["tools"]:
+        tag = " · ".join(x for x in (t["engine"], t["via"]) if x)
+        lines.append(f"- {t['use'] or '(상황 미기재)'} → `{t['name']}`" + (f" ({tag})" if tag else ""))
+    lines.append("안 맡길 때(도구 불가 rc 3·몇 줄 수정·판단·설계)는 끝내기 전 1회: "
+                 f"`{OUTER_EXEMPT_CMD} --reason '<사유>'`. 기록 없이 끝내면 1회 환기 — 완료는 막지 않는다(prj3#Issue1247·1270).")
+    idle = outer_idle_line(role, now)
+    if idle:
+        lines.append(idle)
+    tail = OUTER_FIT_LINE if fit else ""
+    text = "\n".join(lines)
+    room = OUTER_BRIEF_MAX - (len(tail) + 1 if tail else 0)
+    if len(text) > room:
+        text = text[:room - 1].rstrip() + "…"
+    return text + ("\n" + tail if tail else "")
+
+
+# 사용률 — 배분 직능별 «외부 엔진을 부른 봇» 비율. 사용 원장(data/{codex,agy}/usage.jsonl)의 `bot`(llm-gate 가 몸체 env
+#   FBOT_ID 로 남김) 또는 종전 형태 `agent=fbot-…` 를 그 봇으로 셈한다. 테스트 픽스처 배분(임시 cwd)은 뺀다.
+#   🧪 FBOT_OUTER_USAGE(os.pathsep 구분)는 테스트 주입구
+OUTER_USAGE_PATHS = ([p for p in os.environ["FBOT_OUTER_USAGE"].split(os.pathsep) if p] if os.environ.get("FBOT_OUTER_USAGE") else
+                     [os.path.join(os.path.expanduser("~"), ".claude", "data", p, "usage.jsonl") for p in ("codex", "agy")])
+_TEST_CWD = ("/private/", "/var/", "/tmp")
+
+
+def _usage_ts(rec) -> float:
+    ts = rec.get("ts")
+    if isinstance(ts, (int, float)):
+        return float(ts)
+    try:
+        return time.mktime(time.strptime(str(ts)[:19], "%Y-%m-%dT%H:%M:%S"))
+    except (ValueError, TypeError):
+        return 0.0
+
+
+def _usage_kind(rec):
+    """원장 한 줄의 종류 — 호출 정의의 **단일 지점**(prj3#Issue1356).
+    `("call", None)` 실행 시도(ok·실행 실패·대체 실행 relay) · `("skip", 원인)` 실행 안 됨(policy-skip·gate-block·원인 불명 unavailable) ·
+    `("none", None)` 호출이 아닌 알림 행(`notify:*` — codex-gate·agy-gate 의 차단·복구 통지). 종전엔 봇 귀속 행이면 결과와 무관하게 호출로 셌다."""
+    res, cause = str(rec.get("result") or ""), rec.get("cause")
+    if res.startswith("notify:"):
+        return "none", None
+    if cause in ("policy-skip", "gate-block"):
+        return "skip", cause
+    if res == "unavailable" or (rec.get("rc") == 3 and not res.startswith("relay:")):
+        return "skip", "unavailable"                    # cause 필드 이전의 옛 행 — rc 3(도구 불가)은 실행되지 않았다
+    return "call", None
+
+
+def _row_bot(rec):
+    agent = rec.get("agent") or "?"
+    return rec.get("bot") or (agent if agent.startswith("fbot-") else None)
+
+
+def _exempts(path, cut, until=None) -> dict:
+    """{bot: [사유…]} — 기간 안 outer-exempt 기록(`until` 을 주면 그 시각 미만만 — prj3#Issue1355). 원장 부재·깨진 줄은 건너뛴다."""
+    out = {}
+    try:
+        fh = open(path, encoding="utf-8")
+    except (OSError, TypeError):
+        return out
+    with fh:
+        for line in fh:
+            try:
+                rec = json.loads(line)
+            except ValueError:
+                continue
+            if rec.get("bot") and _usage_ts(rec) >= cut and (until is None or _usage_ts(rec) < until):
+                out.setdefault(rec["bot"], []).append(rec.get("reason") or "")
+    return out
+
+
+def outer_report(con, usage_paths, days: int = 30, now=None, exempt_path=None) -> dict:
+    now = int(now or time.time())
+    cut = now - days * 86400
+    # 직능 귀속은 봇별 «배분 job 시각 순 목록» — 같은 worker 봇이 여러 직능 배분에 나와도 마지막 직능으로 덮어쓰지 않는다(prj3#Issue1356).
+    #   호출 행은 그 시각 이전 가장 가까운 배분의 직능으로(앞선 기록이면 가장 이른 배분)
+    bot_disp, roles = {}, {}
+    # 구간은 [now-days, now) — 과거 시각을 now 로 주면(--until) 그 뒤 기록이 섞이지 않는다(prj3#Issue1355)
+    for (pl_raw, created) in con.execute("SELECT payload, created_at FROM job WHERE kind = 'fbot_dispatch' AND created_at >= ? AND created_at < ?", (cut, now)):
+        try:
+            pl = json.loads(pl_raw or "{}")
+        except ValueError:
+            continue
+        if (pl.get("cwd") or "").startswith(_TEST_CWD):
+            continue
+        role, wid = pl.get("role") or "?", pl.get("worker_bot_id") or ""
+        r = roles.setdefault(role, {"dispatches": 0, "bots": set(), "used": set(), "calls": {}, "skipped": {}, "relay": 0,
+                                    "fit_judged": 0, "fit_bots": set()})
+        r["dispatches"] += 1
+        if "outer_fit" in pl:                           # prj3#Issue1375_4 — 판정이 기록된 배분(null 포함 · 기능 이전 배분은 키 없음)
+            r["fit_judged"] += 1
+            if wid and isinstance(pl["outer_fit"], dict) and pl["outer_fit"].get("fit") is True:
+                r["fit_bots"].add(wid)
+        if wid:
+            r["bots"].add(wid)
+            bot_disp.setdefault(wid, []).append((created or 0, role))
+    for lst in bot_disp.values():
+        lst.sort()
+
+    def role_of(bot, ts):
+        lst = bot_disp.get(bot)
+        if not lst:
+            return None
+        hit = lst[0][1]
+        for t, rl in lst:
+            if t <= ts:
+                hit = rl
+            else:
+                break
+        return hit
+
+    unattributed = unattributed_skipped = 0
+    for path in usage_paths:
+        try:
+            fh = open(path, encoding="utf-8")
+        except OSError:
+            continue
+        with fh:
+            for line in fh:
+                try:
+                    rec = json.loads(line)
+                except ValueError:
+                    continue
+                ts = _usage_ts(rec)
+                if not (cut <= ts < now):
+                    continue
+                kind, cause = _usage_kind(rec)
+                if kind == "none":
+                    continue                                    # 알림 행 — 호출도 생략도 아니다
+                bot = _row_bot(rec)
+                role = role_of(bot, ts) if bot else None
+                if not role:
+                    if kind == "skip":
+                        unattributed_skipped += 1
+                    else:
+                        unattributed += 1
+                    continue
+                r = roles[role]
+                agent = rec.get("agent") or "?"
+                if kind == "skip":                              # 실행 안 됨 — «생략·차단» 열로만 센다(사용한 봇이 아니다)
+                    r["skipped"][cause] = r["skipped"].get(cause, 0) + 1
+                    continue
+                r["used"].add(bot)
+                tool = agent if not agent.startswith("fbot-") else "(종전 기록)"
+                r["calls"][tool] = r["calls"].get(tool, 0) + 1
+                if str(rec.get("result") or "").startswith("relay:"):
+                    r["relay"] += 1                             # codex 를 못 쓰고 agy·Sonnet 이 대신 실행한 호출
+    ex = _exempts(exempt_path, cut, until=now)
+    out = {}
+    total = {"bots": 0, "used_bots": 0, "exempt_bots": 0, "silent_bots": 0, "skipped": 0}
+    for role, r in roles.items():
+        tools = [t["name"] for t in outer_assignment(role)["tools"]]
+        exempt = {b for b in r["bots"] if b in ex and b not in r["used"]}
+        rest = len(r["bots"] - r["used"] - exempt)
+        # 배정 없는 직능(관리직·도구 미기재)은 응답할 배정이 없다 — «무응답» 이 아니라 «해당 없음»(prj3#Issue1355)
+        v = {"dispatches": r["dispatches"], "bots": len(r["bots"]), "used_bots": len(r["used"]),
+             "exempt_bots": len(exempt), "silent_bots": rest if tools else 0, "na_bots": 0 if tools else rest,
+             "assigned": bool(tools), "exempt_reasons": [x for b in sorted(exempt) for x in ex[b]][:5],
+             "calls": r["calls"], "skipped": r["skipped"], "relay_calls": r["relay"], "tools": tools,
+             # prj3#Issue1375_4 — 적격 대비 호출률: 적격 배분을 받은 봇 수 · 그중 외부 엔진을 부른 봇 수(같은 직능 구간 귀속)
+             "fit_judged": r["fit_judged"], "fit_bots": len(r["fit_bots"]), "fit_used_bots": len(r["fit_bots"] & r["used"])}
+        out[role] = v
+        if tools:
+            for k in total:
+                total[k] += v[k] if k != "skipped" else sum(r["skipped"].values())
+    return {"days": days, "until": now, "roles": out, "assigned_total": total,
+            "unattributed": unattributed, "unattributed_skipped": unattributed_skipped}
+
+
+# ── 강화 (prj3#Issue1270) — 몸체 단위 상태·끝내기 직전 환기·팀장 수령 표시. 전부 **비차단** (Claude 가 메인) ──────────
+
+def outer_usage(bot, since, usage_paths=None, exempt_path=None) -> dict:
+    """한 봇이 `since`(epoch) 이후 남긴 외부 엔진 호출·생략·예외 — `{n, calls:{도구:수}, skipped:수, exempt:[사유…]}`. 원장 부재·깨진 줄은 0 으로 센다.
+    호출 정의는 `outer_report` 와 같다(`_usage_kind` — 실행 시도만 n, 생략·차단은 skipped, 알림 행은 무시, prj3#Issue1356)."""
+    paths = OUTER_USAGE_PATHS if usage_paths is None else usage_paths
+    calls, skipped = {}, 0
+    for path in paths:
+        try:
+            fh = open(path, encoding="utf-8")
+        except OSError:
+            continue
+        with fh:
+            for line in fh:
+                try:
+                    rec = json.loads(line)
+                except ValueError:
+                    continue
+                if _usage_ts(rec) < since:
+                    continue
+                agent = rec.get("agent") or "?"
+                if _row_bot(rec) != bot:
+                    continue
+                kind, _ = _usage_kind(rec)
+                if kind == "skip":
+                    skipped += 1
+                elif kind == "call":
+                    tool = agent if not agent.startswith("fbot-") else "(종전 기록)"
+                    calls[tool] = calls.get(tool, 0) + 1
+    ex = _exempts(OUTER_EXEMPT_PATH if exempt_path is None else exempt_path, since)
+    return {"n": sum(calls.values()), "calls": calls, "skipped": skipped, "exempt": ex.get(bot, [])}
+
+
+def outer_line(bot, role, since, usage_paths=None, exempt_path=None) -> str:
+    """팀장·인사가 한눈에 보는 한 줄 — 호출 n / 예외 사유 / 무응답. 배정 없는 직능·봇 없음은 빈 문자열(표시하지 않는다)."""
+    tools = [t["name"] for t in outer_assignment(role)["tools"]]
+    if not bot or not tools:
+        return ""
+    u = outer_usage(bot, since, usage_paths, exempt_path)
+    if u["n"]:
+        s = "외부 엔진 호출 %d(%s)" % (u["n"], ", ".join(f"{k} {v}" for k, v in sorted(u["calls"].items(), key=lambda kv: -kv[1])))
+    elif u["exempt"]:
+        s = "외부 엔진 예외 — " + u["exempt"][0].replace("\n", " ")[:80]
+    elif u["skipped"]:
+        s = "외부 엔진 생략·차단 %d(시도했으나 정책·게이트로 실행 안 됨)" % u["skipped"]
+    else:
+        s = "외부 엔진 무응답(배정 %s)" % "|".join(tools)
+    return s[:200]
+
+
+HANDOFF_DIR = os.environ.get("FBOT_HANDOFF_DIR")     # 🧪 테스트 주입구 — 기본 ~/.claude/.fbot-handoff (fbot-idle.sh 와 같은 마커 자리)
+_SID_RE = re.compile(r"^[A-Za-z0-9_.-]+$")
+
+
+def _bot_role(bot) -> str:
+    try:
+        con = connect()
+        try:
+            row = con.execute("SELECT role FROM bot WHERE bot_id = ?", (bot,)).fetchone()
+        finally:
+            con.close()
+        return (row[0] if row else "") or ""
+    except Exception:  # noqa: BLE001 — 환기 판정 불능은 «환기 없음» (완료를 막지 않는다)
+        return ""
+
+
+def cmd_outer_nudge(args) -> int:
+    """몸체가 끝내기 직전(Stop) 1회 환기 — 배정 도구를 한 번도 안 부르고 outer-exempt 도 없으면 block JSON 1줄 (prj3#Issue1270).
+
+    **비차단**: 같은 몸체(세션)에 1회뿐이고 두 번째 Stop 은 무조건 통과한다. 어떤 실패도 rc 0 + 빈 출력(환기 없음)이다.
+    몸체 시작 = 결속 마커 `sid-<SID>.id` 의 mtime — 그 이전 호출은 이 몸체 몫이 아니다."""
+    try:
+        sid, bot = (args.session_id or "").strip(), (args.bot_id or os.environ.get("FBOT_ID") or "").strip()
+        if not bot or not _SID_RE.match(sid):
+            return 0
+        hd = HANDOFF_DIR or os.path.join(os.path.expanduser("~"), ".claude", ".fbot-handoff")
+        marker, once = os.path.join(hd, f"sid-{sid}.id"), os.path.join(hd, f"outer-nudged-{sid}")
+        if not os.path.exists(marker) or os.path.exists(once):
+            return 0
+        role = args.role or _bot_role(bot)
+        tools = [t["name"] for t in outer_assignment(role)["tools"]]
+        if not tools:
+            return 0
+        u = outer_usage(bot, os.path.getmtime(marker))
+        if u["n"] or u["exempt"] or u["skipped"]:       # 생략·차단도 «시도» 의 증적이다 — 다시 환기하지 않는다(prj3#Issue1356)
+            return 0
+        open(once, "w").close()
+        print(json.dumps({"decision": "block",     # Stop 훅 출력은 한 줄 JSON — dispatch-stop 이 block 사유를 병합한다
+              "reason": ("[외부 엔진 환기 1회 — 완료를 막지 않는 환기다] 이번 작업에서 배정 도구(%s)를 한 번도 부르지 않았고 예외 기록도 없다. "
+                         "맡길 상황이 남았으면 지금 먼저 맡기고, 아니면 `%s --reason '<사유 1줄>'` 를 남긴 뒤 그대로 끝내라. "
+                         "이 환기는 같은 몸체에 1회뿐이다(prj3#Issue1270).") % ("·".join(tools), OUTER_EXEMPT_CMD)}, ensure_ascii=False))
+    except Exception as e:  # noqa: BLE001 — 환기 실패가 몸체 종료를 막지 않는다(삼킴은 기록한다)
+        _DB.swallowed("hr.outer-nudge", e)
+    return 0
+
+
 # ── DB ──────────────────────────────────────────────────────────────────────
 
 def _busy_ms():
@@ -248,13 +656,7 @@ def _busy_ms():
 
 
 def connect() -> sqlite3.Connection:
-    busy = _busy_ms()
-    con = sqlite3.connect(registry_path(), timeout=10 if busy is None else busy / 1000, isolation_level=None)
-    con.row_factory = sqlite3.Row
-    con.execute("PRAGMA journal_mode=WAL")
-    con.execute("PRAGMA busy_timeout=%d" % (5000 if busy is None else busy))
-    con.execute("PRAGMA foreign_keys=ON")
-    return con
+    return _DB.connect(registry_path(), busy_ms=_busy_ms())
 
 
 def month_key(now: float | None = None) -> str:
@@ -474,6 +876,7 @@ def cmd_hire(args) -> int:
         "active_before": actives,
         "budget": {"ns": BUDGET_NS, "month": month, "spent": spent_after, "blocking": False},
         "bot": bot,
+        "outer_tools": [t["name"] for t in outer_assignment(args.role)["tools"]],   # prj3#Issue1245 — 채용 때 배정 공개
     }
     if not icon_rel:
         # 아이콘 생성 실패는 채용을 막지 않지만 조용히 넘기지도 않는다 — hub 카드가
@@ -611,6 +1014,18 @@ def _bind_verdict(row) -> str:
         return "unknown"
 
 
+def _manager_live_bodies(con, row):
+    """관리직 생존 몸체 수 — fbot-state `_manager_live_bodies` 재사용 (prj3#Issue1234_1).
+    None = 관리직 아님(종전 1:1 판정) · 정수 = 생존 몸체 수. 판정 재료를 못 얻으면 1(모르면 산 것으로 — 강제 회수 금지)."""
+    mod = _state_mod()
+    try:
+        if not (mod and mod.multibody_enabled() and mod._is_nonexec(row["role"], on_error=False)):
+            return None
+        return int(mod._manager_live_bodies(con, row["bot_id"], int(time.time())))
+    except Exception:
+        return 1
+
+
 def _body_add_verdict(con, row, flow) -> bool:
     """prj3#Issue757 T15 ③ — 살아 있는 관리직에 **새 흐름**이면 거절 대신 몸체 추가(상한 안).
 
@@ -668,7 +1083,14 @@ def cmd_wake(args) -> int:
             # prj3#Issue734 — 생사 판정은 bind 와 **같은 함수**(`bind_occupancy_verdict`)가 한다. 종전엔
             #   reap 의 idle 유예(2h) 뒤에 숨어, bind 가 `dead` 로 보는 몸체(lease 만료·입력 대기)를 wake 는
             #   «활동 중» 으로 거절했다(2026-09-27 나래 실측 — 인박스 3건 방치). dead 면 reap 에 --force 를 준다.
-            verdict = _bind_verdict(row)
+            live = _manager_live_bodies(con, row)
+            if live:
+                # prj3#Issue1234_1 (C1) — 관리직에 생존 몸체가 있으면 bind 판정(lease 만 봄)의 dead 로 `--force` 회수하지 않는다.
+                #   몸체별 사망 판정은 reap 의 body_liveness 가 한다(유휴 ≠ 사망 — 수신대기 몸체는 닫히지 않는다). 새 흐름은 아래 몸체 추가
+                verdict = "body_liveness"
+            else:
+                # 워커(1:1)와 생존 몸체 0 인 관리직은 종전 판정 — `--force` 가 닫을 살아 있는 몸체가 없다
+                verdict = _bind_verdict(row)
             # prj3#Issue699_5 — 원장이 «활동 중» 이어도 몸체가 이미 죽었을 수 있다(SessionEnd 누락).
             #   그때 거절만 하면 reap 유예가 끝날 때까지 교착한다(2026-09-26 실측 — 나래 수동 checkout).
             #   사망 판정은 reap 한 곳이 소유한다 — 여기서 새로 판정하지 않고 그 봇만 reap 시켜 본다.
@@ -846,6 +1268,75 @@ def cmd_status(args) -> int:
     return 0
 
 
+def cmd_outer(args) -> int:
+    """외부 엔진 배정 조회 (prj3#Issue1245) — 배분을 막지 않으므로 미등재도 rc 0(빈 배정)."""
+    if args.json:
+        emit(outer_assignment(args.role))
+    else:
+        print(outer_brief(args.role) or f"{args.role}: 외부 엔진 배정 없음(카탈로그 tools 미기재)")
+    return 0
+
+
+def cmd_outer_idle(args) -> int:
+    """유휴 외부 엔진 묶음 (prj3#Issue1375_1) — bulk-read-nudge 가 읽는다. 쉼표 목록(없으면 빈 줄). 캐시만·항상 rc 0."""
+    print(",".join(b["bundle"] for b in outer_idle_bundles()))
+    return 0
+
+
+def cmd_outer_exempt(args) -> int:
+    """배정을 안 쓴 사유 기록 (prj3#Issue1247) — 몸체 env FBOT_ID(또는 --bot-id). 비차단 증적이라 거부(1) 없음 — 입력 오류만 2."""
+    bot = (args.bot_id or os.environ.get("FBOT_ID") or "").strip()
+    reason = (args.reason or "").strip()
+    if not bot or not reason:
+        print("❌ outer-exempt: 봇(env FBOT_ID 또는 --bot-id)과 비지 않은 --reason 이 필요하다", file=sys.stderr)
+        return 2
+    rec = {"ts": int(time.time()), "bot": bot, "reason": reason[:300],
+           "flow": os.environ.get("FBOT_FLOW") or None, "task": os.environ.get("FBOT_TASK") or None}
+    os.makedirs(os.path.dirname(OUTER_EXEMPT_PATH), exist_ok=True)
+    with open(OUTER_EXEMPT_PATH, "a", encoding="utf-8") as f:
+        f.write(json.dumps(rec, ensure_ascii=False) + "\n")
+    emit({"ok": True, "action": "outer-exempt", "bot": bot, "reason": rec["reason"]})
+    return 0
+
+
+def _until_ts(s: str) -> int:
+    """`--until` 값 → epoch. 날짜만이면 그날 0시."""
+    for fmt in ("%Y-%m-%dT%H:%M", "%Y-%m-%d %H:%M", "%Y-%m-%d"):
+        try:
+            return int(time.mktime(time.strptime(s, fmt)))
+        except ValueError:   # swallow-ok: 날짜 형식 후보 순회 — 불일치는 다음 형식을 시도하고 전부 실패하면 아래서 ArgumentTypeError
+            pass
+    raise argparse.ArgumentTypeError(f"--until 형식 YYYY-MM-DD[THH:MM]: {s}")
+
+
+def cmd_outer_report(args) -> int:
+    con = connect()
+    try:
+        r = outer_report(con, OUTER_USAGE_PATHS, days=args.days, now=args.until, exempt_path=OUTER_EXEMPT_PATH)
+    finally:
+        con.close()
+    if args.json:
+        emit(r)
+        return 0
+    end = time.strftime("%Y-%m-%d %H:%M", time.localtime(r["until"]))
+    print(f"외부 엔진 사용률 — {end} 까지 {r['days']}일 (배분 직능별 · 봇 = 호출(실행 시도) + 예외(outer-exempt) + 무응답 · 배정 없는 직능은 «해당 없음» · 생략·차단은 호출이 아니다)")
+    for role, v in sorted(r["roles"].items(), key=lambda kv: -kv[1]["dispatches"]):
+        calls = " · ".join(f"{k} {n}" for k, n in sorted(v["calls"].items(), key=lambda kv: -kv[1])) or "-"
+        tools = "|".join(v["tools"]) or "(배정 없음)"
+        last = f"무응답 {v['silent_bots']}" if v["assigned"] else f"해당 없음 {v['na_bots']}"
+        sk = " · ".join(f"{k} {n}" for k, n in sorted(v["skipped"].items(), key=lambda kv: -kv[1])) or "-"
+        print(f"  {role:<20} 배분 {v['dispatches']:>4} · 봇 {v['bots']} = 호출 {v['used_bots']} + 예외 {v['exempt_bots']}"
+              f" + {last} · 호출 {calls}" + (f"(대체 실행 {v['relay_calls']})" if v["relay_calls"] else "")
+              + f" · 생략·차단 {sk} · 배정 {tools}"
+              + (f" · 적격 {v['fit_bots']} · 그중 호출 {v['fit_used_bots']}" if v.get("fit_judged") else ""))
+    t = r["assigned_total"]
+    pct = lambda n: f"{n}({100 * n // t['bots']}%)" if t["bots"] else str(n)
+    print(f"  배정 있는 직능 합계 — 봇 {t['bots']} = 호출 {pct(t['used_bots'])} + 예외 {pct(t['exempt_bots'])} + 무응답 {pct(t['silent_bots'])}"
+          f" · 생략·차단 {t.get('skipped', 0)}건(호출 아님)")
+    print(f"  (봇 미귀속 외부 호출 {r['unattributed']}건 · 생략·차단 {r.get('unattributed_skipped', 0)}건 — 세션·hook 직접 호출 또는 결속 없는 몸체. 알림 행은 제외)")
+    return 0
+
+
 # ── CLI ─────────────────────────────────────────────────────────────────────
 
 def build_parser() -> argparse.ArgumentParser:
@@ -899,6 +1390,32 @@ def build_parser() -> argparse.ArgumentParser:
 
     sp = sub.add_parser("status", help="이번 달 예산 소진·동시 상주·limit")
     sp.set_defaults(func=cmd_status, retry_transient=True)
+
+    sp = sub.add_parser("outer", help="외부 엔진 배정 — 직능별 codex·agy 기본 경로(prj3#Issue1245). 거부 없음")
+    sp.add_argument("--role", required=True)
+    sp.add_argument("--json", action="store_true")
+    sp.set_defaults(func=cmd_outer)
+
+    sp = sub.add_parser("outer-idle", help="유휴 외부 엔진 묶음 쉼표 목록 — 쿼터 캐시만(prj3#Issue1375_1). 항상 rc 0")
+    sp.set_defaults(func=cmd_outer_idle)
+
+    sp = sub.add_parser("outer-exempt", help="배정 도구를 안 쓴 사유 기록 — 비차단 증적(prj3#Issue1247)")
+    sp.add_argument("--reason", required=True)
+    sp.add_argument("--bot-id", default=None, help="생략 시 env FBOT_ID")
+    sp.set_defaults(func=cmd_outer_exempt)
+
+    sp = sub.add_parser("outer-nudge", help="끝내기 직전 1회 환기 — Stop 훅용, 비차단(prj3#Issue1270)")
+    sp.add_argument("--bot-id", default=None, help="생략 시 env FBOT_ID")
+    sp.add_argument("--session-id", required=True)
+    sp.add_argument("--role", default=None, help="생략 시 원장의 봇 직능(테스트·점검용 주입)")
+    sp.set_defaults(func=cmd_outer_nudge)
+
+    sp = sub.add_parser("outer-report",help="외부 엔진 사용률 — 배분 직능별 외부 엔진을 부른 봇 비율(prj3#Issue1245)")
+    sp.add_argument("--days", type=int, default=30)
+    sp.add_argument("--until", type=_until_ts, default=None,
+                    help="구간 끝 YYYY-MM-DD[THH:MM] (기본 지금) — 과거 구간 전후 비교용(prj3#Issue1355)")
+    sp.add_argument("--json", action="store_true")
+    sp.set_defaults(func=cmd_outer_report, retry_transient=True)
 
     return p
 

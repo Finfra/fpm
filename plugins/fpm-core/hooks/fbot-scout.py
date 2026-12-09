@@ -25,6 +25,10 @@ CLI
     set-kind --role R --kind tool|bot
         분류 기입 — `tool` 은 «도구 래핑» 재분류(prj3#Issue636). 엔트리를 지우지 않고
         표시만 단다(지우면 이력이 사라져 같은 승격이 반복된다). 배분은 막지 않는다.
+    set-agentdef --role R on|off
+        직능 Agent 정의 opt-in (prj3#Issue1248 B) — on: 카탈로그 `agentdef=true` 기입 + `agents/fbot-<R>.md` 생성.
+        off: 필드 제거 + 그 정의 파일 제거(생성물이라 지워도 잃는 것이 없다). 정의 생성·정리는 fbot-manual-review.py `agentdef sync` 한 곳.
+        agent 출처·아카이브 직능은 on 을 거부한다.
     list
         카탈로그 전체 + status 표시.
 
@@ -264,6 +268,70 @@ def promote_draft(draft, manual):
     os.remove(draft)
 
 
+MANUAL_REVIEW_PY = os.path.join(os.path.dirname(os.path.abspath(__file__)), "fbot-manual-review.py")
+
+
+def _sync_agentdef(role, prune=False):
+    """직능 정의 생성물 동기 — 생성·정리 판정은 fbot-manual-review.py `agentdef sync` 한 곳(Issue1248 B). 실패는 fail-loud.
+    반환 = 동기 행동 목록(건너뜀·제거 등 — 호출자가 보고한다)."""
+    cmd = [sys.executable, MANUAL_REVIEW_PY, "agentdef", "sync", "--role", role] + (["--prune"] if prune else [])
+    r = subprocess.run(cmd, capture_output=True, text=True)
+    if r.returncode != 0:
+        raise RecruitError(f"직능 정의 동기 실패({role}): {(r.stderr or r.stdout).strip()[-300:]}")
+    try:
+        return json.loads(r.stdout).get("actions") or []
+    except ValueError:
+        return []
+
+
+def _judge_org():
+    """판정 모듈 — 같은 프로세스에 적재된 fbot-org(`fbot_org_agentdef`)가 있으면 그것을 쓴다(판정 단일 지점 공유), 없으면 호출 시점 env 로 적재."""
+    m = sys.modules.get("fbot_org_agentdef")
+    return m if m is not None else _org_module()
+
+
+def _agentdef_refusal(role, attrs) -> str:
+    """거부 사유 문구만 — 판정은 role_agentdef 가 하고 여기서는 말만 고른다 (L3)."""
+    if attrs.get("status") == "archived":
+        return f"아카이브 직능은 정의를 켤 수 없다: {role} — 먼저 revive"
+    if any(p.startswith("agent:") for p in (attrs.get("origin") or "").split("|")):
+        return (f"agent 출처 직능은 정의를 만들지 않는다: {role} origin={attrs.get('origin')} "
+                "— 기존 agent 정의가 정본(자리 agent 필드로 띄운다)")
+    return f"정의 대상이 아니다: {role} (role_agentdef 거짓 — 카탈로그 agentdef·상태·출처 확인)"
+
+
+def cmd_set_agentdef(args) -> int:
+    """직능 Agent 정의 opt-in (prj3#Issue1248 B). 카탈로그 쓰기는 이 명령 경유(set_field 단일 지점).
+    켜기의 최종 판정 = fbot-org.role_agentdef 단일 호출 — 거짓이면 카탈로그를 되돌리고 사유를 낸다 (L3)."""
+    roles = parse_catalog()
+    if args.role not in roles:
+        raise RecruitError(f"미등재 role: {args.role!r} — 허용값 {', '.join(sorted(roles))}")
+    on = args.state == "on"
+    attrs = roles[args.role]
+    if on and not os.path.exists(os.path.join(MANUAL_DIR, f"{args.role}.md")):
+        # 전제(사실) — 정의의 본문은 매뉴얼이다. 카탈로그를 쓰기 전에 막는다
+        raise RecruitError(f"매뉴얼 부재: {args.role} — 정의의 본문은 매뉴얼이다(등록 절차 ①② 선행)")
+    prev = (attrs.get("agentdef") or "").lower()
+    if on and prev != "true":
+        set_field(CATALOG_PATH, args.role, "agentdef", "true")
+    if on and not _judge_org().role_agentdef(args.role):
+        if prev != "true":
+            set_field(CATALOG_PATH, args.role, "agentdef", None)     # 되돌림 — 이번에 쓴 값만 되돌린다
+        raise RecruitError(_agentdef_refusal(args.role, attrs))
+    if not on:
+        set_field(CATALOG_PATH, args.role, "agentdef", None)
+    acts = _sync_agentdef(args.role, prune=not on)
+    if on and any(a.get("role") == args.role and str(a.get("action", "")).startswith("건너뜀") for a in acts):
+        # Issue1251 — 수기 파일(생성물 표지 없음)이 있으면 정의를 만들지 않는다: 카탈로그 되돌림 + 사유
+        if prev != "true":
+            set_field(CATALOG_PATH, args.role, "agentdef", None)
+        raise RecruitError(f"수기 파일 — agents/fbot-{args.role}.md 가 사람이 쓴 정의다(생성물 표지 없음) · "
+                           "덮어쓰지 않는다 — 치운 뒤 set-agentdef on 재실행")
+    emit({"ok": True, "action": "set-agentdef", "role": args.role, "agentdef": on,
+          "skipped": [a for a in acts if str(a.get("action", "")).startswith("건너뜀")],
+          "note": "정의 agents/fbot-<role>.md 는 매뉴얼의 생성물 — 직접 편집 금지(매뉴얼 개정 apply 가 재생성)"})
+
+
 def cmd_register(args) -> int:
     roles = parse_catalog()
     if args.role in roles:
@@ -323,7 +391,7 @@ def cmd_archive(args) -> int:
                            " (개체와 달리 직능은 몇 안 되고 하나하나가 조직 계약이다)")
     set_status(CATALOG_PATH, args.role, "archived")
     emit({"ok": True, "action": "archive", "mode": "집행", "role": args.role,
-          "effect": "HR 배치 거부(미등재 동일 취급) · 파일은 전부 잔존"})
+          "effect": "HR 배치 거부(미등재 동일 취급) · 파일은 전부 잔존 · 직능 정의 orphan 은 agentdef sync --prune 으로 정리"})
     return 0
 
 
@@ -334,6 +402,7 @@ def cmd_revive(args) -> int:
     if roles[args.role].get("status") != "archived":
         raise RecruitError(f"아카이브 상태가 아님: {args.role} — 부활할 것이 없다")
     set_status(CATALOG_PATH, args.role, None)
+    _sync_agentdef(args.role)     # 정의 opt-in 이 살아 있으면 정의를 다시 맞춘다
     emit({"ok": True, "action": "revive", "role": args.role,
           "note": "매뉴얼·아이콘 잔존 — 등록 절차 ①② 재수행 불요 (계약 §직능 카탈로그)"})
     return 0
@@ -363,7 +432,26 @@ def cmd_set_kind(args) -> int:
     # 기본값은 필드 부재로 표현한다 — `kind=bot` 12줄을 깔면 신호가 아니라 잡음이 된다
     set_field(CATALOG_PATH, args.role, "kind", None if args.kind == "bot" else args.kind)
     emit({"ok": True, "action": "set-kind", "role": args.role, "kind": args.kind,
-          "note": "표시만 바뀐다 — 배분·채용·drift 감지 경로는 전부 그대로다"})
+          "note": "배분·채용·drift 감지는 그대로 — 단 tool 은 인력 확보 사다리 ②(자리 판정)를 면제받는다(prj3#Issue1240)"})
+    return 0
+
+
+def cmd_set_tools(args) -> int:
+    """role 의 외부 엔진 배정 도구 기입 — `tools=a|b` (prj3#Issue1245 인사 외부 엔진 배정의 원천).
+
+    값은 이 저장소의 agent 정의(`agents/<n>.md`) 또는 스킬(`skills/<n>/`) 이름만 받는다 — 없는 이름은 출근 안내에
+    호출 불가한 도구를 싣는다. 빈 값은 필드를 지운다(배정 없음). 배분·채용 판정에는 쓰지 않는다(안내·사용률 전용)."""
+    roles = parse_catalog()
+    if args.role not in roles:
+        raise RecruitError(f"미등재 role: {args.role!r} — 허용값 {', '.join(sorted(roles))}")
+    names = [n for n in (args.tools or "").split("|") if n]
+    bad = [n for n in names if not (os.path.exists(os.path.join(SCAR_ROOT, "agents", f"{n}.md"))
+                                    or os.path.isdir(os.path.join(SCAR_ROOT, "skills", n)))]
+    if bad:
+        raise RecruitError(f"agent·skill 정의가 없는 도구: {', '.join(bad)} — {SCAR_ROOT}/agents·skills 에 있는 이름만")
+    set_field(CATALOG_PATH, args.role, "tools", "|".join(names) or None)
+    emit({"ok": True, "action": "set-tools", "role": args.role, "tools": names,
+          "note": "출근 컨텍스트 «외부 엔진 배정» 절의 원천(fbot-hr-gate outer) — 배분·채용 판정 불변(prj3#Issue1245)"})
     return 0
 
 
@@ -510,6 +598,20 @@ def origin_source_paths(origin: str) -> list:
     return paths
 
 
+_FRONTMATTER_RE = re.compile(rb"\A---[ \t]*\r?\n.*?^---[ \t]*\r?\n", re.DOTALL | re.MULTILINE)
+
+
+def _strip_frontmatter(data: bytes) -> bytes:
+    """파일 맨 앞 frontmatter 블록(`---`…`---`)을 걷어 본문만 돌려준다 (prj3#Issue1174).
+
+    description(트리거 문구)·context 같은 메타만 바뀐 변경은 매뉴얼 「작업 절차」에 반영할 것이 없는데
+    전체 해시는 그것도 drift 로 잡아 개정 요청이 오탐으로 쏟아졌다. 맨 앞이 `---` 가 아니거나
+    닫는 `---` 가 없으면 frontmatter 가 아니므로 전체를 그대로 해싱한다(변경 감지 유지).
+    """
+    m = _FRONTMATTER_RE.match(data)
+    return data[m.end():] if m else data
+
+
 def origin_digest(origin: str):
     """로컬 원본들의 **내용 해시**(sha256 앞 16자). 원본이 전부 부재면 None.
 
@@ -522,6 +624,8 @@ def origin_digest(origin: str):
       실측으로도 드러났다 — 매뉴얼에 한 줄 추가했더니 기준선(당시 매뉴얼 mtime)이
       원본보다 새로워져 **실재하던 igmaker drift 가 소실**됐다.
 
+    ⚠️ 파일 원본은 frontmatter 를 뺀 본문만 해싱한다(prj3#Issue1174) — 메타(description 등)만의 변경은 drift 아님.
+       디렉토리(plugin:) 하위 파일은 종전대로 전체 해싱.
     ⚠️ 경로를 함께 해싱한다 — 복수 출처에서 파일이 뒤바뀌는 것도 변경이다.
     ⚠️ 디렉토리(plugin:)는 하위 파일을 정렬 순회한다. 디렉토리 mtime 은 직속 엔트리
        추가·삭제에만 반응해 **내부 수정에 침묵**하기 때문이다.
@@ -543,7 +647,7 @@ def origin_digest(origin: str):
         elif os.path.exists(p):
             try:
                 h.update(os.path.basename(p).encode("utf-8"))
-                h.update(open(p, "rb").read())
+                h.update(_strip_frontmatter(open(p, "rb").read()))
                 found = True
             except OSError:
                 continue
@@ -605,11 +709,17 @@ def build_parser() -> argparse.ArgumentParser:
     sp.set_defaults(func=cmd_revive)
 
     sp = sub.add_parser("set-kind",
-                        help="분류 기입 — tool=도구 재분류(표시만·배분 불변, prj3#Issue636)")
+                        help="분류 기입 — tool=도구 재분류(배분 불변 · 사다리 ② 자리 판정 면제, prj3#Issue636·Issue1240)")
     sp.add_argument("--role", required=True)
     sp.add_argument("--kind", required=True, choices=KIND_VALUES,
                     help="tool=도구 래핑(배분 0 이 정상) · bot=공정 role(필드 제거)")
     sp.set_defaults(func=cmd_set_kind)
+
+    sp = sub.add_parser("set-tools",
+                        help="외부 엔진 배정 도구 — tools=a|b (agent·skill 이름, 빈 값=제거 · prj3#Issue1245)")
+    sp.add_argument("--role", required=True)
+    sp.add_argument("--tools", required=True, help="'|' 구분 agent·skill 이름. '' 이면 필드 제거")
+    sp.set_defaults(func=cmd_set_tools)
 
     sp = sub.add_parser("set-origin-mode",
                         help="원본 반영 방식 — delegate=위임형 매뉴얼(내용 drift 미신호, prj3#Issue1143)")
@@ -617,6 +727,12 @@ def build_parser() -> argparse.ArgumentParser:
     sp.add_argument("--mode", required=True, choices=ORIGIN_MODE_VALUES,
                     help="delegate=본문이 원본에 위임 · self=본문이 원본을 인용(필드 제거)")
     sp.set_defaults(func=cmd_set_origin_mode)
+
+    sp = sub.add_parser("set-agentdef",
+                        help="직능 Agent 정의 opt-in — on 은 agents/fbot-<role>.md 생성, off 는 제거 (prj3#Issue1248 B)")
+    sp.add_argument("--role", required=True)
+    sp.add_argument("state", choices=("on", "off"))
+    sp.set_defaults(func=cmd_set_agentdef)
 
     sp = sub.add_parser("list", help="카탈로그 전체 + status")
     sp.set_defaults(func=cmd_list)

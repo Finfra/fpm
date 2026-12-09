@@ -141,6 +141,8 @@ if [ -r "$(dirname "$0")/aoa-mq-lib.sh" ]; then
   . "$(dirname "$0")/aoa-mq-lib.sh" && LIB_OK=1
 fi
 PROGRESS_SH="$(dirname "$0")/aoa-mq-progress.sh"      # 대기 해제(resume) 단일 경로 — 5.1 이 위임한다
+# 결정 helper — 묶음 결정 폼 답(`aoa-mq-decide:`)의 소비가 부른다(prj3#Issue1322_5). AOA_MQ_DECIDE 는 **테스트 전용** 주입구(운영 미설정)
+DECIDE_PY="${AOA_MQ_DECIDE:-$(dirname "$0")/aoa-mq-decide.py}"
 
 # CSV 멤버십: $1=쉼표목록 $2=값 (사후 whitelist 판정 등)
 in_csv() { case ",$1," in *",$2,"*) return 0 ;; *) return 1 ;; esac; }
@@ -278,22 +280,65 @@ jupd() { # $1=file $2...=jq args
   if "$JQ" "$@" "$f" > "$tmp" 2>/dev/null; then mv "$tmp" "$f"; else rm -f "$tmp"; log "jq 갱신 실패: $f"; fi
 }
 
-finalize() { # $1=file $2=terminal_status  — 종결: 상태 기록 → handoff 기록 → queue_done/ mv → confirm spawn → 결과 통지 (prj3#Issue12/15)
-  local f="$1" st="$2" base exec_note=""
-  jupd "$f" --arg st "$st" --arg ts "$NOW_ISO" '.status=$st | .acked=true | .ack_ts=$ts'
+# ── Discord 통지 공용 래퍼 (prj3#Issue1319) — 형식 판정은 lib 의 aoa_mq_oc_format 한 곳 ──
+OC_MAX_LINES=$(pol discord_max_lines 17)       # 17 확정 — CLI send 경로는 maxLinesPerMessage 미적용(prj5#Issue151)
+OC_MAX_CHARS=$(pol discord_max_chars 1900)     # Discord 2000자 상한 여유
+RESP_BATCH="$MQ_DIR/.resp_batch"               # notify_on_response=batch 누적(제목 1줄씩) — tick 끝 flush
+oc_fmt() { # $1=헤더 $2=링크 $3=라벨 $4=항목 상한(0=무제한) · stdin=항목 줄 → OC_TEXT·OC_SHOWN
+  aoa_mq_oc_format "$1" "$2" "$OC_MAX_LINES" "$OC_MAX_CHARS" "${3:-처리}" "${4:-0}"
+}
+oc_link() { # hub /mq 링크 — advertise_url 이 없으면 빈 값(= 링크 없음 사유가 본문에 남는다, prj1#Issue469)
+  local _b; _b=$(hub_base); [ -n "$_b" ] && printf '%s/mq' "$_b"
+}
+flush_resp_batch() { # 쌓인 종결 제목을 1통으로 — 실패하면 파일을 남겨 다음 tick 이 재시도(상한 200줄)
+  [ -s "$RESP_BATCH" ] || return 0
+  [ "$LIB_OK" = 1 ] && oc_ready || { log "응답 batch 보류 — lib/openclaw 불가"; return 0; }
+  local _a _t _n _items
+  _a=$(pol discord_account ""); _t=$(pol discord_target "")
+  if [ -z "$_a" ] || [ -z "$_t" ]; then rm -f "$RESP_BATCH"; log "응답 batch 폐기 — discord_account/target 미설정"; return 0; fi
+  _n=$(grep -c . "$RESP_BATCH")
+  _items=$(grep . "$RESP_BATCH" | sed 's/^/• /')
+  oc_fmt "🟢 종결 ${_n}건" "$(oc_link)" 확인 5 <<< "$_items"
+  if oc_send message send --channel discord --account "$_a" --target "$_t" --message "$OC_TEXT"; then
+    rm -f "$RESP_BATCH"; log "응답 batch 발송: ${_n}건 → 1통"
+  else
+    tail -n 200 "$RESP_BATCH" > "$RESP_BATCH.tmp" && mv "$RESP_BATCH.tmp" "$RESP_BATCH"
+    log "응답 batch 실패 — $OC_ERRTAIL (다음 tick 재시도)"
+  fi
+}
+
+finalize() { # $1=file $2=terminal_status [$3=by] — 종결: 상태 기록 → handoff 기록 → queue_done/ mv → confirm spawn → 결과 통지 (prj3#Issue12/15)
+  local f="$1" st="$2" by="${3:-human:/mq}" base exec_note=""
+  # ACK 주체 (prj3#Issue1184) — «confirmed» 는 응답이지 실행이 아니다. 누가 응답했는지(acked_by · 기각이면
+  #   dismissed_by 도)를 종결 트랜잭션에 함께 싣는다. hub 폼 클릭 기본 human:/mq · inbox `confirm:<by>` 인자.
+  jupd "$f" --arg st "$st" --arg ts "$NOW_ISO" --arg by "$by" \
+    '.status=$st | .acked=true | .ack_ts=$ts | .acked_by=$by | (if $st=="dismissed" then .dismissed_by=$by else . end)'
   base=$(basename "$f")
   # handoff: 응답 스냅샷 + on_response passthrough — spawn 게이트 통과분 외에는 tick 이 해석·실행 안 함
   #   진행 3종(Issue643)을 **있는 것만** 싣는다. 종전 스냅샷은 원본 요청 + 종결 상태뿐이라
   #   *"무엇을 했는가"* 가 0건이었고, 그래서 종결된 뒤에는 결과를 되짚을 길이 아예 없었다.
   #   null 로 채우지 않는 이유는 list·hub 표시와 같다 — 부재가 정상이고 마이그레이션이 없다.
-  "$JQ" --arg action "$st" \
-    '{id:.id, type:.type, message:.message, source:.source, action:$action, ack_ts:.ack_ts, on_response:(.on_response // null)}
-     + (if .claimed_by then {claimed_by:.claimed_by} else {} end)
-     + (if .progress   then {progress:.progress}     else {} end)
-     + (if .result     then {result:.result, result_ts:(.result_ts // null)} else {} end)' \
-    "$f" > "$HANDOFF/$base" 2>/dev/null || log "handoff 기록 실패(무시): $base"
+  #   🔑 응답 없는 종결(acked_by `auto:*` — 자동 만료·dedup 정리)은 handoff 를 만들지 않는다(prj3#Issue1322_6). handoff 는
+  #   *"응답은 받았으나 tick 이 실행할 수 없어 세션에 넘긴 것"* 인데 자동 종결에는 사람의 응답이 없어 넘길 후속이 없다 —
+  #   그런데 만들어서 미소비 36건이 쌓이고 «미소비 handoff» 넛지·stale 승격(Request.md 접수)이 거짓 일감을 냈다.
+  #   종결 기록은 queue_done/ 이 이미 보존하고(acked_by·expire_reason 포함), 이벤트는 아래 emit 이 남긴다.
+  local ho_note="handoff 기록"
+  case "$by" in
+    auto:*) ho_note="응답 없는 자동 종결 — handoff 미생성" ;;
+    *)
+      "$JQ" --arg action "$st" \
+        '{id:.id, type:.type, message:.message, source:.source, action:$action, ack_ts:.ack_ts, on_response:(.on_response // null)}
+         + (if .acked_by   then {acked_by:.acked_by}     else {} end)
+         + (if .claimed_by then {claimed_by:.claimed_by} else {} end)
+         + (if .progress   then {progress:.progress}     else {} end)
+         + (if .result     then {result:.result, result_ts:(.result_ts // null)} else {} end)' \
+        "$f" > "$HANDOFF/$base" 2>/dev/null || log "handoff 기록 실패(무시): $base" ;;
+  esac
   mv "$f" "$QDONE/$base"
-  log "종결($st) → queue_done: $base (handoff 기록)"
+  log "종결($st) → queue_done: $base ($ho_note)"
+  # 종결을 이벤트로 남긴다(prj3#Issue1322_2) — 발행 단일 지점 aoa-mq-emit.sh. 이 tick 이 락을 쥐고 있으므로 하위 helper 는 재진입(HELD)한다.
+  #   best-effort — 실패해도 종결·후속(confirm spawn 등)을 막지 않는다
+  AOA_MQ_LOCK_HELD=1 bash "$(dirname "$0")/aoa-mq-emit.sh" closed "${base%.json}" "$st" >/dev/null 2>&1 || true
   # on_response confirm 자동 실행 (prj3#Issue15) — 이중 게이트: allow_on_confirm_exec(기본 false) + exec_whitelist(기본 빈 값)
   if [ "$st" = "confirmed" ]; then
     local kind cmd wl cmd_base hr_gate
@@ -308,7 +353,7 @@ finalize() { # $1=file $2=terminal_status  — 종결: 상태 기록 → handoff
             # 스폰 판정 단일 SSOT = fbot-hr-gate (prj3#Issue436_3 s2) — 2단 게이트는 집행층.
             # fail 방향 = fail-closed (계약 축 ⓐ 명령 실행 스폰 — s4 정합화): 게이트 파일 부재·오류
             # 시에도 spawn 취소. 임의 명령이 detached 로 뜨는 경로라 가용성보다 차단이 우선이다.
-            hr_gate="$HOME/.claude/hooks/fbot-hr-gate.py"
+            hr_gate="${AOA_MQ_HR_GATE:-$(aoa_mq_hooks_file fbot-hr-gate.py)}"   # prj3#Issue1254 — 자기 위치 후보 우선(lib 없으면 빈 값 → 게이트 부재 fail-closed)
             if [ ! -f "$hr_gate" ]; then
               log "confirm spawn 취소 — HR 게이트 부재(fail-closed): $cmd_base ($base)"
               exec_note=" · spawn 취소(게이트 부재)"
@@ -341,14 +386,29 @@ finalize() { # $1=file $2=terminal_status  — 종결: 상태 기록 → handoff
     _notify=0
     log "응답 통지 억제(post_executed) — 결과는 잡이 보고한다: $base"
   fi
-  if [ "$_notify" = "1" ] && [ "$(pol notify_on_response false)" = "true" ] && oc_ready; then
-    local acct tgt m
+  # prj3#Issue1319 — 응답 접수 통지는 «사람이 할 일이 있는 것» 만 간다(clawM4 DM 실측: 100통 중 응답 접수 58통,
+  #   그중 11-07 종결 40건의 1/3 이 사람이 /mq 에서 직접 누른 것 = 본인 행동의 메아리).
+  #   · 사람 ACK(by=human:*)는 어느 모드에서도 무발송
+  #   · notify_on_response = off(기본) | batch — batch 는 종결마다 보내지 않고 `.resp_batch` 에 제목만 쌓아 tick 끝에 1통(flush_resp_batch)
+  #     (옛 값 `true` 는 batch 로 읽는다 — 개별 발송으로 되돌아가는 길은 없다)
+  #   · 예외 = 사람이 볼 결과(spawn 거부·취소 = 사람이 누른 승인이 실행되지 않았다) — 모드와 by 를 보지 않고 1건 발송
+  if [ "$_notify" = "1" ] && [ "$LIB_OK" = 1 ] && oc_ready; then
+    local _mode _alert=0 _human=0 acct tgt ttl
+    _mode=$(pol notify_on_response off); [ "$_mode" = true ] && _mode=batch
+    case "$by" in human:*) _human=1 ;; esac
+    case "$exec_note" in *"spawn 거부(whitelist)"*|*"spawn 취소"*) _alert=1 ;; esac
     acct=$(pol discord_account ""); tgt=$(pol discord_target "")
     if [ -n "$acct" ] && [ -n "$tgt" ]; then
-      m=$("$JQ" -r '.message' "$QDONE/$base" 2>/dev/null)
-      oc_send message send --channel discord --account "$acct" --target "$tgt" \
-        --message "🟢 aoa-mq 응답 접수: \"$m\" → $st ($NOW_ISO)$exec_note" \
-        || log "응답 통지 실패: $base — $OC_ERRTAIL"
+      ttl=$(aoa_mq_oc_title "$QDONE/$base")
+      if [ "$_alert" = 1 ]; then
+        oc_fmt "⚠️ 응답은 접수됐으나 실행되지 않음 — ${ttl}${exec_note}" "$(oc_link)" 처리 0 < /dev/null
+        oc_send message send --channel discord --account "$acct" --target "$tgt" --message "$OC_TEXT" \
+          || log "응답 통지 실패: $base — $OC_ERRTAIL"
+      elif [ "$_mode" = batch ] && [ "$_human" = 0 ]; then
+        printf '%s\n' "$ttl" >> "$RESP_BATCH"
+      else
+        log "응답 통지 생략(mode=$_mode · by=$by): $base"
+      fi
     fi
   fi
   # 읽기용 digest: 종결 항목을 월단위 archive 에 append + Aoa-mq-list 재생성 (prj3#Issue20)
@@ -367,6 +427,78 @@ fi
 [ -z "$TOKEN" ] && log "htm-server 미가용(healthz=$health) — inbox·렌더 skip, 상태 전이만 수행"
 
 # ── 3. inbox 소비 (sid=aoa-mq 격리 + 시그니처 이중 방어) ────────────
+# 묶음 결정 폼 답(prj3#Issue1322_5) — hub `POST /answer?sid=aoa-mq` 가 떨어뜨린 배열 파일. 계약 정본: prj1 `_doc_arch/mq-decision-bundle-form.md`.
+#   원소 1개 = 카드 1장 = `{question: "aoa-mq-decide:<mq_id>:<anchor>", answers: [...]}`. **배열 전 원소**를 순회한다(`aoa-mq-ack:` 분기는 첫 원소만 본다).
+#   · 선택 없음(answers 빈 배열) = 보류 — decide 를 부르지 않고 항목은 due 로 남는다(재노출·Discord 현행 유지)
+#   · 사전 검사 — 큐 항목이 있고 status == due 이고 anchor 가 시그니처와 같을 때만 부른다(이미 /mq·채팅에서 결정됐거나 원천이 소멸했으면 skip)
+#   · 호출은 `decide <anchor> --result … --status done|rejected --by decide:bundle-form` + AOA_MQ_LOCK_HELD=1
+#       - `--by` 는 `decide:` 접두 필수 — progress close 가 confirmed 종결에 그 접두만 허용한다(없으면 Req ✅ 뒤 mq close 만 실패, rc 5)
+#       - LOCK_HELD 필수 — 이 tick 이 .tick.lock 을 쥐었고 decide 가 부르는 progress close 가 같은 락을 다시 잡으면 교착한다
+#       - `--keep-mq` 는 쓰지 않는다 — 묶음 폼은 결정만 기록하고 launch 하지 않는다(깨어난 순간 몸체 N개를 한꺼번에 띄우지 않기 위해)
+#   · 한 원소의 실패가 나머지를 막지 않는다. rc≠0 원소만 `<파일>.decide-fail`(*.json 이 아니라 재소비되지 않음)로 남기고 fail-loud 1줄
+#   · 파일은 **마지막에** 지운다 — 8초 timeout(hub 즉시 소비 훅)에 중간 종료돼도 다음 tick 이 전체를 다시 보며, 끝난 원소는 사전 검사에서 skip 되고
+#     진행 중이던 원소는 decide 가 멱등·복구형이라 안전하다
+consume_decide_bundle() {
+  local f="$1" n i el q mid anchor mf st qa status result out rc nfail=0 ndec=0 nhold=0 nskip=0 failed="[]" bn
+  local -a dec
+  bn=$(basename "$f")
+  case "$DECIDE_PY" in *.py) dec=(python3 "$DECIDE_PY") ;; *) dec=("$DECIDE_PY") ;; esac
+  n=$("$JQ" -r 'if type=="array" then length else 0 end' "$f" 2>/dev/null)
+  case "$n" in ''|*[!0-9]*) n=0 ;; esac
+  for ((i = 0; i < n; i++)); do
+    el=$("$JQ" -c ".[$i]" "$f" 2>/dev/null)
+    q=$(printf '%s' "$el" | "$JQ" -r '.question // ""' 2>/dev/null)
+    mid=$(printf '%s' "$q" | cut -d: -f2)
+    anchor=$(printf '%s' "$q" | cut -d: -f3-)
+    if ! [[ "$q" == aoa-mq-decide:* && "$mid" =~ ^[0-9]{8}-[0-9]{6}-[0-9]{3}$ && "$anchor" =~ ^prj[0-9A-Za-z]+#Req[0-9]+$ ]]; then
+      log "묶음 결정 skip:bad-sig [$i] ${q:0:80} ($bn)"; nskip=$((nskip + 1)); continue
+    fi
+    { IFS= read -r status; IFS= read -r result; } < <(printf '%s' "$el" | "$JQ" -r '
+      ((.answers // []) | map(select(type == "string"))) as $s
+      | ($s | map(select(startswith("done:") or startswith("rejected:"))) | .[0]) as $pick
+      | ($s | map(select(startswith("Other: "))) | .[0] // "" | sub("^Other: "; "")) as $other
+      | (if $pick != null then
+           ($pick | if startswith("done:") then "done" else "rejected" end),
+           (($pick | sub("^(done|rejected):"; "")) + (if $other != "" then " · " + $other else "" end))
+         elif $other != "" then "done", $other
+         else "", "" end) | gsub("[\n\r]"; " ")' 2>/dev/null)
+    if [ -z "$status" ]; then
+      log "묶음 결정 보류(선택 없음): $mid $anchor"; nhold=$((nhold + 1)); continue
+    fi
+    result="${result#"${result%%[![:space:]]*}"}"; result="${result%"${result##*[![:space:]]}"}"   # 앞뒤 공백 제거
+    if [ -z "$result" ]; then   # 빈 결과로 Req 를 닫지 않는다 — 레이블 없는 done:·공백뿐인 Other 는 보류
+      log "묶음 결정 보류(빈 결과): $mid $anchor"; nhold=$((nhold + 1)); continue
+    fi
+    mf="$QUEUE/$mid.json"
+    if [ ! -f "$mf" ]; then
+      log "묶음 결정 skip:not-found(이미 종결?): $mid $anchor"; nskip=$((nskip + 1)); continue
+    fi
+    { IFS= read -r st; IFS= read -r qa; } < <("$JQ" -r '(.status // ""), (.anchor // "")' "$mf" 2>/dev/null)
+    if [ "$st" != due ]; then
+      log "묶음 결정 skip:not-due(status=$st): $mid $anchor"; nskip=$((nskip + 1)); continue
+    fi
+    if [ "$qa" != "$anchor" ]; then
+      log "묶음 결정 skip:anchor-mismatch(큐 anchor=${qa:-없음}): $mid $anchor"; nskip=$((nskip + 1)); continue
+    fi
+    out=$(AOA_MQ_LOCK_HELD=1 "${dec[@]}" decide "$anchor" "--result=$result" --status "$status" --by decide:bundle-form 2>&1)
+    rc=$?
+    if [ "$rc" -eq 0 ]; then
+      log "묶음 결정 decided($status): $mid $anchor — ${result:0:60}"; ndec=$((ndec + 1))
+    else
+      log "묶음 결정 fail:rc=$rc: $mid $anchor — $(printf '%s' "$out" | tail -1 | cut -c1-160)"
+      nfail=$((nfail + 1))
+      failed=$(printf '%s' "$failed" | "$JQ" -c --argjson e "$el" --argjson rc "$rc" '. + [$e + {decide_rc: $rc}]' 2>/dev/null || printf '%s' "$failed")
+    fi
+  done
+  if [ "$nfail" -gt 0 ]; then
+    printf '%s\n' "$failed" > "${f%.json}.decide-fail"
+    log "묶음 결정 실패 ${nfail}건 → ${bn%.json}.decide-fail 보존 (decided=$ndec hold=$nhold skip=$nskip)"
+  else
+    log "묶음 결정 처리 끝: decided=$ndec hold=$nhold skip=$nskip ($bn)"
+  fi
+  rm -f "$f"
+}
+
 consume_inbox() {
   # AOA_MQ_INBOX_DIR — **테스트 전용** 주입구(hub 없이 inbox 소비 경로를 태운다). 운영은 미설정.
   [ -n "$HASH" ] || [ -n "${AOA_MQ_INBOX_DIR:-}" ] || return 0
@@ -377,11 +509,12 @@ consume_inbox() {
     q=$("$JQ" -r 'if type=="array" then .[0].question else (.question // empty) end' "$f" 2>/dev/null)
     case "$q" in
       aoa-mq-ack:*) ;;
+      aoa-mq-decide:*) consume_decide_bundle "$f"; continue ;;   # 묶음 결정 폼 답 — prj3#Issue1322_5
       *) continue ;;  # 자기 시그니처 아님 — 남겨둠 (동시 소비 계약)
     esac
     id=$(printf '%s' "$q" | cut -d: -f2)
     action=$(printf '%s' "$q" | cut -d: -f3)
-    arg=$(printf '%s' "$q" | cut -d: -f4)   # snooze 일수 등
+    arg=$(printf '%s' "$q" | cut -d: -f4-)  # snooze 일수 · start/confirm/dismiss 의 주체(`human:discord` 처럼 콜론 포함 — prj3#Issue1184)
     mf="$QUEUE/$id.json"
     if [ ! -f "$mf" ]; then
       log "ACK 대상 없음(이미 종결?): $id — inbox 파일만 제거"
@@ -405,9 +538,9 @@ consume_inbox() {
           '.status="in_progress" | .started_at=$ts | .approved_by=$by | .approved_ts=$ts
            | del(.wait_for, .recheck_ts, .wait_from, .waited_ts)'
         log "착수(in_progress · 승인 ${arg:-human:/mq}): $id" ;;
-      confirm) finalize "$mf" confirmed ;;
-      dismiss) finalize "$mf" dismissed ;;
-      ack)     finalize "$mf" acked_done ;;
+      confirm) finalize "$mf" confirmed  "${arg:-human:/mq}" ;;   # 주체 인자(prj3#Issue1184) — 없으면 hub 클릭
+      dismiss) finalize "$mf" dismissed  "${arg:-human:/mq}" ;;
+      ack)     finalize "$mf" acked_done "${arg:-human:/mq}" ;;
       defer)   log "defer(닫기·다음 tick 재표시): $id" ;;  # 비종결 — 상태 유지, 다음 tick 재노출. inbox 파일만 제거(하단 rm)
       snooze)
         # prj3#Issue63: snooze 를 재구현하지 않고 --reschedule 에 **위임**한다.
@@ -542,7 +675,7 @@ for mf in "$QUEUE"/*.json; do
   if [ -n "$pjob" ]; then
     pbase_f=$(basename "$mf"); pid_="${pbase_f%.json}"
     parg=$("$JQ" -r '.job_arg // empty' "$mf")
-    SCHED_SH="${AOA_MQ_SCHEDULE_SH:-$HOME/.claude/hooks/schedule.sh}"
+    SCHED_SH="${AOA_MQ_SCHEDULE_SH:-$(aoa_mq_hooks_file schedule.sh)}"   # prj3#Issue1254
     jargs=(dispatch --job "$pjob" --event "mq-$pid_" --json)
     [ -n "$parg" ] && jargs+=(--arg "$parg")
     log "post(job) due → dispatch --job $pjob ($pbase_f)"
@@ -575,7 +708,7 @@ for mf in "$QUEUE"/*.json; do
         # 스폰 판정 단일 SSOT = fbot-hr-gate (prj3#Issue436_3 s4) — 2단 게이트(allow_post_exec+
         # post_exec_whitelist)는 집행층, 판정 로직 복제 금지. fail 방향 = fail-closed (계약 축 ⓐ
         # 명령 실행 스폰): 게이트 파일 부재·오류 시에도 spawn 취소 → 항목은 due 잔류(컨펌 폼 fallback)
-        hr_gate="$HOME/.claude/hooks/fbot-hr-gate.py"
+        hr_gate="${AOA_MQ_HR_GATE:-$(aoa_mq_hooks_file fbot-hr-gate.py)}"   # prj3#Issue1254 — 자기 위치 후보 우선(lib 없으면 빈 값 → 게이트 부재 fail-closed)
         if [ ! -f "$hr_gate" ]; then
           log "post(shell) spawn 취소 — HR 게이트 부재(fail-closed) → 컨펌 폼 fallback: $pcmd_base ($pbase_f)"
         elif ! python3 "$hr_gate" check --parent - --depth 0 >> "$MQ_DIR/exec.log" 2>&1; then
@@ -590,6 +723,68 @@ for mf in "$QUEUE"/*.json; do
       fi ;;
   esac
 done
+
+# ── 5.9 만료 — 오래된 항목 분류·정리 (prj3#Issue1256) ───────────────────────────
+# 큐 본체엔 만료가 없어 «ACK 전까지 반복 질의» 가 전부였다 — 이미 지나간 사건의 알림도 사람이 눌러야 사라지고, 낡은
+#   리마인드가 오늘 할 일과 섞였다(2026-11-01 실측 미종결 62건 중 15일+ 23건). 판정은 lib `aoa_mq_expire_class` 한 곳이다.
+#   · 모드 `expire`: auto(분류 + 자동 확인) | classify(분류 표지만) | off(아무것도 안 함). **키가 없으면 classify** —
+#     옛 policy 파일이 어느 날 갑자기 알림을 자동 종결하지 않게 한다
+#   · auto_ack(alert done_unacked 가 expire_alert_days 일 경과) → 자동 확인: `acked_done` + acked_by `auto:expire`
+#     (Issue1184 «누가 닫았나» 계약 — 사람이 닫은 것과 값으로 갈린다) · expire_reason 에 사유
+#   · stale(비[컨펌] 리마인드가 기한 후 expire_stale_days 일 경과) → **종결하지 않는다**. `expire_class` 표지만 달아
+#     «오래됨» 묶음으로 강등(넛지·digest·MCP list 가 할 일 수에서 뺀다)
+#   · old_decision([컨펌]·[사람]·needs_human) → **자동 종결 없음** — 표지만. H 결정은 사람만 닫는다(decision-authority)
+#   · 같은 dedup_key 의 done_unacked alert 가 여럿이면 최신 1건만 남기고 나머지를 자동 확인(auto 모드)
+#   표지(expire_class)는 hub 가 판정을 다시 구현하지 않고 읽는 용도다 — 판정이 바뀌면 다음 tick 에 갱신·제거된다
+EXPIRE_MODE=$(pol expire classify)
+case "$EXPIRE_MODE" in auto|classify|off) ;; *) log "expire='$EXPIRE_MODE' 알 수 없는 값 — classify 로 처리"; EXPIRE_MODE=classify ;; esac
+EX_AD=$(pol expire_alert_days 1); EX_SD=$(pol expire_stale_days 7)
+case "$EX_AD" in ''|*[!0-9]*) EX_AD=1 ;; esac
+case "$EX_SD" in ''|*[!0-9]*) EX_SD=7 ;; esac
+if [ "$EXPIRE_MODE" != off ] && [ "$LIB_OK" = 1 ]; then
+  EX_ACKED=0; EX_MARKED=0
+  for mf in "$QUEUE"/*.json; do
+    [ -f "$mf" ] || continue
+    aoa_mq_expire_class "$mf" "$NOW_ISO" "$EX_AD" "$EX_SD"
+    if [ "$MQ_EXPIRE" = auto_ack ] && [ "$EXPIRE_MODE" = auto ]; then
+      jupd "$mf" --arg r "alert ${EX_AD}일 경과(done_unacked)" '.expire_reason=$r | del(.expire_class)'
+      log "만료 자동 확인(alert ${EX_AD}일): $(basename "$mf")"
+      finalize "$mf" acked_done "auto:expire"
+      EX_ACKED=$((EX_ACKED+1))
+      continue
+    fi
+    ex_cur=$("$JQ" -r '.expire_class // ""' "$mf" 2>/dev/null)
+    ex_want="$MQ_EXPIRE"; [ "$ex_want" = fresh ] && ex_want=""
+    if [ "$ex_cur" != "$ex_want" ]; then
+      if [ -n "$ex_want" ]; then jupd "$mf" --arg c "$ex_want" '.expire_class=$c'; EX_MARKED=$((EX_MARKED+1))
+      else jupd "$mf" 'del(.expire_class)'; fi
+    fi
+  done
+  if [ "$EXPIRE_MODE" = auto ]; then
+    # 같은 dedup_key alert 반복분은 최신 1건만 — (키, 마지막 접촉 시각, 파일) 오름차순으로 훑어 다음 줄이 같은 키면 이 줄이 낡은 쪽
+    ex_prev_k=""; ex_prev_f=""
+    ex_list=$(for mf in "$QUEUE"/*.json; do
+      [ -f "$mf" ] || continue
+      "$JQ" -r --arg f "$mf" 'select(.type=="alert" and .status=="done_unacked" and ((.dedup_key // "") != ""))
+        | [.dedup_key, ([((.merged // [])[]? | .ts?), .created_ts] | map(select(. != null)) | max // ""), $f] | join("\u001f")' "$mf" 2>/dev/null
+    done | LC_ALL=C sort)
+    while IFS=$'\x1f' read -r ex_k ex_t ex_f; do
+      [ -n "$ex_k" ] || continue
+      if [ "$ex_k" = "$ex_prev_k" ] && [ -f "$ex_prev_f" ]; then
+        jupd "$ex_prev_f" --arg r "같은 dedup 키 alert 의 낡은 반복분(최신 $(basename "$ex_f" .json) 만 남김)" '.expire_reason=$r | del(.expire_class)'
+        log "만료 자동 확인(dedup 반복분): $(basename "$ex_prev_f")"
+        finalize "$ex_prev_f" acked_done "auto:expire"
+        EX_ACKED=$((EX_ACKED+1))
+      fi
+      ex_prev_k="$ex_k"; ex_prev_f="$ex_f"
+    done <<EXLIST
+$ex_list
+EXLIST
+  fi
+  [ "$EX_ACKED" -gt 0 ] || [ "$EX_MARKED" -gt 0 ] && log "만료 정리: 자동 확인 ${EX_ACKED}건 · 새 표지 ${EX_MARKED}건 (모드=$EXPIRE_MODE)"
+elif [ "$EXPIRE_MODE" != off ]; then
+  log "만료 정리 skip — aoa-mq-lib.sh 부재(부분 배포)"
+fi
 
 # ── 6. 질의 렌더 (due + done_unacked → 폼 1장, ACK 전까지 매 tick 재노출) ──
 # F3-3: 세션 활성 시 skip — session-inbox 넛지가 매 프롬프트 같은 사실을 전달하므로 중복이다.
@@ -772,29 +967,20 @@ HTMLTAIL
         [ -n "$ask_new_items" ] && printf '%s\n' "$ask_new_items"
         if [ "$ask_backoff_due" -eq 1 ]; then
           echo "$pending_items" | while read -r mf; do
-            case $'\n'"$ask_new_items"$'\n' in *$'\n'"$mf"$'\n'*) ;; *) echo "$mf" ;; esac
+            # bash 3.2: `$( )` 안 case 패턴의 짝 없는 `)` 를 명령 치환 끝으로 읽는다 — 앞괄호 `(pat)` 표기 필수 (prj3#Issue1201)
+            case $'\n'"$ask_new_items"$'\n' in (*$'\n'"$mf"$'\n'*) ;; (*) echo "$mf" ;; esac
           done
         fi)
-      ask_ordered=$(printf '%s\n' "$ask_ordered" | grep . | head -10)       # 본문은 10건 상한 — 넘친 새 항목은 표지가 없어 다음 tick 이 잇는다
-      SUMMARY=$(printf '%s\n' "$ask_ordered" | while read -r mf; do
+      ask_ordered=$(printf '%s\n' "$ask_ordered" | grep . | head -30)     # 후보 상한 — 실제로 실리는 건 줄·글자 상한이 정한다(넘친 새 항목은 표지가 없어 다음 tick 이 잇는다)
+      # prj3#Issue1319 — 항목당 제목 1줄(title 우선·기계 토큰 제거). 형식은 lib 한 곳(aoa_mq_oc_format)
+      ask_lines=$(printf '%s\n' "$ask_ordered" | while read -r mf; do
         mk="•"; [ -z "$("$JQ" -r '.discord_notified_ts // empty' "$mf" 2>/dev/null)" ] && mk="🆕"
-        "$JQ" -r --arg mk "$mk" '"\($mk) [\(.status)] \(.message)"' "$mf" 2>/dev/null; done)
-      # 링크 블록 — advertise_url 이 없으면 **줄을 빼고 그 사실을 본문에 남긴다** (prj1#Issue469).
-      #   localhost 로 때우면 폰에서 안 열리는 링크가 가고, 받는 쪽은 그것이 죽은 링크인지
-      #   hub 가 꺼진 것인지 구분할 수 없다. 조용한 누락도 같은 이유로 금지.
+        printf '%s %s\n' "$mk" "$(aoa_mq_oc_title "$mf")"; done)
       HUB_BASE=$(hub_base)
-      if [ -n "$HUB_BASE" ]; then
-        # 처리 링크를 먼저 준다 (prj3#Issue493) — 폼은 스냅샷일 뿐이고 버튼은 /mq 에만 있다.
-        LINKS="처리: $HUB_BASE/mq
-현재 대기 목록: $HUB_BASE/htm-doc?path=$FORM"
-      else
-        LINKS="(링크 없음 — hub 외부 주소 미설정. hub_setting.yml 의 advertise_host 를 채우면 링크가 붙는다)"
-        log "Discord 질의 통지: advertise_url 부재 — 링크 줄 생략(fpm-identity 조항1)"
-      fi
+      [ -z "$HUB_BASE" ] && log "Discord 질의 통지: advertise_url 부재 — 링크 줄 생략(fpm-identity 조항1)"
+      oc_fmt "📬 확인 요청 $(printf '%s\n' "$ask_ordered" | grep -c .)건" "${HUB_BASE:+$HUB_BASE/mq}" 처리 0 <<< "$ask_lines"
       oc_send message send --channel discord --account "$DC_ACCOUNT" --target "$DC_TARGET" \
-        --message "📬 aoa-mq 확인 요청 ($NOW_ISO)
-$SUMMARY
-$LINKS" \
+        --message "$OC_TEXT" \
         && { if [ "$ask_backoff_due" -eq 1 ]; then
                # 재알림 시점일 때만 전역 백오프를 전진시킨다 — 새 항목 우회 발송은 시퀀스를 소비하지 않는다
                printf '%s %s\n' "$("$DATE" +%s)" "$((anag_cnt+1))" > "$ASK_NAG_STATE"
@@ -803,7 +989,7 @@ $LINKS" \
                log "Discord 질의 통지 발송(새 항목 우회, 백오프 ${anag_cnt}회 유지): $DC_TARGET"
              fi
              # 발송 성공분만 표지 — 본문에 실린 미통지 항목에 한한다(실패를 기록하면 영영 안 간다. 7.5 와 동일 원칙)
-             printf '%s\n' "$ask_ordered" | while read -r mf; do
+             printf '%s\n' "$ask_ordered" | head -n "$OC_SHOWN" | while read -r mf; do     # 본문에 실린 항목만 — 접힌(외 N건) 항목은 다음 tick
                [ -z "$("$JQ" -r '.discord_notified_ts // empty' "$mf" 2>/dev/null)" ] \
                  && jupd "$mf" --arg ts "$NOW_ISO" '.discord_notified_ts=$ts'
              done; } \
@@ -914,8 +1100,8 @@ else
     elif [ "$(pol notify_on_handoff_stale true)" = "true" ] && oc_ready; then
       ho_acct=$(pol discord_account ""); ho_tgt=$(pol discord_target "")
       if [ -n "$ho_acct" ] && [ -n "$ho_tgt" ]; then
-        if oc_send message send --channel discord --account "$ho_acct" --target "$ho_tgt" \
-             --message "📥 aoa-mq 미소비 handoff ${HOCOUNT}건 — 응답은 접수됐으나 실제 작업 미착수. 세션에서 \`/mq-handoff\` 실행 요망 (다음 통지는 백오프 적용)"; then
+        oc_fmt "📥 미소비 handoff ${HOCOUNT}건 — 작업 미착수, 세션에서 /mq-handoff" "$(oc_link)" 처리 0 < /dev/null
+        if oc_send message send --channel discord --account "$ho_acct" --target "$ho_tgt" --message "$OC_TEXT"; then
           # 발송 성공분만 카운트 — 실패를 카운트하면 미발송인데 백오프가 벌어진다
           printf '%s %s\n' "$("$DATE" +%s)" "$((nag_cnt+1))" > "$NAG_STATE"
           log "handoff 적체 통지 발송(${nag_cnt}→$((nag_cnt+1))회)"
@@ -997,8 +1183,8 @@ else
   elif [ "$(pol notify_on_wip_stale true)" = "true" ] && oc_ready; then
     wip_acct=$(pol discord_account ""); wip_tgt=$(pol discord_target "")
     if [ -n "$wip_acct" ] && [ -n "$wip_tgt" ]; then
-      if oc_send message send --channel discord --account "$wip_acct" --target "$wip_tgt" \
-           --message "🔨 aoa-mq 착수 후 정체 ${WIP_STALE}건(그중 🙋 사람 차례 ${WIP_HUMAN}건 — needs_human 확인) — 최장 ${WIP_OLDEST_H}시간(${WIP_OLDEST_ID}). hub \`/mq\` 에서 처리하거나 세션에서 착수 요망 (다음 통지는 백오프 적용)"; then
+      oc_fmt "🔨 착수 후 정체 ${WIP_STALE}건 (사람 차례 ${WIP_HUMAN}건) — 최장 ${WIP_OLDEST_H}시간" "$(oc_link)" 처리 0 < /dev/null
+      if oc_send message send --channel discord --account "$wip_acct" --target "$wip_tgt" --message "$OC_TEXT"; then
         # 발송 성공분만 카운트 — 실패를 카운트하면 미발송인데 백오프가 벌어진다 (7.5 와 동일)
         printf '%s %s\n' "$NOW_EPOCH" "$((wnag_cnt+1))" > "$WIP_NAG_STATE"
         log "in_progress 적체 통지 발송(${wnag_cnt}→$((wnag_cnt+1))회)"
@@ -1131,10 +1317,55 @@ elif [ "$WIP_TOTAL" -gt 0 ]; then
   fi
 fi
 
+# ── 7.9 fbotreq anchor 일일 안전망 (prj3#Issue1334) ─────────────────────────
+# `anchor` 가 fbotreq-… 인 항목(소급 결속분·--no-anchor 예외)은 원천이 Issue/Req 가 아니라 fbot 원장 요청이라
+# 수명 이벤트(issue.*·req.*)가 없다 — 요청이 done·rejected 로 닫혀도 항목이 due 로 남는다. 종결 전이 쓰기 지점이
+# fbot-inbox·fbot-state 에 흩어져 있어 토픽 발행 지점을 하나로 둘 수 없으므로(판정이 갈린다) 하루 한 번 원장과 대조한다.
+# 판정은 sh/mq-anchor-retro.py `sweep-fbotreq` 한 곳(소급 plan 과 같은 Resolver). 간격 스탬프는 실행 전에 찍는다(7.6 과 같은 이유).
+# 원장 부재(rc 4)·close 일부 실패(rc 5)는 로그만 — 다음 간격에 재시도되고 아무것도 잘못 닫지 않는다.
+FBREQ_STAMP="$MQ_DIR/.fbotreq_sweep_last"
+FBREQ_INTERVAL_MIN=$(pol fbotreq_sweep_interval_min 1440)
+FBREQ_PY="$(dirname "$0")/../../sh/mq-anchor-retro.py"
+fbreq_due=1
+if [ -f "$FBREQ_STAMP" ]; then
+  _fstamp=$("$STAT" -f %m "$FBREQ_STAMP" 2>/dev/null || echo 0)
+  [ $(( NOW_EPOCH - _fstamp )) -lt $(( FBREQ_INTERVAL_MIN * 60 )) ] && fbreq_due=0
+fi
+if [ -f "$FBREQ_PY" ] && [ "$fbreq_due" = 1 ]; then
+  : > "$FBREQ_STAMP"
+  fb_out=$(AOA_MQ_LOCK_HELD=1 python3 "$FBREQ_PY" sweep-fbotreq 2>&1); fb_rc=$?
+  if [ "$fb_rc" -ne 0 ]; then
+    log "fbotreq 안전망 이상 rc=$fb_rc — $(printf '%s' "$fb_out" | tail -1)"
+  else
+    case "$fb_out" in *"닫음 0 "*) ;; *) log "fbotreq 안전망 — $(printf '%s' "$fb_out" | tail -1)" ;; esac
+  fi
+  # 역방향(prj3#Issue1342) — mq 는 종결됐는데 그 결정을 기다리던 총괄 인박스 요청(accepted)이 open 인 것을 done 으로. 종결 훅(aoa-mq-emit.sh)이 놓친 것
+  #   (훅 도입 전 소급분·훅 실패)을 같은 간격에 전수로 따라 닫는다. 판정은 fbot-inbox.py close-mq-settled 한 곳. orphans(짝 없는 decision 14일 경과)는
+  #   닫지 않고 .fbotreq_orphans.json 에 둬 digest «총괄 미상신» 이 읽는다. 격리 가드: 임시 큐인데 임시 원장도 없으면 실원장을 건드리지 않는다
+  #   경로 해소(prj3#Issue1352) — AOA_MQ_FBOT_INBOX 우선 → lib 단일 지점 aoa_mq_hooks_file(fpm 소비자 plugins/fpm-core/hooks 포함). lib 부재면 폴백 없이 건너뛰고 log 1줄(prj3#Issue1353)
+  if [ -n "${AOA_MQ_FBOT_INBOX:-}" ]; then FBI_PY="$AOA_MQ_FBOT_INBOX"
+  elif [ "$LIB_OK" = 1 ]; then FBI_PY=$(aoa_mq_hooks_file fbot-inbox.py)
+  else FBI_PY=""; log "mq 종결→요청 연동 건너뜀 — fbot-inbox.py 해소 불가(aoa-mq-lib.sh 부재 — 배포 점검)"; fi
+  if [ -n "$FBI_PY" ] && [ -f "$FBI_PY" ] && { [ -z "${AOA_MQ_DIR:-}" ] || [ "$AOA_MQ_DIR" = "$HOME/.claude/data/aoa/mq" ] || [ -n "${FBOT_REGISTRY_DB:-}" ] || [ -n "${AOA_MEMORY_DIR:-}" ]; }; then
+    ms_out=$(python3 "$FBI_PY" close-mq-settled --apply 2>&1); ms_rc=$?
+    if [ "$ms_rc" -ne 0 ]; then
+      log "mq 종결→요청 연동 이상 rc=$ms_rc — $(printf '%s' "$ms_out" | tail -1 | cut -c1-200)"
+    else
+      ms_n=$(printf '%s' "$ms_out" | "$JQ" -r '(.closed // []) | length' 2>/dev/null || echo 0)
+      [ "${ms_n:-0}" -gt 0 ] && log "mq 종결→요청 연동 — accepted 요청 ${ms_n}건 done"
+      printf '%s' "$ms_out" | "$JQ" -c '.orphans // []' > "$MQ_DIR/.fbotreq_orphans.json.tmp" 2>/dev/null \
+        && mv "$MQ_DIR/.fbotreq_orphans.json.tmp" "$MQ_DIR/.fbotreq_orphans.json" || rm -f "$MQ_DIR/.fbotreq_orphans.json.tmp"
+    fi
+  fi
+fi
+
 # ── 8. queue_done retention ────────────────────────────────────────
 if [ "$RETENTION" -gt 0 ] 2>/dev/null; then
   find "$QDONE" -name '*.json' -mtime +"$RETENTION" -delete 2>/dev/null
 fi
+
+# 응답 접수 batch 발송 (prj3#Issue1319) — 이번 tick 에 종결된 세션·봇 ACK 제목을 1통으로
+flush_resp_batch
 
 # 읽기용 digest 최종 재생성 — due 전이 등 이번 tick 의 상태 변화 반영 (prj3#Issue20)
 [ -x "$DIGEST_SH" ] && "$DIGEST_SH" >/dev/null 2>&1 || true

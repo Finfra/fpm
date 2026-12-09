@@ -30,3 +30,11 @@ cases:
     run: |
       command -v brew >/dev/null && echo ok
     expect: contains:ok
+
+  - id: scn-board-macos
+    desc: board 사용자 시나리오 s1 — 합성 worker 완주 → runner 가 done 마감 (전용 tmux 소켓·무접촉 음성 검증 포함)
+    why: |
+      Issue663_9 ④ — os-matrix board-runner 의 macOS 칸. board.yml 은 기본 경로 밖(--only board)이라 원격 tdd 결과에
+      안 실렸다. 5초 안팎의 s1 한 건만 기본 경로에 올린다(전체 8건 순차는 76초 — 출고 재생목록 몫).
+    run: bash "$REPO_DIR/tdd/lib/board-cases.sh" board-s1-complete 2>&1 | tail -1
+    expect: contains:ok:board-s1-complete

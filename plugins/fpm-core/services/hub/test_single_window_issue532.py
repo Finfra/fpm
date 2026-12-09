@@ -9,6 +9,7 @@
 #
 # 실행: python3 plugins/fpm-core/services/hub/test_single_window_issue532.py
 import json
+import re
 import os
 import sys
 import tempfile
@@ -296,7 +297,9 @@ function report() {
   const q = t => t.children[0].children[0].textContent;
   const units = t => t.children[1].children.map(u => cls(u).filter(c => ['log', 'doc', 'folded'].includes(c)).join('+'));
   const heads = t => t.children[1].children.map(u => u.children[0].textContent);
-  console.log(JSON.stringify({order: turns.map(q), u1: units(turns[0]), u2: units(turns[1]), h1: heads(turns[0])}));
+  const hasDoc = t => cls(t).includes('has-doc');
+  console.log(JSON.stringify({order: turns.map(q), u1: units(turns[0]), u2: units(turns[1]), h1: heads(turns[0]),
+                              hd: turns.map(hasDoc)}));
 }
 """
 if shutil.which("node"):
@@ -314,6 +317,17 @@ if shutil.which("node"):
           res.get("u1") == ["log+folded", "doc", "log+folded"])
     check("F3 문서 없는 턴의 로그는 펼친 채", res.get("u2") == ["log"])
     check("F4 로그 단위 머리에 건수 표시", (res.get("h1") or [""])[0] == "로그 · 2")
+    # Issue674 — 문서(HTML 본문)가 있는 턴만 펼침 아이콘 대상
+    check("F5 문서 턴만 has-doc (로그만 있는 턴은 아님)", res.get("hd") == [True, False])
+
+# --- G. 문서 턴 머리의 펼침 아이콘 CSS (Issue674) ---
+_hd_open = re.search(r"\.turn\.has-doc\s*>\s*\.turn-head::before\s*\{([^}]*)\}", md_shell.LIVE_CSS)
+_hd_fold = re.search(r"\.turn\.has-doc\.folded\s*>\s*\.turn-head::before\s*\{([^}]*)\}", md_shell.LIVE_CSS)
+check("G1 has-doc 턴 머리(펼침)는 📖", bool(_hd_open) and "\U0001f4d6" in _hd_open.group(1))
+check("G2 접힌 has-doc 턴 머리는 📄", bool(_hd_fold) and "\U0001f4c4" in _hd_fold.group(1))
+# Issue676 — 로그 단위(▸/▾)와 같은 아이콘이면 HTML 본문 턴이 구별되지 않는다
+check("G3 문서 턴 아이콘은 로그 삼각형(▸/▾)을 쓰지 않음",
+      bool(_hd_open and _hd_fold) and not any(c in _hd_open.group(1) + _hd_fold.group(1) for c in "\u25b8\u25be"))
 
 print(f"\n{PASS} passed, {FAIL} failed")
 sys.exit(1 if FAIL else 0)

@@ -39,18 +39,25 @@ _QD="${FBOT_HANDOFF_DIR:-${FBOT_REGISTRY_DB:+${FBOT_REGISTRY_DB%/*}/.fbot-questi
 _QD="${_QD:-$HOME/.claude/.fbot-handoff}"
 _BOUND=0; _ASK=0; _DONE=0
 [ -f "$HOME/.claude/.fbot-handoff/sid-$_SID.id" ] && _BOUND=1
-if [ "${FPM_SESSION_ORIGIN:-}" != "pm-do" ] && { [ -f "$_QD/q-$_SID" ] || [ -f "$_QD/q-any" ]; }; then _ASK=1; fi
-# prj3#Issue989 — 이 세션이 낸 배분의 완료 통지(마커 `d-<sid>` — fbot-inbox `notify_requester_done`). pm-do 몸체는 의뢰 세션이 아니다
-if [ "${FPM_SESSION_ORIGIN:-}" != "pm-do" ] && [ -f "$_QD/d-$_SID" ]; then _DONE=1; fi
+# prj3#Issue1372_4 — 「위임받은 몸체」 판정은 lib/delegated-body.sh 한 곳(pm-do·handoff). 마커 조회는 fork 0
+_HSD0="${BASH_SOURCE[0]:-$0}"; case "$_HSD0" in */*) _HSD0="${_HSD0%/*}" ;; *) _HSD0="." ;; esac
+_DELEG=0
+. "$_HSD0/lib/delegated-body.sh" 2>/dev/null && fpm_delegated_kind "$_SID" && _DELEG=1
+if [ "$_DELEG" = 0 ] && { [ -f "$_QD/q-$_SID" ] || [ -f "$_QD/q-any" ]; }; then _ASK=1; fi
+# prj3#Issue989 — 이 세션이 낸 배분의 완료 통지(마커 `d-<sid>` — fbot-inbox `notify_requester_done`). 위임받은 몸체는 의뢰 세션이 아니다
+if [ "$_DELEG" = 0 ] && [ -f "$_QD/d-$_SID" ]; then _DONE=1; fi
 [ "$_BOUND$_ASK$_DONE" = "000" ] && exit 0
 
 _HOOKS_SELF="$(cd "$(dirname "${BASH_SOURCE[0]:-$0}")" && pwd)"
 INBOX_PY="$_HOOKS_SELF/fbot-inbox.py"
 [ -f "$INBOX_PY" ] || exit 0              # 헬퍼 부재 = 배관 미완 → 조용히 no-op
+# prj3#Issue1196 — 안내 문구 속 hooks 경로: 해석 단일 지점(lib/hooks-dir.sh). 게이트 뒤라 일반 세션 비용 0
+[ -r "$_HOOKS_SELF/lib/hooks-dir.sh" ] && . "$_HOOKS_SELF/lib/hooks-dir.sh" && hooks_guide_dir HOOKS_GUIDE
 
 # 한 번의 python3 로 조회+조립까지 끝낸다 — jq 로 다시 풀면 프로세스가 하나 더 든다
-MSG="$(python3 - "$INBOX_PY" "$_SID" "$_BOUND" "$_ASK" "$_DONE" <<'PY' 2>/dev/null
-import importlib.util, sys
+MSG="$(HOOKS_GUIDE="${HOOKS_GUIDE:-$_HOOKS_SELF}" python3 - "$INBOX_PY" "$_SID" "$_BOUND" "$_ASK" "$_DONE" <<'PY' 2>/dev/null
+import importlib.util, os, sys
+HG = os.environ["HOOKS_GUIDE"]
 spec = importlib.util.spec_from_file_location("fbot_inbox", sys.argv[1])
 m = importlib.util.module_from_spec(spec); spec.loader.exec_module(m)
 blocks = []
@@ -71,7 +78,7 @@ if sys.argv[4] == "1":
     qs = m.questions_for(sys.argv[2]).get("items") or []
     if qs:
         ql = [f"[핀봇 질문 {len(qs)}건 — 사람 답 대기] 봇이 작업을 멈추고 기다린다. 각 질문을 **AskUserQuestion 으로 사용자에게 물은 뒤** "
-              "`python3 ~/.claude/hooks/fbot-inbox.py reply --id <id> --status done --body '<사용자 답>'` 로 돌려준다 "
+              f"`python3 {HG}/fbot-inbox.py reply --id <id> --status done --body '<사용자 답>'` 로 돌려준다 "
               "(답하지 않기로 하면 `--status rejected`). 답이 들어가면 묻던 봇이 답을 들고 자동 재기동된다. 추측으로 대신 답하지 않는다."]
         for q in qs:
             tag = " (공용 — 의뢰 세션 미상·장기 미응답)" if q.get("public") else ""
@@ -82,6 +89,14 @@ if sys.argv[4] == "1":
             for f in (q.get("followups") or [])[-2:]:
                 ql.append(f"  덧붙임: {(f or '')[:160]}")
         blocks.append("\n".join(ql))
+if sys.argv[3] == "1":
+    # prj3#Issue1224 — 이 몸체(워커)의 배분이 취소됐다. 1회 표시 — 답할 것은 없고 중단·커밋 금지를 따른다
+    cn = m.cancel_notices_for(session_id=sys.argv[2]).get("items") or []
+    if cn:
+        cl = [f"[배분 취소 통지 {len(cn)}건 — 하던 일 중단] 아래 배분이 취소됐다. 새 커밋·푸시·게시를 하지 말고 지금까지의 상태(경로·커밋)만 보고한다."]
+        for x in cn:
+            cl.append(f"- `{x['dispatch']}` 사유: {(x.get('reason') or '미기재')[:200]}")
+        blocks.append("\n".join(cl))
 r = m.pending(session_id=sys.argv[2]) if sys.argv[3] == "1" else {}
 items = r.get("items") or []
 if not items:
@@ -108,7 +123,7 @@ if any(it.get("prj") is not None and it.get("kind") in m.FOLDABLE_KINDS for it i
         print("\n\n".join(blocks))
         sys.exit(0)
 who = ",".join(r.get("managers") or [])
-lines = [f"[핀봇 인박스 — {who}] 미처리 요청 {len(items)}건. 결속·현재 작업과 무관하게 **매니저로서 판단**한다 — 받을지(accepted)·거절할지(rejected)·바로 끝낼지(done)를 `python3 ~/.claude/hooks/fbot-inbox.py reply --id <id> --status <s> --body '<응답>'` 로 답한다. 직접 하지 말고 부하에게 배분할 일이면 `fbot-lead.py dispatch --by {who}` 로 넘긴다. 답하기 전까지 매 턴 다시 뜬다."]
+lines = [f"[핀봇 인박스 — {who}] 미처리 요청 {len(items)}건. 결속·현재 작업과 무관하게 **매니저로서 판단**한다 — 받을지(accepted)·거절할지(rejected)·바로 끝낼지(done)를 `python3 {HG}/fbot-inbox.py reply --id <id> --status <s> --body '<응답>'` 로 답한다. 직접 하지 말고 부하에게 배분할 일이면 `fbot-lead.py dispatch --by {who}` 로 넘긴다. 답하기 전까지 매 턴 다시 뜬다."]
 for it in items:
     src = it.get("from") or it.get("from_session") or "?"
     prj = f" prj{it['prj']}" if it.get("prj") else ""
@@ -119,7 +134,7 @@ if any(it.get("kind") == "question" for it in items):
     # prj3#Issue757 — 팀원 질문은 사람이 아니라 팀장이 받는다. 팀원은 작업을 멈추고 답을 기다린다
     # prj3#Issue831 ① — 팀장의 질문은 총괄이 받는다(사람 결정은 팀장 → 총괄 → 사람). 팀장이 올린 질문은 총괄에게 간다
     lines.append("[question] 은 **팀원 질문**이다(총괄에게는 팀장의 질문 — 묻는 봇 작업이 멈춰 있다). 정할 수 있으면(팀장 L·총괄 C) "
-                 "`python3 ~/.claude/hooks/fbot-inbox.py reply --id <id> --status done --body '<답>' --by <나>` — 묻던 봇이 답을 들고 재기동된다. "
+                 f"`python3 {HG}/fbot-inbox.py reply --id <id> --status done --body '<답>' --by <나>` — 묻던 봇이 답을 들고 재기동된다. "
                  "위의 결정이 필요하면 그 질문을 **번호 목록 평문**으로 정리해 남기고 턴을 끝낸다 — 팀장이면 총괄에게, 총괄이면 의뢰한 사람에게 올라가고, 답이 오면 네가 재기동된다. 그때 이 질문에 답한다.")
 blocks.append("\n".join(lines))
 print("\n\n".join(blocks))

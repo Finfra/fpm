@@ -10,11 +10,16 @@
 //
 //   Issue521·549 와 같은 방식 — **서버가 실제로 내려준 스크립트를 그대로 실행**하고 고정값을 먹인다.
 //   실행: node plugins/fpm-core/services/hub/test_mq_job_layout_issue554.js [url]
-//         (기본 http://127.0.0.1:9876/mq — hub 가 떠 있어야 한다)
+//         (기본값 없음 — FPM_HUB_BASE 또는 URL 인자, 운영 hub 무접촉)
 //   종료: 0=전건 통과 · 1=판정 실패 · 2=페이지·스크립트 취득 실패
 'use strict';
 const vm = require('vm');
-const URL_ = process.argv[2] || 'http://127.0.0.1:9876/mq';
+// FPM_HUB_BASE — 재생목록 러너가 띄운 격리 hub(prj1#Issue662)
+const URL_ = process.argv[2] || (process.env.FPM_HUB_BASE ? process.env.FPM_HUB_BASE.replace(/\/$/, '') + '/mq' : '');
+if (!URL_) {   // 운영 hub(9876) 기본값을 두지 않는다 — 격리 강제(prj1#Issue663_9)
+  console.error('FPM_HUB_BASE 미설정 — 격리 hub 가 필요하다(운영 hub 무접촉). bash tdd/run-playlist.sh --only <id> 또는 URL 인자');
+  process.exit(2);
+}
 
 const JOBS = [
   { name:'j-desc', source:'user', desc:'설명 있음', bindings_n:2, last:{rc:0, ts:'2026-09-26T23:04:00'},

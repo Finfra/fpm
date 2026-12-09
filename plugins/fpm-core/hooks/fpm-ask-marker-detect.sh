@@ -33,18 +33,24 @@
 
 set -u
 
-. "$HOME/.claude/hooks/hub-scope.sh"
+# prj3#Issue1192 — 형제 hook 은 자기 위치 기준으로 부른다. 플러그인 전용 설치(prj3 체크아웃 없음·Windows)에는
+#   `$HOME/.claude/hooks` 가 없다. 개발 머신(prj3)에서는 같은 값이 나온다. fork 0(hot path 비용 불변).
+_HOOKS_SELF="${BASH_SOURCE[0]:-$0}"; case "$_HOOKS_SELF" in */*) _HOOKS_SELF="${_HOOKS_SELF%/*}" ;; *) _HOOKS_SELF="$PWD" ;; esac
+. "$_HOOKS_SELF/hub-scope.sh"
 # prj3#Issue545 — 번들(플러그인) 설치본은 ~/.claude/hooks/lib 가 없다. 자기 옆의 lib/ 로 폴백한다
-FPM_LIB_DIR="$HOME/.claude/hooks/lib"
-[ -d "$FPM_LIB_DIR" ] || FPM_LIB_DIR="$(cd "$(dirname "${BASH_SOURCE[0]:-$0}")" 2>/dev/null && pwd)/lib"
+# prj3#Issue1205 ② — 우선순위는 자기 위치(`_HOOKS_SELF`)다. HOME 쪽을 먼저 보면 두 설치가 공존하는 머신에서 다른 버전의 lib 를 source 한다
+FPM_LIB_DIR="$_HOOKS_SELF/lib"
+[ -d "$FPM_LIB_DIR" ] || FPM_LIB_DIR="$HOME/.claude/hooks/lib"
 . "$FPM_LIB_DIR/ask-common.sh"   # Issue424_2: 공용 컨텍스트 5블록 (SID·이름/색·OUT_DIR·서버·브라우저)
 # Issue370: stdin 파싱 단일 지점 — 종전엔 **같은 JSON 을 python3 로 4번** 파싱했다
 #   (transcript_path·cwd·session_id·stop_hook_active). no-op 경로에서도 전부 물어
 #   인터프리터 콜드 스타트를 4배로 냈다. jq 1회로 같은 값을 얻는다(F2-1 과 같은 교훈).
 # shellcheck source=/dev/null
-. "$HOME/.claude/hooks/hook-input.sh"
+. "$_HOOKS_SELF/hook-input.sh"
 
-input=$(< /dev/stdin)   # prj3#Issue921 — cat fork 제거(부하 시 CPU 경합 몫)
+_HSD="${BASH_SOURCE[0]:-$0}"; case "$_HSD" in */*) _HSD="${_HSD%/*}" ;; *) _HSD="." ;; esac
+. "$_HSD/lib/hook-stdin.sh" 2>/dev/null || hook_read_stdin() { printf -v "$1" '%s' "$(cat)"; }   # prj3#Issue1250 — Windows 의 /dev/stdin 열기 실패 대비
+hook_read_stdin input
 # Stop hook 입력 schema: transcript_path / session_id / cwd / stop_hook_active
 hook_input_parse "$input"
 transcript_path="${HOOK_TRANSCRIPT:-}"
@@ -247,6 +253,7 @@ QUESTIONS_JSON="$MARKER_DATA" \
   CWD_HASH="$CWD_HASH" \
   INBOX_DIR="$INBOX_DIR" \
   PROJECT_CWD="$cwd" \
+  FPM_FORM_TEMPLATE="$_HOOKS_SELF/fpm-ask-form-template.js" \
   python3 <<'PYEOF'
 import json, os, urllib.parse, shlex
 
@@ -296,7 +303,7 @@ sid_quoted = shlex.quote(sid) if sid else "''"
 # Issue68: 폼 JS 템플릿 SSOT — hooks/fpm-ask-form-template.js 단일 출처에서 읽어 placeholder 치환
 # Issue132: {OPEN_PROJECT_URL}+{PROJECT_CWD_JSON} 치환 (Mode D 는 submit-session-btn 없음 → dead code, literal leak 방지용)
 open_project_url = f"http://127.0.0.1:{server_port}/open-project"
-form_js = (open(os.path.expanduser('~/.claude/hooks/fpm-ask-form-template.js'), encoding='utf-8').read()
+form_js = (open(os.environ['FPM_FORM_TEMPLATE'], encoding='utf-8').read()
            .replace('{ANSWER_URL}', answer_url)
            .replace('{LOOPBACK_BASE}', loopback_base)
            .replace('{OPEN_PROJECT_URL}', open_project_url)

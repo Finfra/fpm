@@ -33,7 +33,9 @@ case "$_src" in */*) _H="${_src%/*}" ;; *) _H="." ;; esac
 _H="$(cd "$_H" 2>/dev/null && pwd)"
 [ -n "$_H" ] || exit 0
 
-input="$(< /dev/stdin)"   # Issue714: bash 내장 읽기 — cat fork+exec 제거
+_HSD="${BASH_SOURCE[0]:-$0}"; case "$_HSD" in */*) _HSD="${_HSD%/*}" ;; *) _HSD="." ;; esac
+. "$_HSD/lib/hook-stdin.sh" 2>/dev/null || hook_read_stdin() { printf -v "$1" '%s' "$(cat)"; }   # prj3#Issue1250 — Windows 의 /dev/stdin 열기 실패 대비
+hook_read_stdin input
 
 for _s in fbot-heartbeat fbot-name-nudge fbot-inbox-nudge fbot-chief-nudge fbot-evict-nudge; do
   [ -f "$_H/$_s.sh" ] || continue          # 배관 미완 = 조용히 건너뜀 (fail-soft)

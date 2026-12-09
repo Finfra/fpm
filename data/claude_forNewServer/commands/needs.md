@@ -1,6 +1,6 @@
 ---
 name: needs
-description: nPTiR n(Needs) 단계 입구 커맨드. 주제를 받아 신호 판정 후 superpowers:brainstorming(탐색) 또는 superpowers:writing-plans(직행)로 라우팅하여 plan 파일 생성
+description: "nPTiR needs 입구 — 주제를 brainstorming 또는 writing-plans 로 라우팅해 plan 생성"
 date: 2026-04-19
 ---
 
@@ -37,6 +37,9 @@ nPTiR needs 단계 단일 입구. 주제 확실성에 따라 A경로(brainstormi
 | 애매       | 위 둘 다 아님                                       | 1회 질문 |
 
 **판정 실패 시**: 재시도 1회 → 실패 시 사용자에게 "A 탐색 / B 계획만" 명시 질문.
+
+**Jev 후보 (shadow, Issue863_13)**: `python3 ~/.claude/hooks/lib/selection.py judge --kind needs.route --text "<주제>" --static <explore|direct|ambiguous>` 의 `jev` 를 «Jev 후보: explore (0.71)» 식으로 옆에 적는다.
+표시만 한다 — 위 표와 사람 명시가 이기고, `ambiguous` 는 지금처럼 1회 질문한다. 실패·`jev` null 이면 표 판정 그대로(Jev 호출은 재시도하지 않음) · 공통 규칙 [issue-reg-g](issue-reg-g.md) §0
 
 ## 3. 경로별 실행
 
@@ -112,7 +115,7 @@ plan 생성 완료 직후 사용자에게 1회 질의:
 
 # Opus 4.8 실행 제약
 
-공통 제약은 [`~/.claude/rules/opus-4-8-execution-rules.md`](../rules/opus-4-8-execution-rules.md) 참조. 본 커맨드 특화 제약:
+공통 제약은 [`~/.claude/rules/execution-rules.md`](../rules/execution-rules.md) 참조. 본 커맨드 특화 제약:
 
 * 신호 판정 재시도 최대 1회, 이후 사용자 명시 선택 대기
 * A경로의 brainstorming 대화 턴 상한 5회 (공통 규칙 준수)
@@ -124,5 +127,5 @@ plan 생성 완료 직후 사용자에게 1회 질의:
 * [`~/_git/___pm/_doc_arch/sp-nptir-rules.md`](~/_git/___pm/_doc_arch/sp-nptir-rules.md) — superpowers × nPTiR 통합 규칙
 * [`~/.claude/_doc_arch/rules-ondemand/nptir-rules.md`](../_doc_arch/rules-ondemand/nptir-rules.md) — nPTiR 상위 규칙
 * [`~/.claude/commands/sp-plan.md`](sp-plan.md) — B경로 단축 커맨드
-* `~/.claude/plugins/cache/superpowers-marketplace/superpowers/5.0.7/skills/brainstorming/SKILL.md`
-* `~/.claude/plugins/cache/superpowers-marketplace/superpowers/5.0.7/skills/writing-plans/SKILL.md`
+* `~/.claude/plugins/cache/superpowers-marketplace/superpowers/*/skills/brainstorming/SKILL.md`
+* `~/.claude/plugins/cache/superpowers-marketplace/superpowers/*/skills/writing-plans/SKILL.md`

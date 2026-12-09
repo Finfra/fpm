@@ -244,7 +244,7 @@ fi
 #   같은 판정이 두 곳에 있으면 반드시 갈라지므로 source 로 접었다. hub-state.js(JS 3중 구현)는
 #   같은 커밋에서 제거 — 판정 구현은 이제 hub-scope.sh 하나다.
 #   해시는 위에서 이미 계산했으므로 캐시 쌍으로 넘겨 프로세스 순증을 0 으로 유지한다.
-. "$HOME/.claude/hooks/hub-scope.sh"
+. "${BASH_SOURCE[0]%/*}/../hub-scope.sh"   # prj3#Issue1192 — 자기 위치 기준(상위 hooks/)
 export HUB_CWD_HASH="$CWD_HASH" HUB_CWD_HASH_FOR="$cwd"
 IS_PROJECT=$(hub_is_project "$cwd")
 # Issue366: 판정 결과를 **여기서** 캐시 쌍으로 되돌려 놓는다.
@@ -306,9 +306,9 @@ RENDER_TARGET_CFG="$RENDER_TARGET"
 #   판정은 SessionStart 가 남긴 마커만 확인 — ps 재조회 없음(비용 0). hub/local-open/both 는 무변경.
 ZED_DOWNGRADED=0
 if [ "$RENDER_TARGET_CFG" = "vscode" ]; then
-  # shellcheck source=lib/zed-detect.sh
-  . "$HOME/.claude/hooks/lib/zed-detect.sh" 2>/dev/null || true
-  if command -v zed_is_marked >/dev/null 2>&1 && zed_is_marked "$SID_FULL"; then
+  # prj3#Issue1372_1: Zed 판정은 판정기(host-detect.sh) 한 곳 — 캐시·옛 마커 조회만(외부 exec 0)
+  . "${BASH_SOURCE[0]%/*}/host-detect.sh" 2>/dev/null || true   # prj3#Issue1192
+  if command -v host_is >/dev/null 2>&1 && host_is zed "$SID_FULL"; then
     RENDER_TARGET_CFG="hub"
     RENDER_TARGET="hub"
     ZED_DOWNGRADED=1

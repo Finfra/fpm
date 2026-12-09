@@ -74,6 +74,9 @@ import store as S       # noqa: E402
 
 WATERMARK_KEY = "consolidated_until"
 BACKUP_KEEP = 3
+# 원장(registry.db)은 50MB 급이라 학습 DB 와 달리 여러 날 보존한다 — 일일 백업(tick `backup`)과 gc 직전 백업이 같은
+#   보존 규칙을 쓴다(둘이 다른 값을 쓰면 나중 호출이 앞 호출의 보존분을 지운다). prj3#Issue1175
+REGISTRY_BACKUP_KEEP = 7
 # API 배치 응답 한도 — 5.5 세대는 adaptive thinking 이 끌 수 없는 기본값이라 thinking 이 이 한도를
 #   함께 쓴다. 1024 면 요약 본문이 잘린다(claude-model-rules «5.5 세대 API 제약»). 예산 추정도 이 값을 쓴다
 LLM_BATCH_MAX_TOKENS = 4096
@@ -324,23 +327,48 @@ def _anthropic_request_jsonl(method, path):
         return None, e.read().decode("utf-8")
 
 
-def backup_db(path, keep=BACKUP_KEEP):
+def backup_db(path, keep=None):
     """`.backup` API 로 스냅샷. cp 사본 금지 — WAL 이 찢긴다(설계 §백업).
 
-    파괴 작업 직전에만 부른다. 실패하면 예외를 올려 **삭제를 막는다**
+    파괴 작업 직전·일일 백업에 부른다. 실패하면 예외를 올려 **삭제를 막는다**
     (설계 §데이터 에이징: "삭제는 백업 이후에만 — 삭제 먼저 하면 복구 불능 창이 생긴다").
+
+    prj3#Issue1175 — 만든 사본을 **열어 검증**한다. 원본이 이미 깨져 있으면 `.backup` 이 깨진 사본을 «성공» 으로 내놓을 수
+    있고, 그 사본이 보존 순번을 밀어 마지막 정상 백업을 지우는 것이 최악이다. 그래서 ① 사본에 -wal/-shm 사이드카를 남기지
+    않고(journal DELETE — 보존 개수를 잠식하고 `.db` 와 따로 지워져 짝이 깨졌다) ② quick_check 가 ok 가 아니면 사본을 지우고
+    예외를 올린 뒤 ③ 보존 정리는 **성공한 뒤에만** 한다(`.db` 만 센다).
     """
+    if keep is None:
+        keep = REGISTRY_BACKUP_KEEP if os.path.basename(path) == "registry.db" else BACKUP_KEEP
     bdir = os.path.join(S.AOA_DIR, "backup")
     os.makedirs(bdir, exist_ok=True)
-    name = "%s-%s.db" % (os.path.basename(path).replace(".db", ""),
-                         time.strftime("%Y%m%d-%H%M%S"))
+    stem = os.path.basename(path).replace(".db", "")
+    name = "%s-%s.db" % (stem, time.strftime("%Y%m%d-%H%M%S"))
     dst = os.path.join(bdir, name)
     # prj3#Issue519 — dst 는 **이제 막 만들 백업 파일**이라 생성이 정당하다.
     #   원본(path)은 반대로 없으면 fail-loud 여야 한다(없는 것을 백업할 수는 없다).
-    with S.connect(path) as src, S.connect(dst, create=True) as out:
-        src.backup(out)
-    old = sorted(f for f in os.listdir(bdir)
-                 if f.startswith(os.path.basename(path).replace(".db", "") + "-"))
+    # `.part` 로 쓰고 검증을 통과해야 이름을 얻는다 — 같은 초에 두 번 불리면(일일 백업 직후 gc 직전 백업) 실패 정리가
+    #   앞서 만든 **정상 백업을 지우므로**, 정리 대상은 늘 이번 호출의 `.part` 뿐이다.
+    part = dst + ".part"
+    try:
+        with S.connect(path) as src, S.connect(part, create=True) as out:
+            src.backup(out)
+            out.execute("PRAGMA journal_mode=DELETE")
+            res = out.execute("PRAGMA quick_check").fetchone()[0]
+        if res != "ok":
+            raise RuntimeError("백업 사본 검증 실패 — quick_check: %s" % res)
+        src.close(); out.close()    # with 는 커밋만 하고 닫지 않는다 — 닫아야 사이드카가 정리된다
+        # 그래도 남았으면 이름을 얻기 전에 치운다(journal DELETE 라 보통 없다)
+        for suffix in ("-wal", "-shm"):
+            if os.path.exists(part + suffix):
+                os.remove(part + suffix)
+        os.replace(part, dst)
+    except BaseException:
+        for suffix in ("", "-wal", "-shm"):
+            if os.path.exists(part + suffix):
+                os.remove(part + suffix)
+        raise
+    old = sorted(f for f in os.listdir(bdir) if f.startswith(stem + "-") and f.endswith(".db"))
     for f in old[:-keep]:
         os.remove(os.path.join(bdir, f))
     return dst
@@ -996,7 +1024,7 @@ def cmd_status(pol):
 
 def main():
     ap = argparse.ArgumentParser(description="aoa-memory 잡 실행기 (1회 실행 후 종료 — 상주는 launchd 주기 기동이 준다)")
-    ap.add_argument("cmd", choices=("status", "run", "consolidate", "gc", "enqueue"))
+    ap.add_argument("cmd", choices=("status", "run", "consolidate", "gc", "enqueue", "backup"))
     ap.add_argument("--apply", action="store_true", help="gc: 실제 삭제 (기본은 dry-run)")
     ap.add_argument("--jobs", action="store_true",
                     help="gc: 종결 job·통지 표식만 정리(관측 에이징 제외 — learn.db 를 건드리지 않는다). 정기 tick 이 이것만 건다 (Issue938)")
@@ -1025,6 +1053,10 @@ def main():
                        "NULL, NULL, NULL, ?)", (jid, S.now()))
             rc.commit()
         print("✅ enqueue %s — `worker.py run` 으로 소비" % jid)
+    elif args.cmd == "backup":
+        # prj3#Issue1175 — 원장 일일 백업(tick `registry_backup_gate`). 종전엔 gc 가 지울 행이 있을 때만 부분적으로 떴다
+        #   («파괴 직전에만»). 정기 백업이 없어 손상 시 마지막 사본이 하루 전이었다. 실패는 rc≠0 — 마커를 갱신하지 않아 다음 tick 이 재시도한다
+        print("✅ backup %s" % backup_db(S.REGISTRY_DB))
     elif args.cmd == "gc":
         if args.jobs:
             r = gc_jobs(pol, apply=args.apply)

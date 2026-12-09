@@ -39,8 +39,9 @@ if [[ ! -f "$DB" ]]; then
   exit 1
 fi
 
-exec python3 - "$DB" "$WIDGET" <<'PYTHON'
-import json, sqlite3, sys, time
+_HOOKS_SELF="$(cd "$(dirname "${BASH_SOURCE[0]:-$0}")" && pwd)"
+FBOT_HOOKS_DIR="$_HOOKS_SELF" exec python3 - "$DB" "$WIDGET" <<'PYTHON'
+import importlib.util, json, os, sqlite3, sys, time
 
 db, widget = sys.argv[1], sys.argv[2]
 
@@ -60,10 +61,26 @@ try:
     rows = con.execute(
         "SELECT bot_id, title, role, state, career, current_task FROM bot"
     ).fetchall()
+    con.row_factory = sqlite3.Row
+    full = {r["bot_id"]: r for r in con.execute("SELECT * FROM bot").fetchall()}
     con.close()
 except sqlite3.Error as e:
     sys.stderr.write("registry.db 조회 실패: %s\n" % e)
     sys.exit(1)
+
+# prj3#Issue1188 — 보드가 «작업중» 으로 보이는 봇이 실제로는 몸체가 없는 것(lease 만료 + pane/pid 없음)을 가린다.
+#   생존 판정은 fbot-state `body_liveness` 단일 지점 — 이 보드가 따로 lease 를 읽지 않는다. 판정 모듈을 못 적재하면
+#   표식 없이 종전 표시로 두되 사실은 stderr 로 남긴다(보드는 읽기 전용 사영이라 값 산출을 막지 않는다).
+dead_ids = set()
+try:
+    _sp = importlib.util.spec_from_file_location("fbot_state_board", os.path.join(os.environ["FBOT_HOOKS_DIR"], "fbot-state.py"))
+    _st = importlib.util.module_from_spec(_sp)
+    _sp.loader.exec_module(_st)
+    for _bid, _r in full.items():
+        if _r["state"] != "checkout" and _st.body_liveness(_r)[0] == "dead":
+            dead_ids.add(_bid)
+except Exception as e:
+    sys.stderr.write("몸체 생존 표시 생략 — body_liveness 적재·판정 실패: %s\n" % e)
 
 if not rows:
     sys.stderr.write("등록된 봇 0건 — 데이터 부재\n")
@@ -85,6 +102,8 @@ if widget == "summary":
         else:
             unknown += 1
     parts = ["%s%s %d" % (STATE[s][0], STATE[s][1], counts[s]) for s in ORDER]
+    if dead_ids:
+        parts.append("⚠️몸체없음 %d" % len(dead_ids))
     if unknown:
         parts.append("❓미등재 %d" % unknown)
     print("총 %d봇 · %s · %s 기준"
@@ -98,7 +117,7 @@ for bot_id, title, role, state, career, current_task in rows:
     out.append([
         title or bot_id,
         role or "-",
-        "%s %s" % (emoji, label),
+        "%s %s%s" % (emoji, label, " ⚠️몸체없음" if bot_id in dead_ids else ""),
         (current_task or "").strip() or "—",
         CAREER.get(career, career or "-"),
     ])

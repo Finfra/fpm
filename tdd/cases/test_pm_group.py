@@ -152,6 +152,12 @@ def main():
     #   소비자 clone 에서 이를 전제하면 상시 FAIL 이 되어 진짜 실패를 묻는다 → 없으면 ④ 만 skip (Issue637)
     #   Projects.md 는 gitignore 라 추적 트리만 보내는 run-remote 에서는 groups.yml 만 실린다 (Issue643)
     missing = [f for f in ('data/groups.yml', 'Projects.md') if not os.path.exists(os.path.join(ROOT, f))]
+    #   install.sh 가 Projects.md 부재 시 예시본(`Project Registry (Example)`)을 복사한다 — 예시본은 실 Projects.md 가 아니다.
+    #   앞선 재생목록 행이 설치 경로를 돌고 나면 clone 에 예시본이 생겨 ④ 가 거짓 FAIL (Issue776 · fg1 게이트 순서 실측)
+    if 'Projects.md' not in missing:
+        with open(os.path.join(ROOT, 'Projects.md'), encoding='utf-8', errors='replace') as f:
+            if 'Project Registry (Example)' in f.read(400):
+                missing.append('Projects.md(예시본)')
     if missing:
         print('  skip ④ 실 %s 없음 (미러 제외·gitignore — 저작 저장소 전용)' % '·'.join(missing))
         return finish()

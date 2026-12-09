@@ -144,13 +144,29 @@ python3 "$BIM" --all
 {"root": "<프로젝트 절대경로>", "generated": <epoch int>,
  "issues": [{"id": "Issue5", "title": "...", "section": "🚧 진행중",
              "state": "done|held|blocked|unknown|startable",
-             "depends": ["Issue3", "prj1#Issue286"], "blocked_by": [], "startable": true}],
+             "depends": ["Issue3", "prj1#Issue286"], "blocked_by": [], "startable": true,
+             "edge_ids": ["Issue3->Issue5", "prj1#Issue286->Issue5"]}],
  "cross": [{"ref": "prj1#Issue286", "status": "done|blocked|unknown"}]}
 ```
 
 * `startable` = 미완료이고 미해소 선행이 0인 이슈 (`state == "startable"` 과 동치)
+* `edge_ids` = 이 이슈로 **들어오는** 엣지 id (`<선행>-><후행>`, depends 선언 순 · 선행 없으면 `[]`) — 엣지 id 의 단일 정의 지점(`edge_ids_of`). 배분 payload `graph_edges`·후행 착수 이벤트 `corr` 가 이 문자열을 그대로 쓴다 (Issue1236)
 * `blocked_by` = 미완료 로컬 선행 + 미완료 타 prj 선행 + **미확인** 타 prj 선행. 미확인은 `startable` 이 아니다(거짓 안전 신호 금지)
 * `held` = 보류·취소 유령 노드 — 기다려도 자동 해제되지 않음
+
+# 후행 착수 이벤트 `--unlock` (Issue1236)
+
+*"이 이슈가 끝나면 무엇이 풀리나"* — 선행이 완료되어 후행이 `startable` 로 **전이하는 순간**의 이벤트를 JSON 1건으로 출력한다 (htm 미생성). 판정은 `blocking_of` 를 «선행 완료 가정» 으로 한 번 더 부를 뿐이다. 계약 정본 [`_doc_arch/execution-graph-arch.md`](../../_doc_arch/execution-graph-arch.md).
+
+```bash
+python3 ~/.claude/skills/issue-map/build_issue_map.py --unlock Issue1
+# {"closed": "Issue1", "events": [{"event": "successor-startable", "corr": "Issue1->Issue2",
+#   "predecessor": "Issue1", "successor": "Issue2", "edge_ids": ["Issue1->Issue2"]}]}
+```
+
+* 전이하는 후행만 이벤트 — 다른 선행이 남은 합류 노드(마지막 선행에서만)·이미 완료·보류(유령) 후행은 제외
+* `corr` = 엣지 id — 종결 알림과 후행 착수(`fbot-lead dispatch --from-graph` 의 payload `graph_edges`)를 잇는 상관 키
+* 없는 이슈·이미 완료된 이슈는 거부(rc≠0, stdout 없음) — 빈 이벤트 목록으로 오독하지 않는다
 
 # 핀봇 담당 오버레이 `--fbot` (Issue740)
 
@@ -167,6 +183,22 @@ python3 "$BIM" --all
 | 표 | 이슈 목록에 **담당(fbot)** 열 — 사인 · 전체 bot_id · `← 배분자` · 상대시각 |
 | 원장 부재·읽기 실패 | **오류 exit 아님** — stderr 1줄(`ℹ️ fbot 오버레이 생략 — …`) 후 오버레이만 빠진 맵 생성 |
 | `--json --fbot` | 최상위 `fbot` 키만 **추가**(`{ok, reason, db, window_secs, issues: {IssueN: [{worker, owner, status, sign, created_at, dispatch_id, role, color}]}}`). `--fbot` 없는 `--json` 은 기존 4키 그대로(fbot-lead 소비 계약 불변) |
+
+## 토픽 구독 표식 (prj3#Issue1299)
+
+*"선행이 닫히면 이 후행이 자동 배분되는가"* 를 화살표 라벨에 얹는다. `* on-unlock: dispatch role=… by=…` 를 선언한 후행으로 들어가는 모든 엣지에만 붙는다(미선언 후행·엣지는 종전과 동일). 기본 켜짐 — 끄려면 `--no-topics`.
+
+| 표식 | 뜻 |
+| :--- | :-- |
+| ⚡ 자동 배분 | on-unlock 선언 + 등록부 dispatch 구독(그 prj·role·by·승인 기록)이 일치 |
+| 🔒 미승인 | on-unlock 은 있으나 허가가 안 맞음(구독 없음·by 불일치·`approval-self`) — 배분되지 않는다 |
+| ⏳ 배분 보류 | 허가는 맞으나 후행 `* trigger:` 등 다른 조건이 막음 |
+| ❓ on-unlock 형식 | 엔진이 줄을 읽지 못함 |
+
+* **판정은 엔진 `mcp/aoa-mq/aoa-topic.py` `plan()` 한 곳** — 빌더는 import 해 «선행이 닫혔다고 가정한 후행 1건» 만 넘기고 매칭을 복제하지 않는다. CLI `subscribers` 는 선행이 열려 있으면 후행을 돌려주지 않아(startable 아님) 쓰지 않는다
+* 엔진·등록부·prj 등록을 못 읽으면 표식을 추측하지 않고 범례에 `토픽 구독 표식 생략 — <사유>` 1줄. on-unlock 선언이 0건이면 범례 자체가 없다
+* `--json --topics` — 이슈별 `topic_mark`(`dispatch`·`unapproved`·`gated`·`invalid`, 미선언은 키 없음) + 최상위 `topics{ok,reason,declared}`. `--topics` 없는 `--json` 은 불변(엔진 `implicit_successors` 가 이 JSON 을 부르므로 기본 경로에서 엔진을 다시 부르지 않는다)
+* 엔진 경로 주입: env `ISSUE_MAP_TOPIC_ENGINE`(테스트·번들 사본용). 번들 사본(fpm-core)은 엔진이 없을 수 있어 위 «생략 사유» 로 떨어진다
 
 ## 이슈 앵커 · 딥링크 (Issue740)
 
@@ -238,7 +270,7 @@ python3 "$BIM" --deadlock
 
 * 노드 = `(프로젝트, 이슈)`, 간선 = "기다린다"(후행 → 선행). DFS 로 되돌아오는 사슬을 찾는다
 * **완료된 선행은 아무도 막지 않으므로 탐색을 끊는다** — 과거의 상호 참조가 교착으로 오검출되지 않음
-* 탐색 상한: 홉 3 · 프로젝트 20 (무한 탐색 금지, `opus-4-8-execution-rules.md` 준수)
+* 탐색 상한: 홉 3 · 프로젝트 20 (무한 탐색 금지, `execution-rules.md` 준수)
 * 판정 3종
     - 🔴 **교착**: 순환 검출 → 사슬을 출력. 한쪽 의존을 끊거나 이슈를 분할해야 풀림
     - 🟡 **미검출 · 미확인 있음**: 순환은 없으나 못 읽은 외부 선행이 있어 **교착 아님이 증명되지 않음**

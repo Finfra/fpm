@@ -142,7 +142,7 @@ finally:
     server._load_projects_colors = _orig_colors
 
 # --- E. /mq JS 문자열 계약 ---
-src_all = open(server.__file__, encoding="utf-8").read()
+src_all = "".join(open(_p, encoding="utf-8").read() for _p in [server.__file__] + sorted(__import__("glob").glob(os.path.join(os.path.dirname(server.__file__), "hub_page_*.py"))))
 check("E1 whoHtml 이 can_open===false 를 분기", "sc.can_open===false" in src_all)
 check("E2 «📜 기록» 표시", "📜 기록" in src_all)
 check("E3 headless 툴팁", "headless 세션 — VSCode 에서 열 수 없음, 대화 기록 보기" in src_all)

@@ -33,8 +33,8 @@ echo "[test_deploy_lockstep_issue607]"
 export GIT_CONFIG_GLOBAL=/dev/null
 
 FUNCS="$SB/funcs.sh"
-for fn in prj3_lockstep_gate prj3_tag_release; do
-    awk -v f="$fn" '$0 ~ "^"f"\\(\\) \\{" {p=1} p {print} p && /^}/ {p=0}' "$SYNC" >> "$FUNCS"
+for fn in _rs_log prj3_lockstep_gate prj3_tag_release; do   # 판정은 fpm-release-state.sh 로 이전(Issue663_5)
+    awk -v f="$fn" '$0 ~ "^"f"\\(\\) \\{" {p=1} p {print} p && /^}/ {p=0}' "$SYNC" "$(dirname "$SYNC")/fpm-release-state.sh" >> "$FUNCS"
 done
 [ -s "$FUNCS" ] || echo "  (함수 추출 0 — 미구현)"
 
@@ -101,7 +101,8 @@ l_p3="$(printf '%s\n' "$dep" | grep -n 'prj3_tag_release' | head -1 | cut -d: -f
 
 # ⑦ 소비자 전파 표준 명령 dry-run
 if [ -x "$PROP" ] || [ -f "$PROP" ]; then
-    out="$(bash "$PROP" --tag v0.8.3 --dry-run 2>&1)"; rc=$?
+    # --host 명시 — 호스트 목록을 tdd/remote.local.sh(머신별 ssh 설정)에서 구하면 그 파일이 없는 소비자 머신에서 rc 2 (Issue776 · fg1 실측). dry-run 은 원격을 부르지 않는다
+    out="$(bash "$PROP" --tag v0.8.3 --host jma --host fg1 --host jpc1:win --dry-run 2>&1)"; rc=$?
     check "⑦ dry-run rc" "$rc" "0"
     has "⑦' fg1 = systemctl --user restart fpm-hub" "$out" "fg1.*systemctl --user restart fpm-hub|systemctl --user restart fpm-hub"
     has "⑦'' jma 재기동" "$out" "jma"

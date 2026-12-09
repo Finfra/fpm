@@ -27,7 +27,7 @@ date: 2026-04-11
 | :--- | :--- | :--- | :--- | :--- |
 | **G-A** | *"이게 내 프로젝트인가"* | [`sh/fpm-registry-gate`](sh/fpm-registry-gate) (결정적) | **확인**(차단 아님) | 사용자에게 1회 확인 후 진행 여부 결정 |
 | **G-B** | *"아이덴티티가 있는가"* | 아래 "L1 아이덴티티 기재" 절 | 필수 | 모르는 필드는 **비워 둔다**(추측 금지) |
-| **G-C** | *"조직 인스턴스가 필요한가"* | [`sh/fpm-registry-gate`](sh/fpm-registry-gate) `gate_org` + 아래 "G-C" 절 | **선택**(차단·확인 아님) | `skip` 이면 그냥 넘어간다 — 조직 기능 미도입 환경이 정상이다 |
+| **G-C** | *"조직 인스턴스·팀장이 서 있는가"* | [`sh/fpm-registry-gate`](sh/fpm-registry-gate) `gate_org` + 아래 "G-C" 절 | **필수**(차단·확인은 아님 — `skip` 환경 제외) | `skip` 이면 그냥 넘어간다 — 조직 기능 미도입 환경이 정상이다. `skip` 이 아닌데 팀장이 비면 불변식 위반이다 |
 
 ## 확장 지점 규약 — 새 단계를 더할 때
 
@@ -48,28 +48,32 @@ bash sh/fpm-registry-gate <대상경로>     # rc: 0=통과 · 2=사용자 확�
 * 왜 AND 인가 — 실측(2026-09-05)에서 `origin` 만 봤으면 오판할 자리가 실재했다: prj35 `fSnippetWinv-basic` 은 origin 이 `ahjoeNam`(외부)이지만 **내 커밋 20건**인 협업 프로젝트다. 반대로 커밋만 봤으면 fork 후 손대지 않은 남의 repo 를 놓친다
 * 기존 명부 **전수 점검은 하지 않는다** — prj6#Issue7 이 미할당 25건을 이미 훑었고 나온 것은 prj17 하나다. 나머지는 손댈 때 이 게이트에 걸린다
 
-## G-C — 조직 인스턴스 (prj3#Issue538)
+## G-C — 조직 인스턴스·팀장 충원 (prj3#Issue538 · prj3#Issue1167 · Issue664)
 
-**등록된 프로젝트에 조직(부서·자리)을 세운다.** 자리는 개체와 독립이므로 봇을 한 명도
-앉히지 않아도 조직도가 선다 — 오히려 그 상태의 공석이 *"무엇이 없는가"* 를 말한다.
+**등록된 프로젝트에 조직(부서·자리)을 세우고 팀장을 앉힌다.** 등록 prj 전부 팀장 보유는 **불변식**이다
+(`fbot-org.py check-pm --registered` 가 검사) — 새 prj 가 팀장 없이 태어나면 위반이다.
+자리는 개체와 독립이므로 조직 선언은 봇 없이도 서지만, 팀장 자리는 등록 직후 충원한다.
 
 ```bash
 # 게이트 출력에서 org 행을 본다
 bash sh/fpm-registry-gate <대상경로>
 #   GATE org ok   … → 아래 절차 진행
-#   GATE org skip … → 조직 기능 미도입. 그냥 넘어간다(등록은 정상 완료)
+#   GATE org skip … → 조직 기능 미도입. 그냥 넘어간다(등록은 정상 완료, 충원 단계도 건너뛴다)
 ```
 
 | 단계 | 무엇을 | 비고 |
 | :--- | :--- | :--- |
-| 1 | `~/.claude/data/fbot/org/{번호}.yml` 생성 | `extends: _template/{타입}.yml` · `prj`·`title`·`machine` 기재 |
-| 2 | 해소 확인 | `python3 ~/.claude/hooks/fbot-org.py resolve --prj {번호}` |
-| 3 | **PM 개체 배치는 묻는다** | 아래 |
+| 1 | 충원 계획 확인(dry-run) | `python3 ~/.claude/hooks/fbot-org.py staff-local --prj {번호}` — `--apply` 없으면 계획만(읽기 전용). `pm.action` 이 `hire` 면 팀장을 새로 채용한다 |
+| 2 | 충원 집행 | `python3 ~/.claude/hooks/fbot-org.py staff-local --prj {번호} --apply` — 조직 선언(`org/{번호}.yml`, 없으면 general 로 생성)·자리 결속·직능 신설·팀장 채용을 한 번에 한다 |
+| 3 | 해소 확인 | `python3 ~/.claude/hooks/fbot-org.py resolve --prj {번호}` |
+| 4 | 불변식 확인 | `python3 ~/.claude/hooks/fbot-org.py check-pm --registered` — rc 0 · `vacant: []` 이어야 정상 |
+| 5 | 전달 경로 확인 | `python3 ~/.claude/hooks/fbot-org.py lead --prj {번호}` — `route: inbox` 이어야 한다 |
 
-* **타입 → 템플릿**: `general`(자리 4) · `web`(7) · `mac`(6). 타입은 "# 프로젝트 타입" 절의 판정을 그대로 쓴다
-* 🔴 **PM 개체를 자동으로 앉히지 않는다.** 조직도 도구 조사(Organimi)가 경고한 함정이 *"모든 노드에 사람이 붙어야 하는 플랫폼은 공석마다 플레이스홀더 계정을 만들게 되어 headcount 가 바뀔 때마다 수작업이 늘어난다"* 였다. 자리는 선언으로 충분하고, 개체는 **일이 생길 때** 인사핀봇이 앉힌다
-* 사람에게 물을 것: *"prj{N} 에 PM핀봇 개체를 지금 배치할까요? (아니오 = 공석으로 두고 배분이 생길 때 채용)"*
-* 배치하기로 했으면 — `fbot-hr-gate.py hire` 로 채용 후 `fbot-org.py bind --bot-id … --seat-id ops-taskmgr-1 --prj {N} --apply`
+* **타입 → 템플릿**: `general`(자리 4) · `web`(7) · `mac`(6). 타입은 "# 프로젝트 타입" 절의 판정을 그대로 쓴다. `staff-local` 은 선언이 없으면 `general` 로 만든다 — web·mac 은 `extends: _template/{타입}.yml` 로 선언을 먼저 만든 뒤 1단계를 돈다
+* **세션을 띄우지 않는다.** `--apply` 는 HR 게이트(`fbot-hr-gate.py hire`)를 거쳐 몸체를 `checkout` 상태로 채용할 뿐이다 — 조직도 도구 조사(Organimi)가 경고한 *"공석마다 플레이스홀더 계정을 수작업으로 만드는"* 부담이 없다. 그래서 채용 여부를 사람에게 묻지 않는다
+* 🔴 **팀장 공석으로 등록을 마치지 않는다.** 예전 «PM 개체 자동 배치 금지 — 일이 생길 때 채용» 문구는 폐기됐다. 2026-10-27 실측에서 등록 53곳 중 14곳이 공석이었고 원인이 이 «선택» 이었다
+* 4단계가 rc 0 이 아니면 등록은 미완이다 — 원인(HR 게이트 거절·폭주 가드)을 보고하고 사람에게 넘긴다. 추측으로 우회하지 않는다
+* hub «요청 보내기» 는 팀장 공석 prj 에서 비활성이며 사유에 **불변식 위반** 으로 표시된다(Issue658 `sendable:false` · Issue664) — 제거된 분기가 아니라 이 단계가 빠졌다는 경보다
 
 ### `pm-del` 짝 — 조직도 함께 접는다
 
@@ -97,33 +101,30 @@ bash sh/fpm-registry-gate <대상경로>
 ___pm/
 ├── projects/              # 번호 파일 (각 파일에 경로 한 줄)
 ├── Projects.md            # 프로젝트 테이블 + 번호 대역 + setting Script
-├── Harness.md             # SCAR 관리
 ├── _doc_work/
 │   └── pm_history/        # 실행 이력 (실행당 파일 1개)
 └── data/template/         # 프로젝트 초기화 템플릿
     ├── CLAUDE.md
     ├── gitignore
-    ├── Harness.md
     ├── Issue.md
     ├── noteForHuman.md
-    ├── PROMPTS.md
     ├── vscode.json
     └── zed.json   # Issue327 — enabled_editors 에 zed 포함 시만 사용
 ```
 
 ## 템플릿 토큰 치환 (필수) — **docs 전체가 대상** (Issue499)
 
-> 🔒 **집행: 스크립트** — [`sh/fpm-scaffold-fill.py`](../../../sh/fpm-scaffold-fill.py) 가 치환과 Harness 채움을 **실제로 수행**한다. 템플릿 복사 직후 1회 실행하고, 출력의 `✅ 잔존 오염 0` 을 확인한다.
+> 🔒 **집행: 스크립트** — [`sh/fpm-scaffold-fill.py`](../../../sh/fpm-scaffold-fill.py) 가 치환을 **실제로 수행**한다. 템플릿 복사 직후 1회 실행하고, 출력의 `✅ 잔존 오염 0` 을 확인한다.
 >
 > ```bash
-> sh/fpm-scaffold-fill.py <repo> --name <프로젝트명> --desc "<설명>" --type general|web|mac --prj <번호>
+> sh/fpm-scaffold-fill.py <repo> --name <프로젝트명> --desc "<설명>" --type general|web|mac --prj <번호> [--goal-parent <그룹>] [--lifetime finite|perpetual]
 > sh/fpm-scaffold-fill.py <repo> --check      # 감사만 (읽기 전용)
 > sh/fpm-scaffold-fill.py --check-all         # 등록 프로젝트 전수 감사
 > ```
 >
-> ⚠️ **종전에는 `CLAUDE.md`·`PROMPTS.md`·`vscode.json`·`zed.json` 만 치환하고 `Issue.md`·`Harness.md`·`noteForHuman.md` 는 `cp` 였다.** 오염이 정확히 그 둘에서 나왔다 — 2026-09-19 전수 실측에서 미치환 `{git-hash}` **12개 prj** · prj1 값 누출 `Project Mananger` **6개 prj** · 빈 global layer **7개 prj**. **치환 대상 목록을 사람이 기억하는 구조**가 원인이므로 목록을 스크립트 상수(`DOC_FILES`)로 옮겼다.
+> ⚠️ **종전에는 `CLAUDE.md`·`PROMPTS.md`·`vscode.json`·`zed.json` 만 치환하고 `Issue.md`·`noteForHuman.md` 는 `cp` 였다.** 오염이 정확히 거기서 나왔다 — 2026-09-19 전수 실측에서 미치환 `{git-hash}` **12개 prj** · prj1 값 누출 `Project Mananger` **6개 prj**. **치환 대상 목록을 사람이 기억하는 구조**가 원인이므로 목록을 스크립트 상수(`DOC_FILES`)로 옮겼다.
 
-`data/template/*` 복사 시 아래 토큰을 `Projects.md` 행 값으로 치환한다. 프로젝트 시작 컨텍스트(목적·구조)를 담아 첫 세션이 곧바로 작업 가능하게 함. 대상 파일: **`Issue.md`·`Harness.md`·`CLAUDE.md`·`PROMPTS.md`·`noteForHuman.md`**.
+`data/template/*` 복사 시 아래 토큰을 `Projects.md` 행 값으로 치환한다. 프로젝트 시작 컨텍스트(목적·구조)를 담아 첫 세션이 곧바로 작업 가능하게 함. 대상 파일: **`Issue.md`·`CLAUDE.md`·`noteForHuman.md`**. `Harness.md` 는 신규 프로젝트에 만들지 않는다(사용자 지시 2026-10-27, Issue670).
 
 | 토큰            | 치환 값 (Projects.md 컬럼)      |
 | :-------------- | :------------------------------ |
@@ -133,6 +134,8 @@ ___pm/
 | `{{prj}}`        | 발급 번호 (`id`)                |
 | `{{goal_parent}}`| **목적 축 그룹 노드명** — 트리 위치와 별개다(아래 «Project Map 트리 배치») · 정본 prj6 `project-identity-scheme.md` `goal_parent` 절 |
 | `{{lifetime}}`   | `finite` / `perpetual` — 아래 판정표 |
+
+* L1 두 토큰(`{{goal_parent}}`·`{{lifetime}}`)은 `--goal-parent`·`--lifetime` 으로 넘긴다 — **안 넘기면 빈칸으로 치환**된다(모르면 비워 둔다). 종전엔 집행자가 이 둘을 몰라 리터럴이 남고 감사는 «오염 0» 을 냈다(Issue783 B7)
 
 * 프로젝트 성격이 파악되면 `## 목적`·`## 폴더 구조`·`## 불변식` 섹션을 실제 내용으로 보강 (generic stub 방치 금지).
 
@@ -197,31 +200,7 @@ sh/fpm-map-place.py --id 9t --text "🎮⌨️ fTyping : fSnippet 홍보 게임"
 * `:` 뒤는 설명이 아니라 **목적**이다 — 표기 규칙 [`_doc_arch/projects-map-design.md`](../../../_doc_arch/projects-map-design.md) «`:` 의 정의»
 * 검증: 반영 후 `/projects-map` 에서 노드 위치가 위임 문구의 트리 위치와 같은지 본다
 
-# 타입별 기본값 (Harness.md global layer)
-
-> 🔑 **SSOT 는 [`data/harness-defaults.yml`](../../../data/harness-defaults.yml)** 이다 (Issue499). `fpm-scaffold-fill.py` 가 그 파일을 읽어 채운다 — **아래 목록은 사람이 읽는 사본**이므로 값을 늘릴 때는 yml 을 고치고 여기를 맞춘다. 종전에는 이 산문이 유일한 자리였고, 읽어 줄 코드가 없어 «자동 채움» 이라는 템플릿 문구가 4개월간 거짓이었다.
-
-아래는 그 파일의 현재 값이다:
-
-## general
-```
-Skills: dev-g, issue-g, capture-g
-Commands: /issue-reg-g, /issue-fix-g, /issue-closer-g
-```
-
-## web
-```
-Skills: dev-g, dev-w, issue-g, issue-w, capture-g, capture-w
-Commands: /issue-reg-w, /issue-fix-w, /issue-closer-w
-```
-
-## mac
-```
-Skills: dev-g, dev-m, issue-g, issue-m, capture-g, capture-m, deploy-m, version-manager-m
-Commands: /issue-reg-m, /issue-fix-m, /issue-closer-m
-```
-
-**필수 초기화**:
+# 타입별 필수 초기화
 
 * **VERSION 파일**: 신규 mac 프로젝트 생성 시 git root에 `VERSION` 파일을 생성하고 `0.0.1` 기록. `~/.claude/rules/version-manager-rules.md` SSOT 원칙 준수 — xcodeproj/Info.plist/Formula.rb는 이 파일을 참조
 * **`data/exec.yml`** (Issue614): 실행 머신 선언 — `fpm-scaffold-fill.py --type mac` 가 `data/template/exec.yml` 로 생성(`host: jma`·`status: draft`, build/run/test 비움). 이미 있으면 보존, 공개 repo 는 `.git/info/exclude` 로 커밋 제외. 스키마 `~/_git/___common/_doc_arch/exec-host.md`
@@ -259,20 +238,6 @@ done
 | `_doc_Design`  | `_doc_arch`   | 템플릿 초기 커밋(305e543, 2026-04-15)에 포함된 오타 — 2026-05-08 정정 |
 
 발견 시 사용자 컨펌 후 in-place 수정. history 파일 `# 변경 내역` 섹션에 기록.
-
-# Harness.md global layer 채움 절차
-
-> 🔒 **집행: `sh/fpm-scaffold-fill.py`** (Issue499). 아래 1·2 는 **사람이 더 정확한 목록을 넣고 싶을 때의 선택 경로**이고, 아무것도 하지 않아도 3 이 자동으로 적용된다. *"자동 수집한다"* 고만 적고 집행자를 밝히지 않던 종전 문구가 이 이슈의 원인이었다.
-
-1. (선택) 동일 타입의 기존 프로젝트 탐색 (ex: 맥 → `~/_git/` 하위 fApp 프로젝트들)
-2. (선택) 해당 프로젝트의 `Harness.md` 또는 `.claude/` 구조에서 global SCAR 목록 수집
-3. **기본**: `data/harness-defaults.yml` 의 타입별 값을 스크립트가 채운다. 이미 내용이 있으면 덮어쓰지 않는다(멱등 — `--force` 로만 덮어쓴다)
-
-채움 규칙:
-* **global Layer > Skills**: General(`-g`) + 해당 Domain(`-m` 또는 `-w`) 스킬만 기재
-* **global Layer > Commands**: 해당 도메인의 커맨드만 기재
-* **global Layer > Agents, Rules**: 동일 타입 프로젝트에서 수집
-* **local Layer**: 빈 상태로 생성
 
 # graphify 스캐폴드 배선 (Issue508 이월)
 
@@ -412,24 +377,6 @@ status: {success|partial|failed|cancelled}
 
 > **금지**: 한 줄 요약만 적는 빈약한 형식. 변경 내역은 항상 항목별 리스트로 명시.
 
-# ___pm/Harness.md 등록 절차
-
-프로젝트 생성/변경 후, `___pm/Harness.md`에 SCAR 정보를 등록/업데이트함.
-
-등록 내용:
-```markdown
-# {프로젝트명}
-## main
-* dev
-* issue
-    - /issue-reg-{suffix}
-    - /issue-fix-{suffix}
-    - /issue-closer-{suffix}
-* capture
-```
-
-`{suffix}`는 타입별 도메인 서픽스 (일반→g, 웹→w, 맥→m).
-
 # pm-new 자동 추론 (형식 B)
 
 `/pm-new <대상>` (단일 인자) 호출 시 타입·번호 자동 할당:
@@ -482,8 +429,6 @@ status: {success|partial|failed|cancelled}
 | `CLAUDE.md`             | **보존**. 글로벌 참조(`~/.claude/CLAUDE.md`) 한 줄 없으면 상단에만 추가 | 템플릿 생성 |
 | `Issue.md`              | **보존** (커스텀 이슈 트래커 가능성)                | 템플릿 생성                      |
 | `noteForHuman.md`       | 보존                                                | 템플릿 생성                      |
-| `PROMPTS.md`            | 보존                                                | 템플릿 생성                      |
-| `Harness.md`            | 보존                                                | 템플릿 + global layer 자동 채움  |
 | `_doc_work/{plan,tasks,report,z_done,z_done/htm,htm}`, `_doc_arch` | 없는 서브폴더만 생성   | 전체 생성                        |
 | `_doc_base`             | 없으면 생성                                         | 생성                             |
 | `.claude/doc-base.yml`  | **보존** (기존 선언 존중)                           | 템플릿 복사 후 2축 값 확정 (Issue497) |
@@ -506,7 +451,7 @@ Zed 만 쓰는 프로젝트에 빈 `.vscode/` 를 만들지 말 것.
 * Zed 는 `window.title` 대응 키가 없어 **이모지 미표시**가 정상 (능력 매트릭스 `title_emoji` 미지원)
 * ⚠️ Zed 는 신뢰하지 않은 워크트리의 프로젝트 설정을 무시한다(Restricted Mode) — 파일을 써도
   사용자가 그 프로젝트를 1회 신뢰하기 전까지 색이 보이지 않음
-* 설계 SSOT: `_doc_arch/editor-abstraction-design.md`
+* 설계 SSOT: `_doc_arch/editor-abstraction.md`
 
 ## .vscode/settings.json peacock 동기화 (필수 — 누락 빈발 지점)
 
@@ -540,6 +485,20 @@ adopt 시 `.vscode/settings.json` peacock 색과 `Projects.md` peacock.color가 
     - `backup` → `# 변경 내역 > ## 백업` 섹션
     - `done`   → `# 변경 내역 > ## 완료 이동` 섹션
     - `keep`   → `# 변경 내역 > ## 폴더 보존` 섹션
+
+# 운영 속성 장부 배선 (Issue753)
+
+`Projects.md` 행을 바꾸는 action 은 **같은 실행 안에서** 장부 [`Projects.csv`](../../../Projects.csv) 를 함께 맞춘다 — 손으로 csv 를 고치지 않고 [`sh/projects-attr`](../../../sh/projects-attr) 를 쓴다(잠금·폭 정렬·enum·승인 검사가 거기 있다). 설계 [`_doc_arch/projects-attr.md`](../../../_doc_arch/projects-attr.md)
+
+| action                        | 시점                          | 명령                                                                                                                                                                                       |
+| :---------------------------- | :---------------------------- | :----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `new` · adopt                 | `Projects.md` 행 추가 직후    | `sh/projects-attr add <id> kind=<kind>` — kind 는 사용자에게 받은 값, 모르면 생략(`?`). 실태(tdd/·Request.md·graphify-out/·원격)는 스캔이 채운다. 장부가 없는 설치본이면 init 이 먼저 돈다 |
+| `del` (backup·done·keep 공통) | `Projects.md` 행 삭제 직후    | `sh/projects-attr rm <id>` — 명부에서 빠지면 장부 행도 빠진다(남기면 고아 행 FAIL)                                                                                                         |
+| `update` · rename             | 이름·경로 변경 뒤             | `sh/projects-attr fmt` — name 사본을 명부 값으로 갱신한다(name 은 `set` 대상이 아니다 · 정본은 Projects.md)                                                                                |
+| 번호 변경·교환                | `Projects.md` id 를 바꾼 직후 | `sh/projects-attr mv <old> <new>` — 교환은 한 번에, parent 참조도 같이 옮긴다                                                                                                              |
+| 속성 변경                     | 사용자 지시                   | `sh/projects-attr set <id> col=val` — life→archived·request·release·license·remote pub 은 `--approved "<근거>"` 필수(사람 결정)                                                            |
+
+* 마지막에 `sh/projects-attr check --summary` 로 FAIL 0 을 확인한다. `fpm-projects-sync` 도 `[attr]` 단계에서 같은 대조를 출력한다
 
 # Action 라우팅
 

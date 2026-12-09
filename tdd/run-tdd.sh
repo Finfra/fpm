@@ -105,7 +105,9 @@ for c in (d.get("cases") or []):
     run=$(printf '%s' "$run"   | base64 -d)
     if [ "$LIST_ONLY" = 1 ]; then printf '  · %-24s %s\n' "$id" "$desc"; continue; fi
 
-    out=$(bash -c "$run" 2>/dev/null); rc=$?
+    # </dev/null — 케이스 `run` 이 stdin 을 읽으면(ssh·tmux·python) 루프의 남은 케이스(<<< "$parsed")를 먹어 다음 케이스의
+    #   base64 가 깨진다(Issue776 · fg1 실측 `base64: invalid input`). macOS 에선 같은 자식이 안 먹어 드러나지 않았다
+    out=$(bash -c "$run" 2>/dev/null </dev/null); rc=$?
     local okflag=1 skipflag=0
     # skip 은 판정 대상이 아니다 (Issue482) — *"이 머신의 역할이 아니다"* 를 케이스가 스스로
     #   신고하는 규약이며, 아래 case 문 주석("역할이 아닌 항목은 케이스가 skip 을 낸다")이
@@ -144,6 +146,7 @@ case "$ONLY" in
   #   무결성·버전 정합은 유효하다. 역할이 아닌 항목은 케이스가 skip 을 낸다.
   "")     run_file "$TDD_DIR/cases/core.yml" "core"
           run_file "$TDD_DIR/cases/$CASE_PLATFORM.yml" "$CASE_PLATFORM"
+          run_file "$TDD_DIR/cases/scenario.yml" "scenario"
           run_file "$TDD_DIR/cases/deploy.yml" "deploy" ;;
   *)      run_file "$TDD_DIR/cases/$ONLY.yml" "$ONLY" ;;
 esac

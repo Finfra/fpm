@@ -26,7 +26,13 @@
                                    사유 머리 첨부·origin_seen 불변 → 본사 팀장 재배분 요청(적재 실패 시 exit 2).
                                    `--by` 없음은 결속 없는 사람 세션만(Issue830 판정 — FBOT_ID·결속·하청 슬롯 거부)
   index   [--force]                매뉴얼 파일 → learn.db 파생 색인(mtime 기반 재색인)
-  inject  --role R | --file P      출근 주입본 출력 — frontmatter `revisions:` 제외(prj3#Issue767, 상한도 이 값)
+  inject  --role R | --file P [--agent-def D]  출근 주입본 출력 — frontmatter `revisions:` 제외(prj3#Issue767, 상한도 이 값).
+                                   --agent-def 는 정의 파일 D 의 fbot-manual-sha 가 현재 주입본과 같으면 **빈 출력**(정의 본문이 이미 실었다 —
+                                   이중 주입 생략, stderr manual-via-agentdef), 다르면 전문 + stderr agentdef-stale (prj3#Issue1248 B)
+  agentdef render --role R         직능 Agent 정의 본문을 stdout 으로 (생성물 — 디스크에 쓰지 않는다)
+  agentdef sync [--role R] [--prune]  생성 대상(카탈로그 agentdef=true·아카이브 아님·agent 출처 아님) 정의를 render 로 쓴다.
+                                   --prune 은 대상 밖 fbot-*.md(orphan)를 지운다 — 기본은 지우지 않고 check 가 알린다
+  agentdef check                   디스크 정의 바이트 == render · orphan 0 — 위반이 있으면 exit 1
 
 왜 `.md.draft` 인가 (promote-instinct.py 선례 재사용)
   확장자가 `.md` 가 아니면 매뉴얼 로더(s1 출근 주입)가 집지 않는다 — 별도 플래그 없이 **비활성**이
@@ -37,6 +43,7 @@
     `.md.draft` 로 끝나지 않으면 예외를 던진다. 정본 경로를 넘길 방법이 코드에 없다.
   * 정본을 쓰는 함수 `write_canonical()` 은 **mq ACK 레코드**를 인자로 요구하고, 없거나
     acked 가 아니면 예외다. `apply` 만 이 함수를 부른다.
+  * 직능 정의 쓰기는 `write_agentdef()` 하나뿐이고 `agents/fbot-*.md` 가 아니면 예외다(정본 매뉴얼·다른 agent 정의 무접촉).
   * ACK 조회(`find_ack`)는 읽기 전용이다. ack 를 쓰는 곳은 `_mq_ack`(aoa-mq `t_ack` 재사용) 한 곳 — 사람 세션 `apply`·`reject` 가
     `_human_session_rejection` 통과 뒤에만 부른다(봇 auto-ack 금지, 계약. prj3#Issue1051 — 사람 판정 단일 지점).
   * prj3#Issue756 — 매뉴얼 개정은 결정 권한 **C 등급**(총괄 전결)이다(`_doc_arch/decision-authority.md`).
@@ -48,6 +55,7 @@
 import argparse
 import glob
 import hashlib
+import importlib.util
 import json
 import os
 import re
@@ -57,15 +65,33 @@ import sys
 import time
 from datetime import datetime
 
+# prj3#Issue1196 — 안내 문구 속 hooks 경로 해석 단일 지점(lib/hooks-dir.py). `~/.claude/hooks` 하드코딩은 플러그인 전용 설치에서 깨진다
+import importlib.util as _ilh
+_hdsp = _ilh.spec_from_file_location("hooks_dir", os.path.join(os.path.dirname(os.path.abspath(__file__)), "lib", "hooks-dir.py"))
+_hdmod = _ilh.module_from_spec(_hdsp)
+_hdsp.loader.exec_module(_hdmod)
+HOOKS_GUIDE = _hdmod.guide_dir()
+
 # ── 경로 ─────────────────────────────────────────────────────────────────────
 
 HOME = os.path.expanduser("~")
 MANUAL_DIR = os.environ.get("FBOT_MANUAL_DIR") or os.path.join(HOME, ".claude", "data", "fbot", "manuals")
 # 경로 계약 (Issue450) — env 가 정식 설정. 미설정 시 제품 중립 기본(prj5 미클론 머신 대응).
-AOA_DIR = os.environ.get("AOA_MEMORY_DIR") or os.path.join(HOME, ".claude", "data", "aoa")
+# prj3#Issue1198 — 판정은 hooks/lib/fbot-aoa-dir.py 한 곳(Issue1187). AOA_DIR 은 검증 없는 «후보»(learn.db·policy.yml같은 폴더의 다른 파일용 — mq 큐는 해당 없음, Issue1210 lib/aoa-mq-dir.py)이고
+#   registry.db 를 여는 `connect()` 가 `guard_registry_path` 로 스텁·env 누락을 막는다(learn.db 경로는 판정 대상 아님).
+_asp = importlib.util.spec_from_file_location(
+    "fbot_aoa_dir", os.path.join(os.path.dirname(os.path.abspath(__file__)), "lib", "fbot-aoa-dir.py"))
+_AOA = importlib.util.module_from_spec(_asp)
+_asp.loader.exec_module(_AOA)
+AOA_DIR = _AOA.candidate_dir()
 REGISTRY_DB = os.path.join(AOA_DIR, "registry.db")
 LEARN_DB = os.path.join(AOA_DIR, "learn.db")
-MQ_DIR = os.environ.get("AOA_MQ_DIR") or os.path.join(HOME, ".claude", "data", "aoa", "mq")
+# prj3#Issue1210 — aoa-mq 큐 경로는 서버 계약(`AOA_MQ_DIR` or `~/.claude/data/aoa/mq`) 한 곳(hooks/lib/aoa-mq-dir.py).
+#   registry.db 폴더(candidate_dir)에서 파생하지 않는다 — Issue1198 회귀(--same-mq 항상 거부)
+_msp = importlib.util.spec_from_file_location("aoa_mq_dir", os.path.join(os.path.dirname(os.path.abspath(__file__)), "lib", "aoa-mq-dir.py"))
+_MQD = importlib.util.module_from_spec(_msp)
+_msp.loader.exec_module(_MQD)
+MQ_DIR = _MQD.mq_dir()
 MQ_ENQUEUE = os.path.join(HOME, ".claude", "mcp", "aoa-mq", "aoa-mq-enqueue.sh")
 INBOX_PY = os.path.join(os.path.dirname(os.path.abspath(__file__)), "fbot-inbox.py")
 CHIEF_ROLE = "chief"   # prj3#Issue756 — 매뉴얼 개정(C 등급) 전결자
@@ -159,13 +185,26 @@ def _ts(epoch):
     return datetime.fromtimestamp(int(epoch)).strftime("%Y.%m.%d %H:%M")
 
 
+def _db():
+    """원장 접속·삼킴 기록 단일 지점(hooks/lib/fbot-db.py, prj3#Issue1188) — 처음 쓸 때 적재한다."""
+    import importlib.util as _ild
+    if "fbot_db" in sys.modules:
+        return sys.modules["fbot_db"]
+    _dsp = _ild.spec_from_file_location("fbot_db", os.path.join(os.path.dirname(os.path.abspath(__file__)), "lib", "fbot-db.py"))
+    _m = _ild.module_from_spec(_dsp)
+    sys.modules["fbot_db"] = _m
+    _dsp.loader.exec_module(_m)
+    return _m
+
+
 def connect(db):
+    try:
+        db = _AOA.guard_registry_path(db)
+    except _AOA.AoaDirError as e:
+        die(str(e))
     if not os.path.exists(db):
         die("DB 없음: %s (AOA_MEMORY_DIR 확인)" % db)
-    c = sqlite3.connect(db, timeout=10)
-    c.row_factory = sqlite3.Row
-    c.execute("PRAGMA busy_timeout=10000")
-    return c
+    return _db().connect(db, busy_ms=10000, autocommit=False)
 
 
 # ── 파일 I/O (쓰기 경로는 이 둘뿐이다) ───────────────────────────────────────
@@ -1050,9 +1089,9 @@ def cmd_propose(args):
         h_note = ("권한 경계 매뉴얼 — 결정은 사람(H 방침): submit 은 총괄 인박스로 가고 총괄이 `needs-human` 으로 "
                   "mq `[컨펌] [H:방침]` 에 올린다(총괄 전결 불가). " if role in AUTHORITY_ROLES else "")
         msg = ("%s — role: %s. 본문 작성 배분 요청(prj3#Issue757): 매뉴얼핀봇에 배분 — "
-               "`python3 ~/.claude/hooks/fbot-lead.py dispatch --by <나> --role %s --cwd ~/.claude "
+               f"`python3 {HOOKS_GUIDE}/fbot-lead.py dispatch --by <나> --role %s --cwd ~/.claude "
                "--topic \"매뉴얼 개정 %s\"` → 응답 next_step 실행 → 완료 수령 후 "
-               "`~/.claude/hooks/fbot-manual-review.py submit --role %s --by <나>` 로 총괄에 상신. %s초안 %s. "
+               f"`{HOOKS_GUIDE}/fbot-manual-review.py submit --role %s --by <나>` 로 총괄에 상신. %s초안 %s. "
                "여러 role 에 같은 신호면 매뉴얼이 아니라 배선 문제다 — 이슈 1건으로 올린다.%s"
                % (CONFIRM_MARK, role, MANUAL_ROLE, role, role, h_note, d,
                   "" if role in AUTHORITY_ROLES else
@@ -1234,7 +1273,10 @@ def find_ack(role, since=None):
 def record_job(role, decision, detail, by=""):
     """개정 루프 행위 기록 — `decision` 은 marked·declined·raised·applied·rejected·returned.
     prj3#Issue946 — 실행 주체를 남긴다: `by`(봇)가 있으면 owner·payload.by 가 그 봇이다. 없으면(사람 세션·tick)
-    종전 owner 값 그대로. applied·rejected 는 원장 집계 창의 role 기준선이다(`ledger_baselines`, prj3#Issue943)."""
+    owner `human` — kind `fbot%` 는 owner 를 bot FK 로 읽는데(fbot-state `JOB_OWNER_KIND_EXPR`) 사람 세션은 봇이 아니라
+    종전 `fbot-lead` 를 박으면 그 봇이 없는 원장에서 `FOREIGN KEY constraint failed` 였다(prj3#Issue1197 — 3f506f9b 이후 FK ON).
+    사람 owner 는 `human` 이 가르고 owner_kind `human`·owner_id NULL 이 된다(prj3#Issue1104와 같은 규칙).
+    applied·rejected 는 원장 집계 창의 role 기준선이다(`ledger_baselines`, prj3#Issue943)."""
     c = connect(REGISTRY_DB)
     now = int(time.time())
     jid = "fbotman-%d-%s" % (now, os.urandom(4).hex())
@@ -1247,7 +1289,7 @@ def record_job(role, decision, detail, by=""):
               (jid, None, "fbot_manual_review", "done",
                json.dumps(payload, ensure_ascii=False),
                json.dumps({"detail": detail}, ensure_ascii=False),
-               0, by or "fbot-lead", None, None, now))
+               0, by or "human", None, None, now))
     c.commit()
     c.close()
     return jid
@@ -1381,7 +1423,7 @@ def _submit_decline(role, by, reason):
         die("role=%s 의 결정 요청이 이미 총괄 인박스에 있다" % role)
     marked = bool(AUTHOR_RE.search(read_text(d)))
     msg = ("%s — role: %s. 반려 상신(C 등급 총괄 전결, prj3#Issue946) — 본사 팀장 %s 가 매뉴얼핀봇에 배분하지 "
-           "않기로 했다: %s (초안 %s · 작성 표지 %s). 반려: `~/.claude/hooks/fbot-manual-review.py reject --role %s "
+           f"않기로 했다: %s (초안 %s · 작성 표지 %s). 반려: `{HOOKS_GUIDE}/fbot-manual-review.py reject --role %s "
            "--by <총괄 bot_id> --reason \"…\"`(draft 삭제) · 방향은 맞고 고칠 것이 있으면 반송: `reject --role %s "
            "--by <총괄 bot_id> --return --reason \"…\"`(draft 보존 → 매뉴얼핀봇 재배분). 반영(`apply --by`)은 작성 "
            "표지 있는 draft 만 된다. 여러 role 에 같은 신호면 배선 이슈 1건이다. "
@@ -1418,14 +1460,14 @@ def cmd_submit(args):
         # prj3#Issue757_1 — 권한 경계 role 도 상신은 총괄에게(봇의 H 는 총괄이 상신한다 — decision-authority).
         #   다만 결정 요청이 아니라 «사람에게 올리라» 요청이다: 총괄 전결(`apply --by`)은 verify_decider 가 거부한다
         msg = ("%s — role: %s. 사람 결정 요청(H 방침 — 권한 경계 매뉴얼이라 총괄 전결 불가) — 매뉴얼핀봇 %s 가 "
-               "본문을 썼다(초안 %s). 총괄은 `~/.claude/hooks/fbot-manual-review.py needs-human --role %s "
+               f"본문을 썼다(초안 %s). 총괄은 `{HOOKS_GUIDE}/fbot-manual-review.py needs-human --role %s "
                "--by <총괄 bot_id>` 로 mq `[컨펌] [H:방침]` 에 올린다(결정 묶음에 섞지 말 것 — ACK 매칭 형식). "
                "사람 승인 = 결속 없는 세션의 `apply --role %s`(별도 ACK 불요, prj3#Issue1051)로 반영된다. 본문 수정은 총괄 몫이 아니다. "
                "권한표: ~/.claude/_doc_arch/decision-authority.md"
                % (CONFIRM_MARK, role, author, d, role, role))
     else:
         msg = ("%s — role: %s. 결정 요청(C 등급 총괄 전결) — 매뉴얼핀봇 %s 가 본문을 썼다(초안 %s). "
-               "반영: `~/.claude/hooks/fbot-manual-review.py apply --role %s --by <총괄 bot_id> --reason \"…\"` · "
+               f"반영: `{HOOKS_GUIDE}/fbot-manual-review.py apply --role %s --by <총괄 bot_id> --reason \"…\"` · "
                "반려: `reject --role %s --by <총괄 bot_id> --reason \"…\"`(draft 삭제) · 반송: `reject --role %s "
                "--by <총괄 bot_id> --return --reason \"…\"`(draft 보존 — 사유를 머리에 붙여 매뉴얼핀봇 재배분, prj3#Issue948). "
                "본문 수정은 총괄 몫이 아니다 — 고칠 것이 있으면 반송 사유에 적는다. "
@@ -1439,12 +1481,21 @@ def cmd_submit(args):
     return 0
 
 
-def _mq_confirm(message, bot=""):
+def _mq_confirm(message, bot="", title=None, ask=None, options=None):
     """mq `[컨펌]` 등록 — helper **호출만**(큐 직접 Write 금지). 반환 mq id. `[H:분류]` 판정은 helper 게이트(exit 5)가 한다.
     bot 이 있으면 `source=<bot>@<cwd 이름>`·`--from-bot` — hub «사람 결정 대기»(prj1#Issue570)가 그 봇 카드에 싣는다
     (fbot-inbox `_mq_confirm` 과 같은 귀속 규약. 그 함수를 빌리지 않는 것은 subprocess 를 함수 안에서 import 해서 —
-    이 모듈의 subprocess 대역이 닿지 않아 테스트가 실 mq 에 쓰게 된다)."""
-    cmd = [MQ_ENQUEUE, "--message", message, "--due", "+0d"]
+    이 모듈의 subprocess 대역이 닿지 않아 테스트가 실 mq 에 쓰게 된다).
+    title(≤64)·ask(≤140)·options 는 hub 결정 카드 구조 필드(prj3#Issue1211) — 주면 hub 가 message 휴리스틱 대신 쓴다.
+    길이·짝 검증은 helper 가 한다(한 곳). 생략하면 옛 항목과 같다."""
+    cmd = [MQ_ENQUEUE, "--message", message, "--due", "+0d",
+           # prj3#Issue1322_3 — confirm_struct=require 는 [컨펌] 에 수명 주인(anchor)을 요구한다. 매뉴얼 개정안은 원천 이슈·Req 가 없는
+           #   방침 결정이라 사유를 명시한다(항목에 anchor_none 으로 남는다)
+           "--no-anchor", "매뉴얼 개정안 결정 — 원천 이슈·Req 없음(draft 파일이 주인)"]
+    if title is not None:
+        cmd += ["--title", title, "--ask", ask or ""]
+        if options is not None:
+            cmd += ["--options", json.dumps(options, ensure_ascii=False)]
     if bot:
         cmd += ["--source", "%s@%s" % (bot, os.path.basename(os.getcwd()) or "fbot"), "--from-bot", bot]
     p = subprocess.run(cmd, capture_output=True, text=True)
@@ -1491,16 +1542,42 @@ def cmd_needs_human(args):
                 "(본사 팀장 `submit` → 총괄 `needs-human --by`)" % why)
     who = ("매뉴얼핀봇 %s 가 본문을 썼다" % author) if author else "비봇 세션이 draft 를 직접 썼다(작성 표지 없음)"
     msg = ("[컨펌] [H:방침] %s — role: %s. 권한 경계 매뉴얼이라 사람 결정 — %s(초안 %s). "
-           "승인 = 결속 없는 세션(VSCode·터미널 Claude, jm4)에 «%s 승인» 이라고 말하거나 `~/.claude/hooks/fbot-manual-review.py apply --role %s` — 별도 ACK 불요(apply 가 직접 ACK), "
+           f"승인 = 결속 없는 세션(VSCode·터미널 Claude, jm4)에 «%s 승인» 이라고 말하거나 `{HOOKS_GUIDE}/fbot-manual-review.py apply --role %s` — 별도 ACK 불요(apply 가 직접 ACK), "
            "반려 시 `reject --role %s --reason \"…\"`(고칠 것이 있으면 `--return` — draft 보존·매뉴얼핀봇 재배분). "
            "정본은 승인 전까지 무변경. draft-sha256: %s"
            % (CONFIRM_MARK, role, who, d, role, role, role, draft_sha(d)))
-    mid = _mq_confirm(msg, by)
+    mid = _mq_confirm(msg, by, title="%s 매뉴얼 개정 승인" % role,
+                      ask="권한 경계 매뉴얼 %s 의 개정 초안을 승인해 정본에 반영할까?" % role,
+                      options=[{"label": "승인(apply)", "recommended": True}, {"label": "반려(reject)"}])
     if rid:
         close_request(rid, "사람 상신", "mq %s" % mid, by)
     record_job(role, "raised", "mq=%s by=%s" % (mid, by or "비봇 세션"), by=by)
     print("✅ %s → mq [컨펌] [H:방침] %s (%s) — 결속 없는 세션의 `apply --role %s` 가 승인(별도 ACK 불요)" % (role, mid, who, role))
     return 0
+
+
+# prj3#Issue1405 — revisions note 상한. 종전엔 apply 두 곳이 `[:120]` 로 하드 슬라이스해 결정 근거가 문장 중간에서
+#   끊겼다(fileops·advisor 실측). revisions 는 주입본·상한(MANUAL_MAX_CHARS)에서 빠지므로(prj3#Issue767) 출근 비용이
+#   없다 — 이 값은 «파일에 남는 이력 한 줄 길이» 만 정한다. 300 = record_decision detail 상한(`[:300]`)과 같은 값이라
+#   daily «대신 결정한 것» 과 이력이 같은 분량의 근거를 담는다. 전문은 mq 칸의 결정 id(전결 event·ACK)로 추적된다.
+NOTE_MAX = 300
+
+
+def clip_note(text, limit=None):
+    """revisions note 단일 절단 헬퍼 — 한 줄로 만들고, 상한 초과 시 어절 경계에서 끊어 말줄임(`…`)으로 끝낸다.
+
+    상한 이내는 그대로. 초과이면 결과 길이 ≤ limit(말줄임 포함). 어절 경계가 없는(공백 없는) 긴 글은 글자 단위로 끊는다."""
+    limit = NOTE_MAX if limit is None else limit
+    t = " ".join(str(text).split())
+    if len(t) <= limit:
+        return t
+    cut = t[:limit - 1]
+    # 끊은 자리가 어절 중간이면(바로 뒤 글자가 공백이 아니면) 마지막 공백까지 물린다 — 앞 절반 이상 남을 때만
+    if not t[limit - 1].isspace():
+        sp = cut.rfind(" ")
+        if sp >= (limit - 1) // 2:
+            cut = cut[:sp]
+    return cut.rstrip() + "…"
 
 
 def append_revision(text, entry):
@@ -1567,7 +1644,7 @@ def cmd_apply(args):
         rid = verify_decider(by, role, reason)
         author = draft_author(role)             # prj3#Issue757 T12 — 본문은 매뉴얼핀봇이 쓴 것이어야 한다
         preview = append_revision(canonical_body(read_text(d)),
-                                  {"date": today(), "mq": "-", "note": ("총괄 전결(%s): %s" % (by, reason))[:120]})
+                                  {"date": today(), "mq": "-", "note": clip_note("총괄 전결(%s): %s" % (by, reason))})
         check_cap(m, preview)
         eid, ts = record_decision(by, role, "반영", reason)
         ack = {"acked": True, "id": eid, "ack_ts": ts, "ack_note": "총괄 전결(%s): %s" % (by, reason)}
@@ -1614,7 +1691,7 @@ def cmd_apply(args):
                 % (stale.get("id"), stale.get("ack_ts"), draft_ts)) if stale else ""))
     new = canonical_body(read_text(d))          # prj3#Issue948 — 반송 블록도 정본에 남기지 않는다
     new = append_revision(new, {"date": today(), "mq": ack.get("id") or "?",
-                                "note": (ack.get("ack_note") or "승인 반영").replace("\n", " ")[:120]})
+                                "note": clip_note(ack.get("ack_note") or "승인 반영")})
     write_canonical(m, new, ack)
     os.remove(d)
     if rid:
@@ -1623,8 +1700,8 @@ def cmd_apply(args):
     seen = touch_origin_seen(role)
     print("✅ %s 정본 반영 (승인 %s · %s) · draft 삭제 · job 원장 %s%s"
           % (role, ack.get("id"), ack.get("ack_ts"), jid,
-             (" · origin_seen→%s" % seen) if seen else ""))
-    return 0
+             (" · origin_seen→%s" % seen) if seen else ""))   # 정본 반영은 여기서 확정 — 정의 실패가 이 메시지를 삼키면 안 된다
+    return apply_agentdef_hook(role)        # Issue1248 B — 직능 정의 생성물 재생성 훅 (대상 아니면 0)
 
 
 def _send_redispatch(lead, role, reason, by, d):
@@ -1637,8 +1714,8 @@ def _send_redispatch(lead, role, reason, by, d):
         return ("open", rid0)
     msg = ("%s — role: %s. 반송 재배분 요청(prj3#Issue948) — %s 이 반송했다: %s. draft 는 보존됐다(%s · 머리에 "
            "반송 사유) — 정본을 다시 복사하지 말고 **이 draft 위에서** 사유대로 고친다. 매뉴얼핀봇 배분: "
-           "`python3 ~/.claude/hooks/fbot-lead.py dispatch --by <나> --role %s --cwd ~/.claude --topic "
-           "\"매뉴얼 반송 %s — draft 위에서 수정\"` → 완료 수령 후 `~/.claude/hooks/fbot-manual-review.py submit "
+           f"`python3 {HOOKS_GUIDE}/fbot-lead.py dispatch --by <나> --role %s --cwd ~/.claude --topic "
+           f"\"매뉴얼 반송 %s — draft 위에서 수정\"` → 완료 수령 후 `{HOOKS_GUIDE}/fbot-manual-review.py submit "
            "--role %s --by <나>` 로 다시 상신."
            % (CONFIRM_MARK, role, by or "사람(비봇 세션)", reason, d, MANUAL_ROLE, role, role))
     try:
@@ -1706,7 +1783,7 @@ def cmd_reject(args):
               "origin_seen 불변" % (role, note, jid, reason))
         if st == "failed":
             print("❌ 재배분 요청 적재 실패(role=%s): %s — 반송·결정 기록은 끝났다. 본사 팀장 %s 에게 직접 알린다: "
-                  "`python3 ~/.claude/hooks/fbot-inbox.py send --to %s --kind manual-review --body \"role: %s. 반송 재배분 요청 — draft 위에서\"`"
+                  f"`python3 {HOOKS_GUIDE}/fbot-inbox.py send --to %s --kind manual-review --body \"role: %s. 반송 재배분 요청 — draft 위에서\"`"
                   % (role, val, lead, lead, role))
             return 2
         return 0
@@ -1726,7 +1803,236 @@ def cmd_inject(args):
         die("inject: --role 또는 --file 필요")
     if not os.path.exists(p):
         die("매뉴얼 없음: %s" % p)
-    sys.stdout.write(injected_text(read_text(p)))
+    text = read_text(p)
+    ad = getattr(args, "agent_def", None)
+    if ad and os.path.exists(ad):
+        dtext, want = read_text(ad), manual_body_sha(text)
+        # 생략은 frontmatter 값·본문 재계산·현재 매뉴얼 주입본 sha 가 **셋 다** 같을 때만 (M4(2))
+        if _def_sha(dtext) == want and _def_body_sha(dtext) == want:
+            sys.stderr.write("manual-via-agentdef\n")     # 정의 본문이 이미 실었다 — 이중 주입 생략 (Issue1248 B)
+            return 0
+        sys.stderr.write("agentdef-stale\n")              # 낡은 정의 — 매뉴얼 파일이 이긴다
+    sys.stdout.write(injected_text(text))
+    return 0
+
+
+# ── 직능 Agent 정의 생성물 (prj3#Issue1248 B 단계 1) ─────────────────────────
+#   정본 = 매뉴얼(native·skill 직능). `agents/fbot-<role>.md` 는 생성물 — 본문 = 매뉴얼 주입본, 직접 편집 금지.
+#   생성 대상 판정 단일 지점 = fbot-org.role_agentdef(카탈로그 agentdef=true · 아카이브 아님 · agent 출처 아님).
+#   설계 정본: _doc_arch/fbot-arch/01-terms-org.md «정의 정본 형태» · 집행 lint: test-fbot-native-lint.py C9 · test-fbot-agent-def.py
+
+DEF_SHA_RE = re.compile(r"^fbot-manual-sha:\s*([0-9a-f]{16})\s*$", re.M)
+DEF_PREFIX = "fbot-"
+
+
+def _org_mod():
+    """fbot-org.py 를 모듈로 로드한다 — `role_agentdef`·`catalog_attrs` 판정의 단일 지점을 빌려 쓴다(복제 금지)."""
+    if "fbot_org_agentdef" in sys.modules:
+        return sys.modules["fbot_org_agentdef"]
+    spec = importlib.util.spec_from_file_location(
+        "fbot_org_agentdef", os.path.join(os.path.dirname(os.path.abspath(__file__)), "fbot-org.py"))
+    m = importlib.util.module_from_spec(spec)
+    sys.modules["fbot_org_agentdef"] = m
+    spec.loader.exec_module(m)
+    return m
+
+
+def scar_root():
+    return os.environ.get("FBOT_SCAR_ROOT") or os.path.join(HOME, ".claude")
+
+
+def agentdef_dir():
+    return os.path.join(scar_root(), "agents")
+
+
+def agentdef_path(role):
+    return os.path.join(agentdef_dir(), "%s%s.md" % (DEF_PREFIX, role))
+
+
+def _body_of(text):
+    """출근 주입본의 frontmatter 뒤 본문 — 정의 본문과 sha 의 단일 원천(render·inject·check 가 이 값을 쓴다)."""
+    inj = injected_text(text)
+    _, off = parse_frontmatter(inj)
+    body = inj[off:]
+    return body if body.endswith("\n") else body + "\n"
+
+
+def _sha16(body):
+    return hashlib.sha256(body.encode("utf-8")).hexdigest()[:16]
+
+
+def manual_body_sha(text):
+    return _sha16(_body_of(text))
+
+
+def _def_sha(text):
+    m = DEF_SHA_RE.search(text)
+    return m.group(1) if m else None
+
+
+def _is_generated_def(text):
+    """직능 정의 파일이 생성물인가 — 생성물 표지(`fbot-manual-sha` 줄)의 유무가 판정 단일 지점 (Issue1248 B L2 · Issue1251).
+    표지 없는 파일 = 사람이 쓴 수기 파일: sync 는 덮어쓰지 않고, prune·set-agentdef off 는 지우지 않는다."""
+    return _def_sha(text) is not None
+
+
+def _def_body_sha(text):
+    """정의 파일 본문(frontmatter 뒤)의 sha — frontmatter 값과 별개로 **본문을 다시 계산**한다 (M4(2): 본문 변조 검출)."""
+    _, off = parse_frontmatter(text)
+    body = text[off:]
+    return _sha16(body if body.endswith("\n") else body + "\n")
+
+
+def catalog_label(role):
+    return (_org_mod().catalog_attrs().get(role) or {}).get("label") or role
+
+
+def render_agentdef(role):
+    """직능 정의 본문 — frontmatter(name·description·fbot-role·fbot-generated·fbot-manual-sha) + 매뉴얼 주입본 본문.
+    frontmatter 에 model·permissionMode·memory·tools·hooks 를 싣지 않는다 (C9·C6 · 단계 1 은 tools·hooks 도 제외)."""
+    m = manual_path(role)
+    if not os.path.exists(m):
+        die("정의 생성 불가 — 매뉴얼 없음: %s" % m)
+    text = read_text(m)
+    return "\n".join([
+        "---",
+        "name: %s%s" % (DEF_PREFIX, role),
+        "description: 배분 전용·직접 선택 금지 — %s. 팀장 배분(fbot-lead dispatch)으로만 기동한다" % catalog_label(role),
+        "fbot-role: %s" % role,
+        "fbot-generated: data/fbot/manuals/%s.md · data/fbot/icons/catalog.yml 의 생성물 — 직접 편집 금지 · 재생성 fbot-manual-review.py agentdef sync" % role,
+        "fbot-manual-sha: %s" % manual_body_sha(text),
+        "---",
+    ]) + "\n" + _body_of(text)
+
+
+def agentdef_roles():
+    """정의를 가져야 하는 직능 — 판정 단일 지점(fbot-org.role_agentdef) 을 카탈로그 전체에 건다."""
+    org = _org_mod()
+    return sorted(r for r in org.catalog_attrs() if org.role_agentdef(r))
+
+
+def agentdef_files():
+    """디스크의 `agents/fbot-*.md` → {role: 경로}."""
+    out = {}
+    for p in glob.glob(os.path.join(agentdef_dir(), DEF_PREFIX + "*.md")):
+        out[os.path.basename(p)[len(DEF_PREFIX):-3]] = p
+    return out
+
+
+def write_agentdef(path, text):
+    """직능 정의 쓰기 — `agents/fbot-*.md` 가 아니면 **예외**. 정본 매뉴얼·다른 agent 정의에 닿을 방법이 없다."""
+    name = os.path.basename(path)
+    if not (name.startswith(DEF_PREFIX) and name.endswith(".md")) \
+            or os.path.dirname(os.path.abspath(path)) != os.path.abspath(agentdef_dir()):
+        die("하드 가드 위반: 직능 정의 이외 경로 쓰기 시도 — %s" % path)
+    _atomic_write(path, text)
+
+
+def agentdef_check():
+    """위반 목록(문자열). 빈 목록 = 통과. 재생성 필요 = 디스크 ≠ render · 정의 없음 · orphan(직능 정의가 아닌 fbot-*.md)."""
+    viol = []
+    want = set(agentdef_roles())
+    for role in sorted(want):
+        try:
+            text = render_agentdef(role)
+        except FbotError as e:
+            viol.append("%s: %s" % (role, e))
+            continue
+        p = agentdef_path(role)
+        if not os.path.exists(p):
+            viol.append("%s: 정의 없음 — agentdef sync 로 생성" % role)
+        elif read_text(p) != text:
+            if _is_generated_def(read_text(p)):
+                viol.append("%s: 재생성 필요 — 손편집 또는 매뉴얼 개정 누락 (agentdef sync)" % role)
+            else:
+                viol.append("%s: 수기 파일 — 생성물 표지 없음 · sync 는 덮어쓰지 않는다(치운 뒤 agentdef sync)" % role)
+    for role, p in sorted(agentdef_files().items()):
+        if role not in want:
+            viol.append("%s: orphan — 직능 정의 아님(agentdef 꺼짐·아카이브·agent 출처) · agentdef sync --prune 으로 제거" % role)
+    return viol
+
+
+def _catalog_flags_agentdef(role):
+    """apply 재생성 훅의 **사전 거름** — 카탈로그 원문에 `agentdef=true` 가 없으면 대상이 아니다 (M3).
+    판정이 아니다(참 판정은 fbot-org.role_agentdef 가 한다). 거름이 org 모듈 적재를 대상 직능에만 허용한다.
+    카탈로그를 못 읽으면 True(판정 경로로 넘긴다 — 모르면 막지 않는다)."""
+    cat = os.environ.get("FBOT_CATALOG") or os.path.join(
+        os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "data", "fbot", "icons", "catalog.yml")
+    try:
+        text = read_text(cat)
+    except OSError:
+        return True
+    for ln in text.splitlines():
+        if ln.split(":", 1)[0].strip() == role and "agentdef=true" in ln.split():
+            return True
+    return False
+
+
+def apply_agentdef_hook(role):
+    """apply 끝의 정의 재생성 훅 (M3). 정본 반영 메시지는 호출자가 이미 냈다 — 여기서 실패해도 정본은 반영된 상태다.
+    대상 아님 → 0 (org 모듈 미적재) · 대상 → 정의 재생성, 실패는 stderr 안내 + 1."""
+    if not _catalog_flags_agentdef(role):
+        return 0
+    try:
+        acts = agentdef_sync(role)
+    except (Exception, SystemExit) as e:  # noqa: BLE001
+        sys.stderr.write("⚠️ %s 정본 반영 완료·정의 재생성 실패 → agentdef sync --role %s 필요 (%s)\n" % (role, role, e))
+        return 1
+    if any(a.get("role") == role and str(a.get("action", "")).startswith("건너뜀") for a in acts):
+        sys.stderr.write("⚠️ %s 정본 반영 완료·정의 미갱신 — 수기 파일이 있어 덮어쓰지 않았다(치운 뒤 agentdef sync --role %s)\n" % (role, role))
+        return 1
+    return 0
+
+
+def agentdef_sync(role=None, prune=False):
+    """정의 생성·정리 — 생성 대상만 render 로 쓴다(같으면 무변경). prune 은 고아를 지운다(role 지정 시 그 직능만).
+    apply 가 자기 직능에 대해 부른다(재생성 훅). 반환 = 행동 목록."""
+    os.makedirs(agentdef_dir(), exist_ok=True)
+    want = set(agentdef_roles())
+    acts = []
+    for r in ([role] if role else sorted(want)):
+        if r not in want:
+            continue
+        text = render_agentdef(r)
+        p = agentdef_path(r)
+        cur = read_text(p) if os.path.exists(p) else None
+        if cur == text:
+            acts.append({"role": r, "action": "유지"})
+        elif cur is not None and not _is_generated_def(cur):
+            # Issue1251 — 수기 파일(표지 없음)은 덮어쓰지 않는다. 나머지 직능은 계속한다
+            acts.append({"role": r, "action": "건너뜀(수기 파일 — 덮어쓰지 않음 · 치운 뒤 sync)"})
+        else:
+            write_agentdef(p, text)
+            acts.append({"role": r, "action": "생성·갱신"})
+    if prune:
+        for r, p in sorted(agentdef_files().items()):
+            if r in want or (role and r != role):
+                continue
+            if not _is_generated_def(read_text(p)):   # 수기 파일 — 지우지 않는다 (L2)
+                acts.append({"role": r, "action": "건너뜀(수기 파일 — 생성물 표지 없음 · 사람이 제거)"})
+                continue
+            os.remove(p)
+            acts.append({"role": r, "action": "제거(orphan)"})
+    return acts
+
+
+def cmd_agentdef(args):
+    if args.action == "render":
+        if not args.role:
+            die("agentdef render: --role 필요")
+        sys.stdout.write(render_agentdef(args.role))
+        return 0
+    if args.action == "sync":
+        acts = agentdef_sync(args.role, prune=args.prune)
+        print(json.dumps({"ok": True, "actions": acts}, ensure_ascii=False, indent=2))
+        return 0
+    viol = agentdef_check()
+    if viol:
+        print("❌ agentdef 위반 %d건" % len(viol))
+        for v in viol:
+            print("  - %s" % v)
+        return 1
+    print("✅ agentdef 0 위반 (정의 %d건)" % len(agentdef_roles()))
     return 0
 
 
@@ -1825,7 +2131,15 @@ def main():
 
     p = sub.add_parser("inject", help="출근 주입본 출력 — frontmatter revisions: 제외 (prj3#Issue767)")
     p.add_argument("--role"); p.add_argument("--file")
+    p.add_argument("--agent-def", dest="agent_def", default=None,
+                   help="직능 정의 파일 — fbot-manual-sha 가 같으면 빈 출력(이중 주입 생략, Issue1248 B)")
     p.set_defaults(fn=cmd_inject)
+
+    p = sub.add_parser("agentdef", help="직능 Agent 정의 생성물 — render·sync·check (prj3#Issue1248 B)")
+    p.add_argument("action", choices=("render", "sync", "check"))
+    p.add_argument("--role"); p.add_argument("--prune", action="store_true",
+                                             help="sync — 대상 밖 fbot-*.md(orphan) 를 지운다")
+    p.set_defaults(fn=cmd_agentdef)
 
     p = sub.add_parser("index", help="매뉴얼 파일 → learn.db 파생 색인")
     p.add_argument("--role"); p.add_argument("--force", action="store_true")

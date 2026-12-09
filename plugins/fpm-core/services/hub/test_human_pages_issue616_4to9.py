@@ -192,7 +192,7 @@ check("_fbot_task_line: topic 폴백 — 규약 꼬리·잘림 안내 제거", "
 check("_fbot_task_line: 빈 값", server._fbot_task_line("", "") == "")
 check("_fbot_task_line: 규약 없는 평문 그대로", server._fbot_task_line("평범한 작업", None) == "평범한 작업")
 board_src = server._FBOT_BOARD_JS if hasattr(server, "_FBOT_BOARD_JS") else None
-page = open(os.path.join(HERE, "server.py"), encoding="utf-8").read()
+page = "".join(open(_p, encoding="utf-8").read() for _p in [os.path.join(HERE, "server.py")] + sorted(__import__("glob").glob(os.path.join(HERE, "hub_page_*.py"))))
 check("fbot-map: 용어 도움말 접이식", 'id="fb-glossary"' in page and "<details" in page[page.find('id="fb-glossary"') - 200:page.find('id="fb-glossary"') + 40])
 for term in ("교착", "공석", "인박스", "하위 진행 중", "결속"):
     i = page.find('id="fb-glossary"')

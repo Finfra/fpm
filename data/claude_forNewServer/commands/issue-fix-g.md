@@ -38,7 +38,7 @@ grep -n "^#\{2,3\} Issue{번호}:" Issue.md
 - 플랫폼별 이슈 카테고리 분류 (각 `-m`/`-w` 커맨드 참조)
 - **TDD 룰 로드** (Issue694·695): [`tdd-playlist-rules.md`](../_doc_arch/rules-ondemand/tdd-playlist-rules.md) 를 **Read** 한다 — 재생목록 유무와 무관하게 «TDD 기본 적용» 판정(2단계)에 쓴다
 - **TDD 재생목록 확인** (Issue694): 작업 대상 repo 에 `tdd/playlist.md` 가 있으면 목록을 먼저 본다 — 이번 변경이 건드리는 행과 그 실행 열을 정한다. 없으면 건너뜀(새로 만들지 않음)
-- **실행 머신 판정** (Issue771): `bash ~/.claude/sh/fapp-test-host.sh for "$(git rev-parse --show-toplevel)"` — `jma`·`jm4` 면 fApp 이다. red·green 을 그 머신에서 보고(절차 [`/issue-closer-m`](issue-closer-m.md) «TDD 실행 머신»), 종결 게이트도 같은 지점을 읽는다
+- **실행 머신 판정** (Issue771): `bash ~/.claude/sh/fapp-test-host.sh for "$(git rev-parse --show-toplevel)"` — `jma`·`jm4` 면 fApp 이다. red·green 을 그 머신에서 보고(절차 [`/issue-closer-m`](issue-closer-m.md) «TDD 실행 머신»), 종결 게이트도 같은 지점을 읽는다. `jma`·`jm4` 이고 repo 에 `data/exec.yml` 이 있으면 red·green 은 `jexec test` 로 돌린다(Issue984 — `/dev-m`·`/issue-fix-m` 과 같은 실행기)
 
 ### 2. 구현
 
@@ -47,6 +47,7 @@ grep -n "^#\{2,3\} Issue{번호}:" Issue.md
 - **기능 추가면 성질 행 추가** (Issue694): 재생목록이 있고 새 성질이 검증 가능하면 행을 추가한다. 검증 불가능한 성질은 적지 않는다
 - 코드 수정 (green 까지 → refactor)
 - **구현 루프 외주** (prj3#Issue779_9): 📗·📙 이슈이고 테스트 러너가 있으면 red 테스트를 쓴 뒤 **구현·green 반복은 [codex-patcher](../agents/codex-patcher.md) 에 맡긴다**(격리 worktree → patch). 메인은 patch 와 red→green 증거만 검토해 적용한다 — 편집·실행 반복이 codex 쿼터로 간다. 📕·출고 직전·2원 구조 변경은 직접 진행. 파일 3개 이상 기계적 변경(이름·경로·형식)은 [codex-migrator](../agents/codex-migrator.md). 표: [outer-agent.md](../_doc_arch/outer-agent.md) §11
+    - 경로 판정은 정책 한 곳(prj3#Issue863_1·863_3): `python3 ~/.claude/hooks/lib/selection.py select --kind agent.situation --ctx '{"task":"impl","test_runner":true,"files":<수정 파일 수>,"summary":"<이슈 제목>"}'` → `route`(codex-patcher·codex-migrator·main). 기계적 변경이면 `"task":"edit","mechanical":true`. 지금은 shadow — `route` 는 정적 규칙 결과이고 Jev 판정은 기록만 남는다. codex 가용성(쿼터·`/codex --off`)은 라벨을 고른 뒤 게이트가 따로 본다
 - 커밋 메시지: `Fix: Issue[번호] [제목]`
 
 ### 3. 검증
@@ -100,7 +101,7 @@ grep -n "^#\{2,3\} Issue{번호}:" Issue.md
 
 # Opus 4.8 실행 제약
 
-공통 제약은 [`~/.claude/rules/opus-4-8-execution-rules.md`](../rules/opus-4-8-execution-rules.md) 참조.
+공통 제약은 [`~/.claude/rules/execution-rules.md`](../rules/execution-rules.md) 참조.
 
 요지:
 * 단계별 종료 조건을 명시, 무한 루프 금지

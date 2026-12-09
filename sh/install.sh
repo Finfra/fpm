@@ -3,6 +3,7 @@
 #
 # 동작:
 #   1. <repo>/sh/fpm.sh 부트스트랩을 ~/.zshrc 에서 source (FPM_BASE export + 마커 가드 — 중복 방지)
+#      + 번들 bin 을 PATH 에 노출(`$FPM_BASE/plugins/fpm-core/bin` — fpm-do, Issue692 P4). 구 블록은 PATH 줄만 보강
 #   2. ~/.info/__pmBasePath.txt 생성 → <repo>/projects
 #   3. projects/ 스캐폴드 (없으면 생성)
 #   4. 운영 필수 파일 배치: Servers.md / Projects.md / data/hub_setting.yml 부재 시 *_org 예제 복사
@@ -47,6 +48,12 @@ source "$REPO_DIR/sh/fbot-python.sh"
 # `~/.local/bin/claude` 를 못 보고 SCAR·MCP 를 «셸-only» 로 오판해 건너뛴다(jma 실측).
 # shellcheck source=sh/fpm-claude-bin.sh
 source "$REPO_DIR/sh/fpm-claude-bin.sh"
+
+# ── 설치 사전조건 (Issue663_8 PW-5) — Cygwin·CRLF·python 전멸은 설치 전에 멈추고 해결 명령 1줄을 낸다
+#   «설치는 성공, 기능은 죽음» 을 막는 자리라 우회 플래그를 두지 않는다. 판정은 sh/fpm-precheck.sh 한 곳.
+# shellcheck source=sh/fpm-precheck.sh
+source "$REPO_DIR/sh/fpm-precheck.sh"
+fpm_precheck "$REPO_DIR" || exit 1
 
 # ── 아티팩트 SSOT 로드 (install/check 공통) ───────────────────
 MANIFEST="$REPO_DIR/data/install_manifest.sh"
@@ -372,6 +379,30 @@ else
     [[ -f "$HOME/.bashrc" ]] && RC_FILES+=("$HOME/.bashrc")
 fi
 
+# 번들 bin 의 PATH 노출 (Issue692 P4 c) — fpm-do 를 셸에서 직접 치게 한다(플러그인 설치는 PATH 를 건드리지 않는다).
+#   설치 위치 무관: $FPM_BASE 기준 상대 경로를 rc 블록 안에 둔다 → uninstall 이 블록째 지우므로 대칭이다.
+#   값은 data/scar-manifest.yml payloads.plugin.bin_path_rel_repo 와 같아야 한다(scripts/test_bundle_ledger_issue692.sh 가 대조).
+BIN_PATH_REL_REPO="plugins/fpm-core/bin"
+BIN_PATH_LINE='export PATH="$FPM_BASE/'"$BIN_PATH_REL_REPO"':$PATH"'
+
+# 이미 설치된 블록(이 줄이 생기기 전 판)에는 PATH 줄만 보강한다 — 블록 안, FPM_BASE export 바로 아래. 멱등.
+#   rc 가 심볼릭 링크일 수 있어 mv 가 아니라 내용 덮어쓰기(cat >)로 쓴다. 보강 전 백업.
+ensure_bin_path_line() {  # $1=rc 파일
+    local rc="$1" tmp
+    sed -n "\|$MARKER|,\|$MARKER_END|p" "$rc" | grep -qF "$BIN_PATH_REL_REPO" && return 0
+    sed -n "\|$MARKER|,\|$MARKER_END|p" "$rc" | grep -q '^export FPM_BASE=' || return 0   # 알 수 없는 모양의 블록은 건드리지 않는다
+    cp "$rc" "$rc.fpm-backup.$(date +%Y%m%d%H%M%S)"
+    tmp="$(mktemp "${TMPDIR:-/tmp}/fpm-rc.XXXXXX")"
+    PATH_LINE="$BIN_PATH_LINE" awk -v m="$MARKER" -v me="$MARKER_END" '
+        index($0, m)  { inb = 1 }
+        { print }
+        inb && /^export FPM_BASE=/ && !done { print ENVIRON["PATH_LINE"]; done = 1 }
+        index($0, me) { inb = 0 }
+    ' "$rc" > "$tmp" && cat "$tmp" > "$rc"
+    rm -f "$tmp"
+    info "$(basename "$rc") 의 fpm 블록에 번들 bin PATH 추가 ($BIN_PATH_REL_REPO)"
+}
+
 for RC in "${RC_FILES[@]}"; do
     rc_name="$(basename "$RC")"
     if grep -qF "$MARKER" "$RC" 2>/dev/null; then
@@ -393,11 +424,13 @@ for RC in "${RC_FILES[@]}"; do
             rm -f "$RC.fpmtmp"
             warn "$rc_name 의 fpm 블록 경로 갱신: ${cur_base:-<불명>} → $REPO_DIR (원본 백업함)"
         fi
+        ensure_bin_path_line "$RC"
     else
         {
             echo ""
             echo "$MARKER"
             echo "export FPM_BASE=\"$REPO_DIR\""
+            echo "$BIN_PATH_LINE"
             echo "source \"$FUNC_FILE\""
             echo "$MARKER_END"
         } >> "$RC"

@@ -1,0 +1,681 @@
+#!/usr/bin/env python3
+"""projects-attr — 프로젝트 운영 속성 장부 Projects.csv 해석기 (Issue753).
+
+장부 `Projects.csv`(폭 정렬 CSV) 의 단일 진입점. 스키마 `data/projects-attr-schema.yml` 이 열·값 목록·기본값·
+승인 등급을 정하고, 값의 뜻은 prj6 `_doc_arch/project-attribute-scheme.md` 가 정한다. 설계: `_doc_arch/projects-attr.md`
+
+  projects-attr get <id> [col]                     행 전체(col=val 줄당 1개) 또는 값 하나
+  projects-attr set <id> <col>=<val>… [--approved 근거]
+                                                   스키마 검증·잠금·재정렬. H·사람 열(request·release·license·
+                                                   remote→pub·life→archived)은 --approved 없이 거부
+  projects-attr add <id> [<col>=<val>…] [--approved 근거]
+                                                   Projects.md 에 있는 id 의 행 생성 — 스키마 기본값 → kind 기본값 →
+                                                   실태 스캔(tdd/·Request.md·graphify-out/·원격·parent 증거) → 명시값
+  projects-attr init                               장부가 없을 때 Projects.md 행 전부로 생성(스캔 값 + 나머지 ?)
+  projects-attr rm <id>                            행 삭제 (Projects.md 행 삭제와 같은 집행에서)
+  projects-attr mv <old> <new>                     번호 변경·교환 — Projects.md 를 먼저 고친 뒤. parent 참조·name 도 함께
+  projects-attr list [--where col=val]… [--ids]    필터(AND). --ids 는 id 만 줄당 1개
+  projects-attr fmt [--check]                      폭 재정렬·Projects.md 순서 정렬(멱등). --check 는 쓰지 않고 rc 만
+  projects-attr check [--summary]                  선언↔실태 대조(읽기 전용). FAIL 이 있으면 rc 1
+
+rc: 0 정상 / 1 검증·조회 실패(check 는 FAIL 존재) / 2 사용법. 실패는 항상 stderr 사유 + 비0 (침묵 실패 금지).
+$FPM_BASE 기반 (미설정 시 이 파일 위치의 상위). 직접 편집해도 `fmt` + `check` 로 수렴한다.
+"""
+import os
+import re
+import subprocess
+import sys
+import tempfile
+import time
+
+BASE = os.environ.get('FPM_BASE') or os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+CSV = os.path.join(BASE, 'Projects.csv')
+MD = os.path.join(BASE, 'Projects.md')
+SCHEMA = os.path.join(BASE, 'data', 'projects-attr-schema.yml')
+
+ID_RE = re.compile(r'^[0-9]+(?:[a-z][0-9]*)?$')      # 정본: _doc_arch/project-id-scheme.md
+SUFFIX_RE = re.compile(r'^([0-9]+)([a-z])([0-9]*)$')      # 9a → 9 · 9a1 → 9a
+UNSET, NA = '?', '-'
+SEP = ' , '
+
+
+class Fail(Exception):
+    pass
+
+
+class Usage(Exception):
+    pass
+
+
+# ── 스키마 — 이 파일이 쓰는 YAML 부분집합만 읽는다(PyYAML 의존 없음) ─────────────────────
+def _strip_comment(line):
+    q = None
+    for i, ch in enumerate(line):
+        if ch in '\'"':
+            q = None if q == ch else (ch if q is None else q)
+        elif ch == '#' and q is None and (i == 0 or line[i - 1].isspace()):
+            return line[:i]
+    return line
+
+
+def _scalar(s):
+    s = s.strip()
+    if len(s) >= 2 and s[0] == s[-1] and s[0] in '\'"':
+        return s[1:-1]
+    if s in ('true', 'false'):
+        return s == 'true'
+    return int(s) if s.isdigit() else s
+
+
+def _split_top(s):
+    out, depth, cur, q = [], 0, '', None
+    for ch in s:
+        if ch in '\'"':
+            q = None if q == ch else (ch if q is None else q)
+        elif q is None and ch in '[{':
+            depth += 1
+        elif q is None and ch in ']}':
+            depth -= 1
+        if ch == ',' and depth == 0 and q is None:
+            out.append(cur)
+            cur = ''
+        else:
+            cur += ch
+    if cur.strip():
+        out.append(cur)
+    return out
+
+
+def _value(s):
+    s = s.strip()
+    if s.startswith('[') and s.endswith(']'):
+        return [_value(x) for x in _split_top(s[1:-1])]
+    if s.startswith('{') and s.endswith('}'):
+        d = {}
+        for part in _split_top(s[1:-1]):
+            k, _, v = part.partition(':')
+            d[k.strip()] = _value(v)
+        return d
+    return _scalar(s)
+
+
+def _block(lines, i, indent):
+    d = {}
+    while i < len(lines):
+        ind, text = lines[i]
+        if ind < indent:
+            break
+        if ind > indent:
+            raise Fail(f'스키마 들여쓰기 오류: {text!r}')
+        key, _, rest = text.partition(':')
+        if not _:
+            raise Fail(f'스키마 해석 불가: {text!r}')
+        if rest.strip():
+            d[key.strip()] = _value(rest)
+            i += 1
+        elif i + 1 < len(lines) and lines[i + 1][0] > indent:
+            d[key.strip()], i = _block(lines, i + 1, lines[i + 1][0])
+        else:
+            d[key.strip()] = None
+            i += 1
+    return d, i
+
+
+def load_schema():
+    if not os.path.isfile(SCHEMA):
+        raise Fail(f'스키마 없음: {SCHEMA}')
+    lines = []
+    with open(SCHEMA, encoding='utf-8') as f:
+        for raw in f:
+            t = _strip_comment(raw.rstrip('\n')).rstrip()
+            if t.strip():
+                lines.append((len(t) - len(t.lstrip(' ')), t.strip()))
+    s, _ = _block(lines, 0, 0)
+    cols = s.get('columns') or []
+    if cols[:2] != ['id', 'name']:
+        raise Fail('스키마 columns 는 id, name 으로 시작해야 한다')
+    attrs = s.get('attrs') or {}
+    for c in cols[2:]:
+        if c not in attrs:
+            raise Fail(f'스키마 attrs 에 {c} 정의 없음')
+        for k in ('enum', 'approve_to', 'approve_from', 'free_initial'):
+            v = attrs[c].get(k)
+            if v is not None:
+                attrs[c][k] = [str(x) for x in v]
+    s['attrs'] = attrs
+    s['kind_defaults'] = s.get('kind_defaults') or {}
+    return s
+
+
+# ── Projects.md 📋 표 (헤더 명칭으로 열을 찾는다 — Issue530·550) ─────────────────────────
+def load_md():
+    if not os.path.isfile(MD):
+        raise Fail(f'Projects.md 없음: {MD}')
+    rows, cols = [], None
+    with open(MD, encoding='utf-8') as f:
+        for line in f:
+            s = line.strip()
+            if not s.startswith('|'):
+                if cols is not None and rows:
+                    break
+                continue
+            cells = [c.strip() for c in s.strip('|').split('|')]
+            if cols is None:
+                if cells and cells[0] == 'id' and '프로젝트명' in cells and '경로' in cells:
+                    cols = {'name': cells.index('프로젝트명'), 'path': cells.index('경로')}
+                continue
+            if not ID_RE.match(cells[0]):
+                continue
+            path = cells[cols['path']].strip('`').strip() if cols['path'] < len(cells) else ''
+            rows.append({'id': cells[0], 'name': cells[cols['name']],
+                         'path': os.path.normpath(os.path.expanduser(path)) if path else ''})
+    if cols is None:
+        raise Fail('Projects.md 에서 📋 프로젝트 표 헤더(id · 프로젝트명 · 경로)를 못 찾음')
+    return rows
+
+
+# ── 장부 읽기·쓰기 ────────────────────────────────────────────────────────────────────
+def read_csv(schema):
+    if not os.path.isfile(CSV):
+        raise Fail(f'장부 없음: {CSV} — projects-attr init 으로 Projects.md 에서 만든다')
+    with open(CSV, encoding='utf-8') as f:
+        lines = [ln.rstrip('\n') for ln in f if ln.strip()]
+    if not lines:
+        raise Fail('장부가 비어 있다(헤더 없음)')
+    hdr = [c.strip() for c in lines[0].split(',')]
+    if hdr != schema['columns']:
+        raise Fail(f'장부 헤더가 스키마 columns 와 다르다: {hdr}')
+    rows = []
+    for n, ln in enumerate(lines[1:], 2):
+        cells = [c.strip() for c in ln.split(',')]
+        if len(cells) != len(hdr):
+            raise Fail(f'{n}행 칸 수 {len(cells)} ≠ {len(hdr)}: {ln!r}')
+        rows.append(dict(zip(hdr, cells)))
+    return rows
+
+
+def render(schema, rows, order=None):
+    cols = schema['columns']
+    if order:
+        pos = {pid: i for i, pid in enumerate(order)}
+        rows = sorted(rows, key=lambda r: pos.get(r['id'], len(pos)))   # sorted 는 안정 — 고아 행은 끝에 원래 순서
+    table = [cols] + [[r[c] for c in cols] for r in rows]
+    widths = [max(len(t[i]) for t in table) for i in range(len(cols))]
+    out = []
+    for t in table:
+        cells = [v.ljust(widths[i]) for i, v in enumerate(t[:-1])] + [t[-1]]
+        out.append(SEP.join(cells).rstrip())
+    return '\n'.join(out) + '\n'
+
+
+class Lock:
+    """mkdir 잠금 — fcntl 없는 OS(Windows 설치본)에서도 같은 방식. 60 초 넘은 잠금은 낡은 것으로 본다."""
+
+    def __init__(self, path):
+        self.path = path + '.lock'
+
+    def __enter__(self):
+        deadline = time.time() + 10
+        while True:
+            try:
+                os.mkdir(self.path)
+                return self
+            except FileExistsError:
+                try:
+                    if time.time() - os.path.getmtime(self.path) > 60:
+                        os.rmdir(self.path)
+                        continue
+                except OSError:
+                    pass
+                if time.time() > deadline:
+                    raise Fail(f'장부 잠금 대기 초과: {self.path} (다른 쓰기가 진행 중이거나 낡은 잠금)')
+                time.sleep(0.1)
+
+    def __exit__(self, *a):
+        try:
+            os.rmdir(self.path)
+        except OSError:
+            pass
+
+
+def write_csv(text):
+    fd, tmp = tempfile.mkstemp(dir=os.path.dirname(CSV), prefix='.Projects.csv.')
+    with os.fdopen(fd, 'w', encoding='utf-8') as f:
+        f.write(text)
+    os.replace(tmp, CSV)
+
+
+def md_order():
+    try:
+        return [r['id'] for r in load_md()]
+    except Fail:
+        return None
+
+
+# ── 검증 ─────────────────────────────────────────────────────────────────────────────
+def validate(schema, col, val, md_ids, pid):
+    attrs = schema['attrs']
+    if col not in attrs:
+        raise Fail(f'모르는 열: {col} (쓸 수 있는 열: {", ".join(attrs)})')
+    if ',' in val or not val:
+        raise Fail(f'{col}: 빈 값·쉼표는 쓸 수 없다')
+    if val == UNSET:
+        return
+    spec = attrs[col]
+    if spec.get('ref') == 'id':
+        if val != NA and val not in md_ids:
+            raise Fail(f'{col}={val}: 등록 id(Projects.md) 또는 - 만 쓸 수 있다')
+        if val == pid:
+            raise Fail(f'{col}={val}: 자기 자신을 가리킬 수 없다')
+        return
+    if val not in spec.get('enum', []):
+        raise Fail(f'{col}={val}: 스키마 값 목록 밖 — {spec.get("enum")}')
+
+
+def needs_approval(spec, old, new):
+    if old == new or new == UNSET:
+        return False
+    if spec.get('approve_any'):
+        return not (old == UNSET and new in spec.get('free_initial', []))
+    return new in spec.get('approve_to', []) or old in spec.get('approve_from', [])
+
+
+def parse_assigns(args):
+    vals, approved, i = {}, None, 0
+    while i < len(args):
+        a = args[i]
+        if a == '--approved':
+            if i + 1 >= len(args) or not args[i + 1].strip():
+                raise Usage('--approved 에는 승인 근거 문구가 필요하다')
+            approved = args[i + 1]
+            i += 2
+            continue
+        if '=' not in a or a.startswith('-'):
+            raise Usage(f'col=val 형식이 아니다: {a}')
+        k, _, v = a.partition('=')
+        vals[k.strip()] = v.strip()
+        i += 1
+    return vals, approved
+
+
+def gate(schema, pid, changes, approved):
+    """changes: [(col, old, new)] — 승인 필요 전이가 있는데 근거가 없으면 거부."""
+    need = [(c, o, n) for c, o, n in changes if needs_approval(schema['attrs'][c], o, n)]
+    if need and not approved:
+        desc = ', '.join(f'{c} {o}→{n}' for c, o, n in need)
+        raise Fail(f'{pid}: 사람 승인 필요 — {desc}. 승인을 받은 뒤 --approved "<근거>" 로 다시 실행 '
+                   f'(등급: prj6 project-attribute-scheme.md §3 «운영 중 변경»)')
+    if need:
+        print(f'승인 근거 기록: {approved} — 커밋 메시지에 남길 것', file=sys.stderr)
+
+
+# ── 실태 ─────────────────────────────────────────────────────────────────────────────
+def git_remotes(path):
+    if not os.path.exists(os.path.join(path, '.git')):      # 그 repo 자신의 .git 만 — 바깥 repo 원격은 보지 않는다
+        return None
+    p = subprocess.run(['git', '-C', path, 'remote'], capture_output=True, text=True)
+    return [r for r in p.stdout.split() if r] if p.returncode == 0 else None
+
+
+def push_remote(path, remotes):
+    """push 대상 원격 — 원격 **이름**(origin)으로 고르지 않는다(prj6 §2 remote).
+    순서: 유일 원격 → remote.pushDefault → 현재 브랜치 pushRemote·remote → main·master 브랜치 remote.
+    release/* 처럼 upstream 없이 판 브랜치가 흔해 기본 브랜치까지 본다(fSnippet 실측 2026-11-12)."""
+    if len(remotes) == 1:
+        return remotes[0]
+
+    def cfg(key):
+        p = subprocess.run(['git', '-C', path, 'config', '--get', key], capture_output=True, text=True)
+        return p.stdout.strip() if p.returncode == 0 else ''
+
+    p = subprocess.run(['git', '-C', path, 'symbolic-ref', '--short', '-q', 'HEAD'], capture_output=True, text=True)
+    cur = p.stdout.strip()
+    keys = ['remote.pushDefault']
+    if cur:
+        keys += [f'branch.{cur}.pushRemote', f'branch.{cur}.remote']
+    keys += ['branch.main.remote', 'branch.master.remote']
+    for k in keys:
+        v = cfg(k)
+        if v in remotes:
+            return v
+    return None
+
+
+def parent_candidates(row, md_rows):
+    pid, path = row['id'], row['path']
+    ids = {r['id'] for r in md_rows}
+    cands = []
+    m = SUFFIX_RE.match(pid)
+    if m:
+        base = m.group(1) + m.group(2) if m.group(3) else m.group(1)
+        if base in ids:
+            cands.append(base)
+    home = os.path.normpath(os.path.expanduser('~'))
+    if path:
+        for r in md_rows:
+            rp = r['path']
+            if r['id'] == pid or not rp or rp == home or rp in ('/', '.'):
+                continue
+            if path.startswith(rp.rstrip(os.sep) + os.sep) and r['id'] not in cands:
+                cands.append(r['id'])
+    return cands
+
+
+def nearest_parent(row, md_rows):
+    cands = parent_candidates(row, md_rows)
+    if not cands:
+        return NA
+    by_id = {r['id']: r for r in md_rows}
+    return max(cands, key=lambda c: len(by_id[c]['path']))
+
+
+def l1_status(path):
+    f = os.path.join(path, 'CLAUDE.md')
+    if not os.path.isfile(f):
+        return None
+    with open(f, encoding='utf-8', errors='replace') as fh:
+        text = fh.read(8192)
+    m = re.match(r'^---\n(.*?)\n---', text, re.S)
+    if not m:
+        return None
+    s = re.search(r'^status:\s*(\S+)', m.group(1), re.M)
+    return s.group(1).strip('\'"') if s else None
+
+
+def scan(row, vals, md_rows):
+    """실태로 파생되는 값 — add 의 초기값. 명시값은 호출자가 덮는다."""
+    path = row['path']
+    if not path or not os.path.isdir(path):
+        return
+    vals['request'] = 'Y' if os.path.isfile(os.path.join(path, 'Request.md')) else 'N'
+    has_tdd = os.path.isdir(os.path.join(path, 'tdd'))
+    if has_tdd and vals.get('tdd') in ('new', UNSET):
+        vals['tdd'] = 'have'
+    elif not has_tdd and vals.get('tdd') == 'have':
+        vals['tdd'] = 'new'
+    if os.path.isdir(os.path.join(path, 'graphify-out')):
+        vals['index'] = 'graphify'
+    remotes = git_remotes(path)
+    vals['remote'] = UNSET if remotes else NA          # 공개 여부는 gh 실측이 필요해 스캔으로 정하지 않는다
+
+
+# ── 명령 ─────────────────────────────────────────────────────────────────────────────
+def find(rows, pid):
+    for r in rows:
+        if r['id'] == pid:
+            return r
+    raise Fail(f'장부에 {pid} 행 없음')
+
+
+def cmd_get(schema, args):
+    if not args or len(args) > 2:
+        raise Usage('get <id> [col]')
+    r = find(read_csv(schema), args[0])
+    if len(args) == 2:
+        if args[1] not in r:
+            raise Fail(f'모르는 열: {args[1]}')
+        print(r[args[1]])
+    else:
+        for c in schema['columns']:
+            print(f'{c}={r[c]}')
+
+
+def cmd_set(schema, args):
+    if len(args) < 2:
+        raise Usage('set <id> <col>=<val>… [--approved 근거]')
+    pid, (vals, approved) = args[0], parse_assigns(args[1:])
+    if not vals:
+        raise Usage('바꿀 col=val 이 없다')
+    md_ids = {r['id'] for r in load_md()}
+    with Lock(CSV):
+        rows = read_csv(schema)
+        r = find(rows, pid)
+        for c, v in vals.items():
+            validate(schema, c, v, md_ids, pid)
+        gate(schema, pid, [(c, r[c], v) for c, v in vals.items()], approved)
+        r.update(vals)
+        write_csv(render(schema, rows, md_order()))
+
+
+def build_row(schema, md_row, md_rows, vals):
+    """스키마 기본값 → kind 기본값 → 실태 스캔 → parent 증거. (명시값 적용 전 base 를 돌려준다)"""
+    row = {'id': md_row['id'], 'name': md_row['name']}
+    for c, spec in schema['attrs'].items():
+        row[c] = str(spec.get('default', UNSET))
+    kind = vals.get('kind', UNSET)
+    for c, v in (schema['kind_defaults'].get(kind) or {}).items():
+        row[c] = str(v)
+    row['kind'] = kind
+    scan(md_row, row, md_rows)
+    row['parent'] = nearest_parent(md_row, md_rows)
+    return row
+
+
+def cmd_add(schema, args):
+    if not args:
+        raise Usage('add <id> [<col>=<val>…] [--approved 근거]')
+    pid, (vals, approved) = args[0], parse_assigns(args[1:])
+    md_rows = load_md()
+    md = {r['id']: r for r in md_rows}
+    if pid not in md:
+        raise Fail(f'{pid}: Projects.md 에 없는 id — 명부 행을 먼저 만든다(pm-new 1-13)')
+    for c, v in vals.items():
+        validate(schema, c, v, set(md), pid)
+    row = build_row(schema, md[pid], md_rows, vals)
+    # 승인은 «스키마 기본값·실태 스캔이 정한 값» 에서 바꾸는 명시값만 — 실태를 그대로 적는 것은 결정이 아니다
+    gate(schema, pid, [(c, row[c], v) for c, v in vals.items()], approved)
+    row.update(vals)
+    with Lock(CSV):
+        if not os.path.isfile(CSV):
+            init_rows(schema, md_rows, skip={pid})
+        rows = read_csv(schema)
+        if any(r['id'] == pid for r in rows):
+            raise Fail(f'{pid}: 이미 장부에 있다 — 바꾸려면 set')
+        rows.append(row)
+        write_csv(render(schema, rows, [r['id'] for r in md_rows]))
+
+
+def init_rows(schema, md_rows, skip=()):
+    rows = [build_row(schema, r, md_rows, {}) for r in md_rows if r['id'] not in skip]
+    write_csv(render(schema, rows))
+    print(f'장부 생성: {CSV} — {len(rows)}행 (kind 등 판단 칸은 ? — check 의 WARN 으로 드러난다)', file=sys.stderr)
+
+
+def cmd_init(schema, args):
+    """장부가 없는 설치본(공개 fpm·새 머신)에서 자기 Projects.md 로 장부를 만든다 — 예제 복사가 아니라 파생.
+    예제를 복사하면 남의 id 가 들어가 check 가 전부 고아 행 FAIL 이 된다."""
+    if args:
+        raise Usage('init')
+    with Lock(CSV):
+        if os.path.isfile(CSV):
+            raise Fail(f'이미 있다: {CSV} — 행을 더하려면 add')
+        init_rows(schema, load_md())
+
+
+def cmd_rm(schema, args):
+    if len(args) != 1:
+        raise Usage('rm <id>')
+    with Lock(CSV):
+        rows = read_csv(schema)
+        find(rows, args[0])
+        write_csv(render(schema, [r for r in rows if r['id'] != args[0]], md_order()))
+
+
+def cmd_mv(schema, args):
+    """번호 교환·개편(Issue303·528 선례) — Projects.md 의 id 를 먼저 바꾼 뒤 장부 id 와 그 id 를 가리키는 parent 를 함께 옮긴다.
+    교환(a↔b)은 임시 id 없이 `mv a b` 한 번으로 — 두 행이 모두 있으면 맞바꾼다."""
+    if len(args) != 2:
+        raise Usage('mv <old-id> <new-id>')
+    old, new = args
+    md_rows = load_md()
+    md = {r['id']: r for r in md_rows}
+    if new not in md:
+        raise Fail(f'{new}: Projects.md 에 없는 id — 명부의 번호를 먼저 바꾼다')
+    with Lock(CSV):
+        rows = read_csv(schema)
+        find(rows, old)
+        swap = any(r['id'] == new for r in rows)
+        if swap and old not in md:
+            raise Fail(f'{new} 행이 이미 있다 — 교환이면 {old} 도 Projects.md 에 있어야 한다')
+        ren = {old: new, new: old} if swap else {old: new}
+        for r in rows:
+            r['id'] = ren.get(r['id'], r['id'])
+            if r['parent'] in ren:
+                r['parent'] = ren[r['parent']]
+            if r['id'] in md:
+                r['name'] = md[r['id']]['name']
+        write_csv(render(schema, rows, [r['id'] for r in md_rows]))
+
+
+def cmd_list(schema, args):
+    where, ids_only, i = [], False, 0
+    while i < len(args):
+        if args[i] == '--ids':
+            ids_only, i = True, i + 1
+        elif args[i] == '--where' and i + 1 < len(args) and '=' in args[i + 1]:
+            k, _, v = args[i + 1].partition('=')
+            if k not in schema['columns']:
+                raise Fail(f'모르는 열: {k}')
+            where.append((k, v))
+            i += 2
+        else:
+            raise Usage('list [--where col=val]… [--ids]')
+    rows = [r for r in read_csv(schema) if all(r[k] == v for k, v in where)]
+    if ids_only:
+        for r in rows:
+            print(r['id'])
+    else:
+        sys.stdout.write(render(schema, rows))
+
+
+def cmd_fmt(schema, args):
+    """폭 정렬 + Projects.md 순서 + name 사본 갱신. --check 는 정렬만 본다(name 불일치는 check 가 FAIL 로)."""
+    if args not in ([], ['--check']):
+        raise Usage('fmt [--check]')
+    with Lock(CSV):
+        rows = read_csv(schema)
+        if args != ['--check']:                        # rename 뒤 name 사본을 명부 값으로 — 정본은 Projects.md
+            try:
+                names = {r['id']: r['name'] for r in load_md()}
+            except Fail:
+                names = {}
+            for r in rows:
+                r['name'] = names.get(r['id'], r['name'])
+        text = render(schema, rows, md_order())
+        with open(CSV, encoding='utf-8') as f:
+            cur = f.read()
+        if args == ['--check']:
+            if cur != text:
+                print('장부가 정렬돼 있지 않다 — projects-attr fmt', file=sys.stderr)
+                return 1
+            return 0
+        if cur != text:
+            write_csv(text)
+    return 0
+
+
+def cmd_check(schema, args):
+    if args not in ([], ['--summary']):
+        raise Usage('check [--summary]')
+    md_rows = load_md()
+    md = {r['id']: r for r in md_rows}
+    rows = read_csv(schema)
+    out = []
+
+    def emit(kind, pid, col, msg):
+        out.append((kind, f'{kind:<4} {pid:<4} {col:<8} — {msg}'))
+
+    seen = set()
+    for r in rows:
+        pid = r['id']
+        if pid in seen:
+            emit('FAIL', pid, 'id', '중복 행')
+        seen.add(pid)
+        if not ID_RE.match(pid):
+            emit('FAIL', pid, 'id', 'id 문법 위반(project-id-scheme)')
+        if pid not in md:
+            emit('FAIL', pid, 'id', '고아 행 — Projects.md 에 없다')
+            continue
+        if r['name'] != md[pid]['name']:
+            emit('FAIL', pid, 'name', f'Projects.md 는 {md[pid]["name"]!r} — 이름 정본은 Projects.md')
+        for c in schema['attrs']:
+            v = r[c]
+            if v == UNSET:
+                emit('WARN', pid, c, '? 미정')
+                continue
+            try:
+                validate(schema, c, v, set(md), pid)
+            except Fail as e:
+                emit('FAIL', pid, c, str(e))
+        path = md[pid]['path']
+        # parent 는 경로 문자열로 판정하므로 디렉토리가 없어도 대조한다
+        cands, par = parent_candidates(md[pid], md_rows), r['parent']
+        if par == NA and cands:
+            emit('FAIL', pid, 'parent', f'포함 증거(접미 id·경로) {cands} 가 있는데 - 로 선언')
+        elif par not in (NA, UNSET) and par in md and cands and par not in cands:
+            emit('WARN', pid, 'parent', f'{par} 는 증거 후보 {cands} 밖')
+        if not path or not os.path.isdir(path):
+            emit('WARN', pid, 'path', f'경로 없음({path or "빈 칸"}) — 실태 대조 생략')
+            continue
+        has = lambda n: os.path.exists(os.path.join(path, n))
+        if r['request'] == 'Y' and not has('Request.md'):
+            emit('FAIL', pid, 'request', 'Y 인데 Request.md 없음')
+        elif r['request'] == 'N' and has('Request.md'):
+            emit('FAIL', pid, 'request', 'N 인데 Request.md 있음')
+        if r['tdd'] == 'have' and not has('tdd'):
+            emit('FAIL', pid, 'tdd', 'have 인데 tdd/ 없음')
+        elif r['tdd'] == 'new' and has('tdd'):
+            emit('WARN', pid, 'tdd', 'new 인데 tdd/ 있음 — have 로 올린다')
+        elif r['tdd'] == 'na' and has('tdd'):
+            emit('WARN', pid, 'tdd', 'na 인데 tdd/ 있음')
+        if r['index'] == 'graphify' and not has('graphify-out'):
+            emit('FAIL', pid, 'index', 'graphify 인데 graphify-out/ 없음')
+        elif r['index'] == 'none' and has('graphify-out'):
+            emit('WARN', pid, 'index', 'none 인데 graphify-out/ 있음')
+        if r['remote'] != UNSET:
+            remotes = git_remotes(path) or []
+            if r['remote'] == NA and remotes:
+                emit('FAIL', pid, 'remote', f'- 인데 원격 {remotes} 있음')
+            elif r['remote'] != NA and not remotes:
+                emit('FAIL', pid, 'remote', f'{r["remote"]} 인데 원격 없음(git 아님 포함)')
+            elif r['remote'] != NA and push_remote(path, remotes) is None:
+                emit('WARN', pid, 'remote', f'원격 {remotes} 중 push 대상을 못 가림(upstream 없음)')
+        st = l1_status(path)
+        if st and r['life'] != UNSET and st != r['life']:
+            emit('WARN', pid, 'life', f'L1 status={st} 와 다름 — life 가 정본')
+    for pid in md:
+        if pid not in seen:
+            emit('FAIL', pid, 'id', 'Projects.md 행이 장부에 없다 — projects-attr add')
+    nf = sum(1 for k, _ in out if k == 'FAIL')
+    nw = sum(1 for k, _ in out if k == 'WARN')
+    for kind, line in out:
+        if not args or kind == 'FAIL':
+            print(line)
+    print(f'rows={len(rows)} FAIL={nf} WARN={nw}')
+    return 1 if nf else 0
+
+
+CMDS = {'init': cmd_init, 'get': cmd_get, 'set': cmd_set, 'add': cmd_add, 'rm': cmd_rm, 'mv': cmd_mv, 'list': cmd_list,
+        'fmt': cmd_fmt, 'check': cmd_check}
+
+
+def main(argv):
+    if not argv or argv[0] in ('-h', '--help', 'help'):
+        print(__doc__.strip())
+        return 0 if argv else 2
+    if argv[0] not in CMDS:
+        print(f'모르는 명령: {argv[0]}\n\n{__doc__.strip()}', file=sys.stderr)
+        return 2
+    try:
+        rc = CMDS[argv[0]](load_schema(), argv[1:])
+        return rc or 0
+    except Usage as e:
+        print(f'사용법: projects-attr {e}', file=sys.stderr)
+        return 2
+    except Fail as e:
+        print(f'projects-attr: {e}', file=sys.stderr)
+        return 1
+
+
+if __name__ == '__main__':
+    sys.exit(main(sys.argv[1:]))

@@ -22,7 +22,9 @@ set -u
 
 HOOKS_DIR="$HOME/.claude/hooks"
 
-input=$(< /dev/stdin)   # prj3#Issue921 — cat fork 제거(부하 시 CPU 경합 몫)
+_HSD="${BASH_SOURCE[0]:-$0}"; case "$_HSD" in */*) _HSD="${_HSD%/*}" ;; *) _HSD="." ;; esac
+. "$_HSD/lib/hook-stdin.sh" 2>/dev/null || hook_read_stdin() { printf -v "$1" '%s' "$(cat)"; }   # prj3#Issue1250 — Windows 의 /dev/stdin 열기 실패 대비
+hook_read_stdin input
 
 TMPD=$(mktemp -d "${TMPDIR:-/tmp}/ssdispatch.XXXXXX") || exit 0
 trap 'rm -rf "$TMPD"' EXIT

@@ -26,7 +26,14 @@
 #   ── Issue770 — 대기·사람 몫·대상 prj ──
 #   aoa-mq-progress.sh wait   <id> --for "<조건|mq:<id>>" [--recheck <+Nd|+Nh|YYYY-MM-DD|ISO>]
 #                                                          # ⏳ 대기 진입 (in_progress·due·pending → waiting)
+#                                                          #   --on <topic[:key],…> 이벤트 조건(OR) 병기 — 오면 bind 채널이 resume (prj3#Issue1322_2)
 #   aoa-mq-progress.sh resume <id> [--via "<사유>"]         # 대기 해제 → **원래 상태**(wait_from)로만 복귀
+#   aoa-mq-progress.sh close  <id> [--status dismissed|acked_done] [--by <주체>] [--note "<근거>"]
+#                                                          # 종결(queue_done 이동) — bind 채널의 원천 소멸 정리가 쓴다(Issue1322_2). mq.closed 발행
+#   aoa-mq-progress.sh anchor <id> --to <ref>               # 수명 주인 기록(정확 키만) — 소급용(Issue1322_2). 이미 다른 값이면 거부
+#   aoa-mq-progress.sh anchor <id> --to prj<N>#Req<M> --rebind   # 레거시 fbotreq-… anchor 를 결정 Req 로 재결속(prj3#Issue1341) — 기존 값은 anchor_prev 로 보존.
+#                                                          #   현재 anchor 가 fbotreq-… 이고 대상이 Req 일 때만(그 밖의 덮어쓰기는 여전히 거부)
+#   aoa-mq-progress.sh card   <id> --title T --ask A [--options '<JSON>']  # 결정 카드 구조 보강(prj3#Issue1341) — 비어 있을 때만 쓰고 덮지 않는다(enqueue 와 같은 검증)
 #   aoa-mq-progress.sh need   <id> --text "decide:…|act:…" # 🙋 사람 몫 추가 (중복 무시 · 접두 필수)
 #   aoa-mq-progress.sh need-done <id> (--index N|--text "<항목>") [--by <주체>]  # 사람 몫 해소 → 이력
 #   aoa-mq-progress.sh target <id> [--json]                # 대상 prj·cwd 판정 (lib 단일 지점 노출 — hub 가 부른다)
@@ -135,16 +142,17 @@ iso_epoch() { # ISO → epoch(초). 모르면 0 — tick iso2epoch 와 같은 �
     || date -d "$1" +%s 2>/dev/null || echo 0
 }
 
-CMD="${1:-}"; [ -n "$CMD" ] || die "하위명령 필요 (claim|note|result|release|show|wait|resume|need|need-done|target|retarget|subject|launch)"
+CMD="${1:-}"; [ -n "$CMD" ] || die "하위명령 필요 (claim|note|result|release|show|wait|resume|close|anchor|card|need|need-done|target|retarget|subject|launch)"
 shift
 ID="${1:-}"; [ -n "$ID" ] || die "$CMD 은 <id> 필요"
 shift || true
 
-BY=""; TEXT=""; FORCE=0; FOR=""; RECHECK=""; VIA=""; IDX=""; JSON=0; DRY=0; TO=""
+BY=""; TEXT=""; FORCE=0; FOR=""; RECHECK=""; VIA=""; IDX=""; JSON=0; DRY=0; TO=""; ON=""; STATUS_ARG=""
+REBIND=0; CARD_TITLE=""; CARD_ASK=""; CARD_OPTS=""; CARD_OPTS_SET=""
 while [ $# -gt 0 ]; do
   # 값을 받는 옵션이 끝 인자로 값 없이 오면 `shift 2` 가 실패하고 $1 이 그대로라 루프가 멎지 않는다 (Issue925 리뷰)
   case "$1" in
-    --by|--to|--text|--for|--recheck|--via|--index) [ $# -ge 2 ] || die "$CMD: $1 은 값이 필요하다" ;;
+    --by|--to|--text|--for|--recheck|--via|--index|--on|--status|--note|--title|--ask|--options) [ $# -ge 2 ] || die "$CMD: $1 은 값이 필요하다" ;;
   esac
   case "$1" in
     --by)      BY="${2:-}"; shift 2 ;;
@@ -155,6 +163,13 @@ while [ $# -gt 0 ]; do
     --recheck) RECHECK="${2:-}"; shift 2 ;;
     --via)     VIA="${2:-}"; shift 2 ;;
     --index)   IDX="${2:-}"; shift 2 ;;
+    --on)      ON="${2:-}"; shift 2 ;;
+    --status)  STATUS_ARG="${2:-}"; shift 2 ;;
+    --note)    TEXT="${2:-}"; shift 2 ;;
+    --rebind)  REBIND=1; shift ;;
+    --title)   CARD_TITLE="${2:-}"; shift 2 ;;
+    --ask)     CARD_ASK="${2:-}"; shift 2 ;;
+    --options) CARD_OPTS="${2:-}"; CARD_OPTS_SET=1; shift 2 ;;
     --json)    JSON=1; shift ;;
     --dry-run) DRY=1; shift ;;
     *) die "$CMD: 알 수 없는 인자 $1" ;;
@@ -283,10 +298,27 @@ case "$CMD" in
       RECHECK="+${d}d"
     fi
     rts=$(when_iso "$RECHECK") || exit 1
+    # 이벤트 조건(--on) — `topic[:key],…` → [{topic,key?}]. 토픽은 등록부에 있어야 한다(오타가 영원히 기다리는 것 방지)
+    ON_JSON="[]"
+    if [ -n "$ON" ]; then
+      IFS=',' read -r -a _on <<< "$ON"
+      for _w in "${_on[@]}"; do
+        _w="${_w// /}"; [ -n "$_w" ] || continue
+        _wt="${_w%%:*}"; _wk=""; case "$_w" in *:*) _wk="${_w#*:}" ;; esac
+        case "$_wt" in [a-z]*) ;; *) die "--on 토픽 형식 오류: '$_wt'" ;; esac
+        case "$_wt" in *[!a-z0-9._-]*) die "--on 토픽 형식 오류: '$_wt'" ;; esac
+        if [ -f "$MQ_DIR/topics.yml" ] && ! grep -q "^  ${_wt//./\\.}:" "$MQ_DIR/topics.yml" 2>/dev/null; then
+          die "--on 미등록 토픽: $_wt — aoa-topic.py topic-add 로 먼저 등록한다"
+        fi
+        ON_JSON=$("$JQ" -c --arg t "$_wt" --arg k "$_wk" '. + [if $k=="" then {topic:$t} else {topic:$t, key:$k} end]' <<< "$ON_JSON") || die "--on JSON 조립 실패"
+      done
+      [ "$ON_JSON" != "[]" ] || die "--on 값이 비었다: '$ON'"
+    fi
     aoa_mq_lock_acquire "${AOA_MQ_LOCK_WAIT:-10}"
-    jupd "$F" --arg f "$(oneline "$FOR")" --arg r "$rts" --arg ts "$NOW_ISO" '
+    jupd "$F" --arg f "$(oneline "$FOR")" --arg r "$rts" --arg ts "$NOW_ISO" --argjson on "$ON_JSON" '
       .wait_from = (if .status == "waiting" then (.wait_from // "in_progress") else .status end)
-      | .status = "waiting" | .wait_for = $f | .recheck_ts = $r | .waited_ts = $ts'
+      | .status = "waiting" | .wait_for = $f | .recheck_ts = $r | .waited_ts = $ts
+      | if ($on|length) > 0 then .wait_on = $on else del(.wait_on) end'
     echo "waiting: $ID ← $(oneline "$FOR") (재확인 $rts · 해제 시 $("$JQ" -r '.wait_from' "$F") 복귀)"
     ;;
 
@@ -296,11 +328,99 @@ case "$CMD" in
     st=$("$JQ" -r '.status // ""' "$F")
     [ "$st" = waiting ] || die "resume 은 waiting 항목만 (현재 status=$st): $ID"
     aoa_mq_lock_acquire "${AOA_MQ_LOCK_WAIT:-10}"
+    # 락을 쥔 뒤 다시 본다 — 서로 다른 토픽 두 개가 동시에 resume 하면 두 번째가 기본값(in_progress)을 적용해 pending 항목을 바꾼다(prj3#Issue1322_2 리뷰)
+    [ -f "$F" ] || die "락 대기 중 종결됨: $ID"
+    st=$("$JQ" -r '.status // ""' "$F")
+    [ "$st" = waiting ] || die "resume 은 waiting 항목만 (락 대기 중 이미 풀림 · status=$st): $ID"
     jupd "$F" --arg ts "$NOW_ISO" --arg via "${VIA:-manual}" '
-      .last_wait = {for: .wait_for, since: .waited_ts, from: .wait_from, resumed_ts: $ts, via: $via}
+      .last_wait = ({for: .wait_for, since: .waited_ts, from: .wait_from, resumed_ts: $ts, via: $via}
+                    + (if .wait_on then {on: .wait_on} else {} end))
       | .status = (.wait_from // "in_progress")
-      | del(.wait_for, .recheck_ts, .wait_from, .waited_ts)'
+      | del(.wait_for, .wait_on, .recheck_ts, .wait_from, .waited_ts)'
     echo "resumed: $ID → $("$JQ" -r '.status' "$F") (${VIA:-manual})"
+    ;;
+
+  close)
+    # 종결 (prj3#Issue1322_2) — 원천이 사라진 매달린 항목을 bind 채널이 닫는 **유일한 쓰기 경로**. server.py t_ack·tick finalize 와
+    #   같은 종결 필드(status·acked·ack_ts·acked_by·dismissed_by·ack_note)를 싣고 queue_done/ 으로 옮긴다. 종결을 이벤트로 남긴다(mq.closed).
+    #   dismissed 는 queue_done 에 그대로 남는다 — 오탐이면 거기서 되돌릴 수 있다(사용자 결정 2). 이미 종결이면 거부(되살리지 않는다)
+    case "$F" in "$QDONE"/*) die "이미 종결된 항목: $ID" ;; esac
+    cst="${STATUS_ARG:-dismissed}"
+    case "$cst" in
+      dismissed|acked_done) ;;
+      # confirmed = 사람의 응답. 자동 정리(auto:*)가 위조하지 못하게 결정 helper(aoa-mq-decide.py — 행위자 decide:*)에만 연다(prj3#Issue1322_3)
+      confirmed) case "${BY:-}" in decide:?*) ;; *) die "close --status confirmed 는 --by decide:<행위자> 만 (받음: ${BY:-없음}) — confirmed 는 사람의 응답이라 자동 정리가 닫지 않는다" ;; esac ;;
+      *) die "close --status 는 dismissed|acked_done (사람 결정 helper 는 confirmed) 만 (받음: $cst)" ;;
+    esac
+    aoa_mq_lock_acquire "${AOA_MQ_LOCK_WAIT:-10}"
+    [ -f "$F" ] || die "락 대기 중 종결됨: $ID"
+    jupd "$F" --arg st "$cst" --arg ts "$NOW_ISO" --arg by "${BY:-unknown}" --arg note "$(oneline "${TEXT:-}")" '
+      .status=$st | .acked=true | .ack_ts=$ts | .acked_by=$by
+      | (if $st=="dismissed" then .dismissed_by=$by else . end)
+      | (if $note != "" then .ack_note=$note else . end)
+      | del(.wait_on, .wait_for, .recheck_ts, .wait_from, .waited_ts)'
+    mkdir -p "$QDONE"
+    mv "$F" "$QDONE/$ID.json" || die "queue_done 이동 실패: $ID"
+    echo "closed: $ID → $cst (${BY:-unknown})"
+    # 락을 쥔 채 발행하지 않는다 — 발행이 bind 로 다시 이 helper(락 필요)를 부를 수 있다
+    aoa_mq_lock_release 2>/dev/null || true
+    bash "$(dirname "$0")/aoa-mq-emit.sh" closed "$ID" "$cst" || true
+    ;;
+
+  anchor)
+    # 수명 주인 기록 (prj3#Issue1322_2) — 소급(T2-7)·상신 경로가 쓴다. 형식 검증만, 이미 다른 값이면 덮지 않는다.
+    [ -n "$TO" ] || die "anchor 는 --to <ref> 필요 (prj<N>#Issue<M> · prj<N>#Req<M> · fbotreq-<…>)"
+    case "$TO" in
+      prj[0-9A-Za-z]*#Issue[0-9]*|prj[0-9A-Za-z]*#Req[0-9]*|fbotreq-?*) ;;
+      *) die "--to 형식 오류: '$TO' (정확 키만)" ;;
+    esac
+    case "$TO" in *[[:space:]]*) die "--to 에 공백 불가: '$TO'" ;; esac
+    case "$F" in "$QDONE"/*) die "종결된 항목은 anchor 대상 아님: $ID" ;; esac
+    aoa_mq_lock_acquire "${AOA_MQ_LOCK_WAIT:-10}"
+    # 조회·충돌 검사·기록을 한 락 안에서 한다 — 밖에서 읽으면 동시에 서로 다른 anchor 를 쓴 두 호출이 «덮지 않는다» 를 깬다(prj3#Issue1322_2 리뷰)
+    [ -f "$F" ] || die "락 대기 중 종결됨: $ID"
+    cur=$("$JQ" -r '.anchor // ""' "$F")
+    if [ "$cur" = "$TO" ]; then echo "already: $ID → $TO"; exit 0; fi
+    if [ -n "$cur" ] && [ "$REBIND" = 1 ]; then
+      # 재결속(prj3#Issue1341) — 레거시 fbotreq-… anchor 를 결정 Req 로만 옮긴다. 원래 값은 anchor_prev 에 남겨 요청 짝(회신·종결 연동)을 잃지 않는다
+      case "$cur" in fbotreq-?*) ;; *) die "--rebind 는 fbotreq-… anchor 만 옮긴다: $ID → $cur (덮지 않는다)" ;; esac
+      case "$TO" in prj[0-9A-Za-z]*#Req[0-9]*) ;; *) die "--rebind 대상은 prj<N>#Req<M> 만 허용: '$TO'" ;; esac
+      jupd "$F" --arg a "$TO" --arg prev "$cur" --arg ts "$NOW_ISO" --arg by "${BY:-unknown}" \
+        '.anchor_prev=$prev | .anchor=$a | .anchor_ts=$ts | .anchor_by=$by'
+      echo "anchor: $ID → $TO (rebind, prev=$cur)"
+      exit 0
+    fi
+    [ -z "$cur" ] || die "이미 다른 anchor: $ID → $cur (덮지 않는다)"
+    jupd "$F" --arg a "$TO" --arg ts "$NOW_ISO" --arg by "${BY:-unknown}" '.anchor=$a | .anchor_ts=$ts | .anchor_by=$by'
+    echo "anchor: $ID → $TO"
+    ;;
+
+  card)
+    # 결정 카드 구조(title·ask·options) 보강 (prj3#Issue1341) — 구조 없이 올라간 레거시 [컨펌] 을 hub 카드·묶음 폼이 그릴 수 있게 한다.
+    #   enqueue 와 같은 검증(title 1~64자·ask 1~140자·options 0~4개 {label,recommended?})을 쓰고, **이미 title 이 있으면 덮지 않는다**
+    [ -n "$CARD_TITLE" ] && [ -n "$CARD_ASK" ] || die "card 는 --title 과 --ask 가 짝으로 필요하다"
+    case "$F" in "$QDONE"/*) die "종결된 항목은 card 대상 아님: $ID" ;; esac
+    "$JQ" -en --arg v "$CARD_TITLE" '$v | (gsub("^\\s+|\\s+$"; "") | length) > 0 and length <= 64' >/dev/null 2>&1 \
+      || die "--title 은 1~64자여야 한다 (받음: $("$JQ" -en --arg v "$CARD_TITLE" '$v|length')자)"
+    "$JQ" -en --arg v "$CARD_ASK" '$v | (gsub("^\\s+|\\s+$"; "") | length) > 0 and length <= 140' >/dev/null 2>&1 \
+      || die "--ask 는 1~140자여야 한다 (받음: $("$JQ" -en --arg v "$CARD_ASK" '$v|length')자)"
+    OPTS_NORM='[]'
+    if [ -n "$CARD_OPTS_SET" ]; then
+      OPTS_NORM=$(printf '%s' "$CARD_OPTS" | "$JQ" -ce '
+        if type != "array" then error("array") else . end
+        | if length > 4 then error("count") else . end
+        | map(if type != "object" then error("item")
+              elif ((.label // null) | type) != "string" or (.label | gsub("^\\s+|\\s+$"; "") | length) == 0 then error("label")
+              elif (has("recommended") and (.recommended | type) != "boolean") then error("rec")
+              else {label: .label, recommended: (.recommended // false)} end)
+        | if (map(select(.recommended)) | length) > 1 then error("recommended") else . end' 2>&1) \
+        || die "--options 는 {label, recommended?} 객체의 JSON 배열(0~4개, label 필수·비어 있지 않음, recommended 최대 1개)이어야 한다 (받음: ${CARD_OPTS:0:80})"
+    fi
+    aoa_mq_lock_acquire "${AOA_MQ_LOCK_WAIT:-10}"
+    [ -f "$F" ] || die "락 대기 중 종결됨: $ID"
+    if [ -n "$("$JQ" -r '.title // ""' "$F")" ]; then echo "already: $ID (title 있음 — 덮지 않는다)"; exit 0; fi
+    jupd "$F" --arg t "$CARD_TITLE" --arg a "$CARD_ASK" --argjson o "$OPTS_NORM" '.title=$t | .ask=$a | .options=$o'
+    echo "card: $ID ← $CARD_TITLE (options ${#CARD_OPTS}B)"
     ;;
 
   need)

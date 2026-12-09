@@ -3,6 +3,7 @@
 #
 # 동작:
 #   1. 셸 rc(zshrc/bashrc) 의 fpm 블록(마커 사이) 추출 백업 → 제거
+#      (install.sh 가 블록 안에 넣은 번들 bin PATH 줄도 블록째 함께 제거된다 — 대칭, Issue692 P4)
 #   2. ~/.info/__pmBasePath.txt 백업 → 제거
 #   3. [SCAR] fpm-core 플러그인 uninstall (claude CLI 존재 + --no-scar 아닐 때)
 #   4. 백업 위치: ${FPM_BACKUP_DIR:-<repo>/_doc_work/z_done}/fpm-uninstall-<ts>/

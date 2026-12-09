@@ -24,6 +24,7 @@
 #             생략하면 message 첫 prjN 토큰 → source 프로젝트 순으로 판정한다(aoa-mq-lib.sh aoa_mq_target).
 #             번호는 ~/_git/___pm/projects/{N} 에 있어야 한다 — 매핑 없는 번호는 거부(오타가 곧 방송이 되므로)
 #   공통 옵션: --subject prj<N> — 이 항목이 **무엇에 관한 것인지**(subject_prj) 명시 (prj3#Issue1092 ④).
+#   공통 옵션: --decision-count N — [컨펌] 결정 묶음 안의 결정 수(1 이상 정수, 미지정 = 필드 부재 = 1건으로 읽음 · prj3#Issue1186)
 #             본문 머리에 prjN 토큰이 없는 총괄 [컨펌] 상신도 hub «프로젝트» 열에서 주제를 잃지 않게 한다.
 #             message 는 건드리지 않는다. 머리 추정보다 우선. `prj` 접두 생략 허용(9t) — 검증은 --target 과 같은 규칙
 #   공통 옵션: --json — 성공 출력을 산문 대신 1줄 JSON 으로 (prj3#Issue808 · 명세 prj3#Issue811)
@@ -31,6 +32,12 @@
 #             (cwd 이름의 `.`(`.claude`)에서 잘못 잘리던 함정). 실패 경로(stderr+exit≠0)는 불변
 #   공통 옵션: --kind pre|post  (기본 pre) — 사전(결정·컨펌 대기) / 사후(due 시 자동 처리) 구분 (prj3#Issue20)
 #             post + message 가 셸 명령이면 tick 이 whitelist 게이트로 spawn, 슬래시(/…) 면 handoff 위임
+#   공통 옵션: --anchor <ref> — 이 항목의 수명 주인(prj3#Issue1322_2). 정확 키만: `prj<N>#Issue<M>`·`prj<N>#Req<M>`·`fbotreq-<…>`.
+#             원천(이슈·Req)이 종결·취소·삭제되면 bind 채널이 이 항목을 dismissed(`auto:source-closed`)로 닫는다.
+#             confirm_struct=require 면 [컨펌] 은 --anchor 필수(prj3#Issue1322_3) — 결정은 Req 로 남아야 한다
+#             (`aoa-mq-decide.py open` 이 Req 를 발급해 anchor 를 돌려준다). 원천이 정말 없으면 --no-anchor "<사유>" (사유는 항목에 anchor_none 으로 남는다)
+#   공통 옵션: --wait-on <topic[:key],…> — 이 이벤트가 오면 다시 사람 차례(OR). status=waiting·wait_from=pending 으로 등록하고
+#             bind 채널이 resume 한다. 토픽은 등록부(topics.yml)에 있어야 한다. --due 모드 전용 · --recheck 는 이벤트가 안 올 때의 안전망(기본 +3d)
 #   alert 등록 주체는 즉시성 필요 시 enqueue 직후 aoa-mq-tick.sh 를 1회 직접 kick (설계 SSOT "역할 범위")
 #
 # 보장:
@@ -66,7 +73,9 @@ JQ=$(command -v jq || echo /usr/bin/jq)
 
 MESSAGE="" DUE="" WATCH="" WATCH_PANE="" ALERT="" SOURCE="" ONRESP="" KIND="" RESCHED=""
 FROM_BOT="" TO_BOT="" JOB="" JOB_ARG="" TARGET_PRJ="" SUBJECT_PRJ="" OUT_JSON=""
-DEDUP_KEY="" DEDUP_GROUP="" REASK=""
+DEDUP_KEY="" DEDUP_GROUP="" REASK="" DECISION_COUNT=""
+ANCHOR="" WAIT_ON_RAW="" RECHECK_RAW="" NO_ANCHOR="" NO_ANCHOR_SET=""   # (prj3#Issue1322_2·_3) 수명 주인·풀리는 조건·원천 없음 사유
+TITLE="" ASK="" OPTIONS_RAW="" TITLE_SET="" ASK_SET="" OPTIONS_SET=""   # (prj3#Issue1211) [컨펌] 구조 필드
 while [ $# -gt 0 ]; do
   case "$1" in
     --message)     MESSAGE="${2:-}"; shift 2 ;;
@@ -84,6 +93,14 @@ while [ $# -gt 0 ]; do
     --arg)         JOB_ARG="${2:-}"; shift 2 ;;
     --target)      TARGET_PRJ="${2:-}"; shift 2 ;;
     --subject)     SUBJECT_PRJ="${2:-}"; shift 2 ;;
+    --decision-count) DECISION_COUNT="${2:-}"; shift 2 ;;
+    --title)       TITLE="${2:-}"; TITLE_SET=1; shift 2 ;;
+    --ask)         ASK="${2:-}";   ASK_SET=1;   shift 2 ;;
+    --options)     OPTIONS_RAW="${2:-}"; OPTIONS_SET=1; shift 2 ;;
+    --anchor)      ANCHOR="${2:-}"; shift 2 ;;
+    --no-anchor)   NO_ANCHOR="${2:-}"; NO_ANCHOR_SET=1; shift 2 ;;
+    --wait-on)     WAIT_ON_RAW="${2:-}"; shift 2 ;;
+    --recheck)     RECHECK_RAW="${2:-}"; shift 2 ;;
     --key)         DEDUP_KEY="${2:-}"; shift 2 ;;
     --group)       DEDUP_GROUP="${2:-}"; shift 2 ;;
     --reask)       REASK=1;            shift 1 ;;
@@ -99,7 +116,8 @@ if [ -n "$RESCHED" ]; then
   for pair in "message:$MESSAGE" "watch:$WATCH" "watch-pane:$WATCH_PANE" \
               "alert:$ALERT" "kind:$KIND" "on-response:$ONRESP" \
               "from-bot:$FROM_BOT" "to-bot:$TO_BOT" "job:$JOB" "target:$TARGET_PRJ" \
-              "key:$DEDUP_KEY" "group:$DEDUP_GROUP" "reask:$REASK"; do
+              "key:$DEDUP_KEY" "group:$DEDUP_GROUP" "reask:$REASK" \
+              "title:$TITLE_SET" "ask:$ASK_SET" "options:$OPTIONS_SET" "anchor:$ANCHOR" "no-anchor:$NO_ANCHOR_SET" "wait-on:$WAIT_ON_RAW" "recheck:$RECHECK_RAW"; do
     [ -n "${pair#*:}" ] && die "--reschedule 과 --${pair%%:*} 는 함께 쓸 수 없음 (재스케줄은 due_ts 만 바꾼다)"
   done
   [ -n "$DUE" ] || die "--reschedule 에는 --due 필수 (허용: +Nd | YYYY-MM-DD | YYYY-MM-DDTHH:MM[:SS])"
@@ -194,7 +212,9 @@ if [ -n "$JOB" ] || [ -n "$JOB_ARG" ]; then
   [ -z "$WATCH$WATCH_PANE$ALERT" ] || die "--job 은 --watch·--watch-pane·--alert 와 함께 쓸 수 없다"
   [ -z "$KIND_RAW" ] || [ "$KIND_RAW" = post ] || die "--job 항목의 kind 는 post 고정이다 (받음: $KIND_RAW)"
   KIND="post"
-  SCHED_SH="${AOA_MQ_SCHEDULE_SH:-$HOME/.claude/hooks/schedule.sh}"
+  # prj3#Issue1254·1275 — 후보 탐색은 lib 단일 지점(aoa_mq_hooks_file): 라이브 ../../hooks → fpm 소비자 plugins/fpm-core/hooks → $CLAUDE_PLUGIN_ROOT → ~/.claude 마지막
+  . "$(dirname "$0")/aoa-mq-lib.sh"
+  SCHED_SH="${AOA_MQ_SCHEDULE_SH:-$(aoa_mq_hooks_file schedule.sh)}"
   [ -f "$SCHED_SH" ] || die "schedule.sh 없음: $SCHED_SH"
   jobs_json=$(bash "$SCHED_SH" catalog --json 2>/dev/null) || die "잡 목록 조회 실패 (schedule.sh catalog)"
   printf '%s' "$jobs_json" | "$JQ" -e --arg j "$JOB" '[.jobs[].name] | index($j) != null' >/dev/null 2>&1 \
@@ -211,6 +231,41 @@ mode_count=0
 [ -n "$ALERT" ]      && mode_count=$((mode_count+1))
 [ "$mode_count" -eq 1 ] || die "--due | --watch <topic> | --watch-pane <tmux_target> | --alert 중 정확히 하나 필수"
 [ -z "$SOURCE" ] && SOURCE="claude@$(basename "$PWD")"
+
+# ── anchor·wait-on (prj3#Issue1322_2) — 형식 검증. 필수화(confirm_struct=require 의 [컨펌])는 아래 정책 검사(prj3#Issue1322_3)
+[ -z "$NO_ANCHOR_SET" ] || [ -z "$ANCHOR" ] || die "--anchor 와 --no-anchor 는 함께 쓸 수 없다 (원천이 있으면 anchor, 없으면 사유)"
+if [ -n "$NO_ANCHOR_SET" ]; then
+  _na="$(printf '%s' "$NO_ANCHOR" | tr -d '[:space:]')"
+  [ -n "$_na" ] || die "--no-anchor 는 사유가 필요하다 (왜 원천 이슈·Req 가 없는지 한 줄)"
+fi
+if [ -n "$ANCHOR" ]; then
+  case "$ANCHOR" in
+    prj[0-9A-Za-z]*#Issue[0-9]*|prj[0-9A-Za-z]*#Req[0-9]*|fbotreq-?*) ;;
+    *) die "--anchor 형식 오류: '$ANCHOR' (정확 키만 — prj<N>#Issue<M> · prj<N>#Req<M> · fbotreq-<…>)" ;;
+  esac
+  case "$ANCHOR" in *[[:space:]]*) die "--anchor 에 공백 불가: '$ANCHOR'" ;; esac
+fi
+WAIT_ON_JSON="[]"
+if [ -n "$WAIT_ON_RAW" ]; then
+  [ -n "$DUE" ] || die "--wait-on 은 --due 와 함께 쓴다(대기하는 예약 항목 — 이벤트가 안 와도 --due/--recheck 로 다시 본다)"
+  _reg="$MQ_DIR/topics.yml"
+  IFS=',' read -r -a _wo <<< "$WAIT_ON_RAW"
+  _wo_json="[]"
+  for _w in "${_wo[@]}"; do
+    _w="${_w// /}"; [ -n "$_w" ] || continue
+    _wt="${_w%%:*}"; _wk=""; case "$_w" in *:*) _wk="${_w#*:}" ;; esac
+    case "$_wt" in [a-z]*) ;; *) die "--wait-on 토픽 형식 오류: '$_wt' (예: issue.closed:prj3#Issue5)" ;; esac
+    case "$_wt" in *[!a-z0-9._-]*) die "--wait-on 토픽 형식 오류: '$_wt'" ;; esac
+    if [ -f "$_reg" ] && ! grep -q "^  ${_wt//./\\.}:" "$_reg" 2>/dev/null; then
+      die "--wait-on 미등록 토픽: $_wt — aoa-topic.py topic-add 로 먼저 등록한다 (등록부: $_reg)"
+    fi
+    _wo_json=$("$JQ" -c --arg t "$_wt" --arg k "$_wk" '. + [if $k=="" then {topic:$t} else {topic:$t, key:$k} end]' <<< "$_wo_json") || die "--wait-on JSON 조립 실패"
+  done
+  WAIT_ON_JSON="$_wo_json"
+  [ "$WAIT_ON_JSON" != "[]" ] || die "--wait-on 값이 비었다: '$WAIT_ON_RAW'"
+elif [ -n "$RECHECK_RAW" ]; then
+  die "--recheck 는 --wait-on 과 함께 쓴다"
+fi
 
 # 생성 키·대상 판정은 라이브러리 한 곳에서 한다(prj3#Issue1046).
 # shellcheck source=/dev/null
@@ -299,22 +354,52 @@ else
   TYPE="scheduled"; STATUS="pending"; SIGNAL=""; TOPIC=""
 fi
 
+# 대기 항목(--wait-on) — status=waiting · wait_from=pending. 재확인 시각은 반드시 남긴다(감시 주체 없는 비종결 상태 금지 — Issue638)
+RECHECK_TS=""
+if [ "$WAIT_ON_JSON" != "[]" ]; then
+  STATUS="waiting"
+  _rw="${RECHECK_RAW:-}"
+  if [ -z "$_rw" ]; then
+    _d="$(sed -n "s/^wait_default_recheck_days:[[:space:]]*//p" "$MQ_DIR/policy.yml" 2>/dev/null | tail -1 | sed -e 's/[[:space:]]*#.*$//' -e 's/[[:space:]]*$//')"
+    case "$_d" in ''|*[!0-9]*) _d=3 ;; esac
+    _rw="+${_d}d"
+  fi
+  case "$_rw" in
+    +[0-9]d|+[0-9][0-9]d|+[0-9][0-9][0-9]d)
+      _n="${_rw#+}"; _n="${_n%d}"
+      RECHECK_TS=$(date -v "+${_n}d" '+%Y-%m-%dT%H:%M:%S' 2>/dev/null) || RECHECK_TS=$(date -d "+${_n} days" '+%Y-%m-%dT%H:%M:%S' 2>/dev/null) ;;
+    +[0-9]h|+[0-9][0-9]h|+[0-9][0-9][0-9]h)
+      _n="${_rw#+}"; _n="${_n%h}"
+      RECHECK_TS=$(date -v "+${_n}H" '+%Y-%m-%dT%H:%M:%S' 2>/dev/null) || RECHECK_TS=$(date -d "+${_n} hours" '+%Y-%m-%dT%H:%M:%S' 2>/dev/null) ;;
+    [0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9])                       RECHECK_TS="${_rw}T09:00:00" ;;
+    [0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]T[0-9][0-9]:[0-9][0-9])  RECHECK_TS="${_rw}:00" ;;
+    [0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]T[0-9][0-9]:[0-9][0-9]:[0-9][0-9]) RECHECK_TS="$_rw" ;;
+  esac
+  [ -n "$RECHECK_TS" ] || die "--recheck 형식 오류: '$_rw' (허용: +Nd | +Nh | YYYY-MM-DD | YYYY-MM-DDTHH:MM[:SS])"
+fi
+
 # ── 생성 정책: 키·묶음·결정 재상신 (prj3#Issue1046) ───────────────────
 MQ_POLICY="$MQ_DIR/policy.yml"
-_mq_policy() { sed -n "s/^$1:[[:space:]]*//p" "$MQ_POLICY" 2>/dev/null | tail -1 | tr -d '\r'; }
+# 인라인 주석(`값  # 설명`)을 값에서 뗀다(prj3#Issue1257) — 종전엔 주석이 값에 섞여 `confirm_key: require  # …` 가 case 에 안 맞고
+#   조용히 auto 로 떨어졌다(정책을 켰는데 안 켜진 것과 같다). 이 파서를 쓰는 키는 값에 '#' 이 들어가지 않는다
+_mq_policy() { sed -n "s/^$1:[[:space:]]*//p" "$MQ_POLICY" 2>/dev/null | tail -1 | tr -d '\r' | sed -e 's/[[:space:]]*#.*$//' -e 's/[[:space:]]*$//'; }
 DEDUP_MODE="$(_mq_policy dedup_mode)"
 case "$DEDUP_MODE" in merge|reject|off) ;; *) DEDUP_MODE=merge ;; esac
 CONFIRM_DAYS="$(_mq_policy confirm_decided_days)"
 case "$CONFIRM_DAYS" in ''|*[!0-9]*) CONFIRM_DAYS=14 ;; esac
 CONFIRM_KEY_MODE="$(_mq_policy confirm_key)"
 case "$CONFIRM_KEY_MODE" in auto|require) ;; *) CONFIRM_KEY_MODE=auto ;; esac
+# (prj3#Issue1257) 결정 카드 구조 필드 정책 — require 면 [컨펌] 은 --title·--ask 필수. 기본 auto(필드 없는 옛 상신 수용).
+#   상신 경로가 전부 구조 필드를 싣게 된 뒤 require 로 올린다(confirm_key 와 같은 단계적 전환)
+CONFIRM_STRUCT_MODE="$(_mq_policy confirm_struct)"
+case "$CONFIRM_STRUCT_MODE" in auto|require) ;; *) CONFIRM_STRUCT_MODE=auto ;; esac
 
 MQ_DK=""; MQ_DG=""; MQ_DK_LEGACY=""; MQ_DK_CAT=""
 if [ "$TYPE" = scheduled ] || [ "$TYPE" = alert ]; then
   # 잡은 호출자가 명시 키를 준 경우에만 중복 판정한다.
   if [ -z "$JOB" ] || [ -n "$DEDUP_KEY" ]; then
     aoa_mq_dedup_key "$MESSAGE" "$DEDUP_KEY" "$DEDUP_GROUP" "${DUE_TS:0:10}" \
-      "$TARGET_PRJ" "$SOURCE" "$_is_confirm" "$TYPE"
+      "$TARGET_PRJ" "$SOURCE" "$_is_confirm" "$TYPE" "$ANCHOR"
   fi
 fi
 
@@ -324,6 +409,16 @@ aoa_mq_subject_prj "$MESSAGE"
 if [ -n "$SUBJECT_PRJ" ]; then
   MQ_SUBJ="prj${SUBJECT_PRJ#prj}"
   aoa_mq_check_target "$MQ_SUBJ" || die "--subject $MQ_TV_ERR"
+fi
+
+if [ "$_is_confirm" = 1 ] && [ "$CONFIRM_STRUCT_MODE" = require ] && { [ -z "$TITLE_SET" ] || [ -z "$ASK_SET" ]; }; then
+  die "confirm_struct=require — [컨펌] 항목은 --title <결정 제목 ≤64자> 와 --ask <사람에게 묻는 한 문장 ≤140자> 가 필요하다 (제목이 없는 결정 카드는 hub 에서 무엇을 정하라는지 알 수 없다)"
+fi
+
+# (prj3#Issue1322_3) 결정은 장부(Request.md)에 남는다 — [컨펌] 은 수명 주인(anchor = 결정 Req)을 가져야 원천이 사라졌을 때 함께 닫힌다.
+#   원천이 없는 결정(방침 추천 등)만 --no-anchor "<사유>" 로 명시하고, 사유는 항목에 남는다
+if [ "$_is_confirm" = 1 ] && [ "$CONFIRM_STRUCT_MODE" = require ] && [ -z "$ANCHOR" ] && [ -z "$NO_ANCHOR_SET" ]; then
+  die "confirm_struct=require — [컨펌] 항목은 --anchor <prj<N>#Req<M>> 가 필요하다 (결정은 Req 로 남는다 — python3 mcp/aoa-mq/aoa-mq-decide.py open 이 Req 를 발급해 anchor 를 돌려준다). 원천 이슈·Req 가 정말 없으면 --no-anchor \"<사유>\""
 fi
 
 if [ "$_is_confirm" = 1 ] && [ "$CONFIRM_KEY_MODE" = require ] && [ -z "$MQ_DK" ]; then
@@ -354,6 +449,36 @@ if [ "$_is_confirm" = 1 ] && [ -n "$MQ_DK" ] && [ -z "$REASK" ] && [ -d "$MQ_DIR
   done
 fi
 
+# (prj3#Issue1186) 결정 묶음 안 결정 수 — 총괄이 H 결정을 하루 한 묶음으로 올리므로 큐 1건 ≠ 결정 1건
+case "$DECISION_COUNT" in
+  '') ;;
+  *[!0-9]*|0) die "--decision-count 는 1 이상의 정수 (받음: $DECISION_COUNT)" ;;
+esac
+
+# (prj3#Issue1211) 결정 카드 구조 필드 — hub 가 message 휴리스틱 대신 쓴다. 셋 중 하나라도 주면 title·ask 가 짝으로 필요하다
+#   (반쪽 구조는 소비처가 어느 쪽을 믿을지 알 수 없다). 필드가 전혀 없는 옛 항목은 그대로 통과한다 — 소비처(prj1)가 휴리스틱을 계속 쓴다.
+#   길이는 jq `length`(코드포인트)로 센다 — 바이트·로케일에 흔들리지 않는다. 미지정 필드는 키 자체를 기록하지 않는다(null 기록 금지).
+OPTIONS_NORM="[]"
+if [ -n "$TITLE_SET$ASK_SET$OPTIONS_SET" ]; then
+  [ -n "$TITLE_SET" ] || die "--ask·--options 는 --title 과 함께 필요하다 (title·ask 는 짝)"
+  [ -n "$ASK_SET" ]   || die "--title·--options 는 --ask 와 함께 필요하다 (title·ask 는 짝)"
+  "$JQ" -en --arg v "$TITLE" '$v | (gsub("^\\s+|\\s+$"; "") | length) > 0 and length <= 64' >/dev/null 2>&1 \
+    || die "--title 은 1~64자여야 한다 (받음: $("$JQ" -en --arg v "$TITLE" '$v|length')자)"
+  "$JQ" -en --arg v "$ASK" '$v | (gsub("^\\s+|\\s+$"; "") | length) > 0 and length <= 140' >/dev/null 2>&1 \
+    || die "--ask 는 1~140자여야 한다 (받음: $("$JQ" -en --arg v "$ASK" '$v|length')자)"
+  if [ -n "$OPTIONS_SET" ]; then
+    OPTIONS_NORM=$(printf '%s' "$OPTIONS_RAW" | "$JQ" -ce '
+      if type != "array" then error("array") else . end
+      | if length > 4 then error("count") else . end
+      | map(if type != "object" then error("item")
+            elif ((.label // null) | type) != "string" or (.label | gsub("^\\s+|\\s+$"; "") | length) == 0 then error("label")
+            elif (has("recommended") and (.recommended | type) != "boolean") then error("rec")
+            else {label: .label, recommended: (.recommended // false)} end)
+      | if (map(select(.recommended)) | length) > 1 then error("recommended") else . end' 2>&1) \
+      || die "--options 는 {label, recommended?} 객체의 JSON 배열(0~4개, label 필수·비어 있지 않음, recommended 최대 1개)이어야 한다 (받음: ${OPTIONS_RAW:0:80})"
+  fi
+fi
+
 # JSON 은 jq -n 으로 생성 (이스케이프 보장 — 즉흥 heredoc 조립 금지)
 # from_bot/to_bot (prj3#Issue436_3 s4): 지정 시만 최상위 필드로 기록 — 미지정 시 필드 자체 미기록
 # (null 기록 금지). 부재 = 비봇(세션·사람) 발신 해석의 근거이므로 빈 값·null 을 남기면 판정이 흐려진다.
@@ -364,8 +489,10 @@ build_json() { # $1=id
     --arg status "$STATUS" --arg source "$SOURCE" \
     --arg fbot "$FROM_BOT" --arg tbot "$TO_BOT" \
     --arg job "$JOB" --arg jarg "$JOB_ARG" --arg tgt "$TARGET_PRJ" \
-    --arg dkey "$MQ_DK" --arg dgroup "$MQ_DG" --arg subj "${MQ_SUBJ:-}" \
+    --arg dkey "$MQ_DK" --arg dgroup "$MQ_DG" --arg subj "${MQ_SUBJ:-}" --arg dcount "$DECISION_COUNT" \
+    --arg title "$TITLE" --arg ask "$ASK" --arg hasstruct "$TITLE_SET" --argjson opts "$OPTIONS_NORM" \
     --argjson onresp "${ONRESP:-null}" \
+    --arg anchor "$ANCHOR" --arg anone "$NO_ANCHOR" --argjson waiton "$WAIT_ON_JSON" --arg recheck "$RECHECK_TS" \
     '{id:$id, type:$type, kind:$kind, created_ts:$created,
       due_ts:(if $due=="" then null else $due end),
       message:$msg,
@@ -378,8 +505,14 @@ build_json() { # $1=id
      + (if $jarg=="" then {} else {job_arg:$jarg} end)
      + (if $tgt=="" then {} else {target:$tgt} end)
      + (if $subj=="" then {} else {subject_prj:$subj} end)
+     + (if $dcount=="" then {} else {decision_count:($dcount|tonumber)} end)
+     + (if $hasstruct=="" then {} else {title:$title, ask:$ask, options:$opts} end)
      + (if $dkey=="" then {} else {dedup_key:$dkey} end)
-     + (if $dgroup=="" then {} else {group:$dgroup} end)'
+     + (if $dgroup=="" then {} else {group:$dgroup} end)
+     + (if $anchor=="" then {} else {anchor:$anchor} end)
+     + (if $anone=="" then {} else {anchor_none:$anone} end)
+     + (if ($waiton|length)==0 then {} else {wait_on:$waiton, wait_from:"pending", recheck_ts:$recheck, waited_ts:$created,
+          wait_for:("event: " + ($waiton | map(.topic + (if .key then ":" + .key else "" end)) | join(" | ")))} end)'
 }
 
 # 키가 있으면 «같은 키 미종결 항목» 을 찾아 병합한다. 락은 **기존 파일을 고칠 때만** 잡는다 —
@@ -388,15 +521,22 @@ build_json() { # $1=id
 #   새로 만든다 — 중복 1건이 등록 유실보다 낫고, 다음 등록은 둘 중 먼저 찾은 쪽에 붙는다.
 #   락 안에서 대상이 아직 queue/ 에 있는지 다시 본다 — tick 이 그새 종결(mv)했으면 되살리지 않는다.
 MQ_LOCK_OWNED=0
+# (prj3#Issue1365) 같은 키 항목이 여럿이면(anchor 가 다른 결정은 새 항목이 된다) 같은 anchor 항목을 먼저 고른다.
 _mq_find_key() { # → EXISTING (빈 값 = 없음)
   EXISTING=""
+  local _first=""
   for _queued in "$QUEUE_DIR"/*.json; do
     [ -f "$_queued" ] || continue
     if "$JQ" -e --arg k "$MQ_DK" '.dedup_key==$k' "$_queued" >/dev/null 2>&1; then
-      EXISTING="$_queued"
-      return 0
+      [ -z "$ANCHOR" ] && { EXISTING="$_queued"; return 0; }
+      [ -z "$_first" ] && _first="$_queued"
+      if "$JQ" -e --arg a "$ANCHOR" '.anchor==$a' "$_queued" >/dev/null 2>&1; then
+        EXISTING="$_queued"
+        return 0
+      fi
     fi
   done
+  EXISTING="$_first"
 }
 EXISTING=""
 if [ -n "$MQ_DK" ] && [ "$DEDUP_MODE" != off ]; then
@@ -417,17 +557,45 @@ if [ -n "$MQ_DK" ] && [ "$DEDUP_MODE" != off ]; then
       EXISTING=""
     fi
   fi
+  # (prj3#Issue1365) anchor 는 결정의 정체성이다 — 키가 자동(이슈 토큰)인데 병합 대상의 anchor 가 다르면 별개 결정이라
+  #   거부하지 않고 묶지 않은 채 새 항목으로 간다(호출자의 --same-mq new 와 같은 판정). 명시 --key·--group 은 호출자가
+  #   «같은 묶음» 이라 단언한 것이므로 anchor 충돌은 아래에서 종전대로 거부한다
+  if [ -n "$EXISTING" ] && [ -n "$ANCHOR" ] && [ -z "$DEDUP_KEY" ] && [ -z "$DEDUP_GROUP" ]; then
+    _cur_anchor=$("$JQ" -r '.anchor // ""' "$EXISTING" 2>/dev/null)
+    if [ -n "$_cur_anchor" ] && [ "$_cur_anchor" != "$ANCHOR" ]; then
+      echo "aoa-mq-enqueue NOTE: 같은 자동 키(${MQ_DK})의 $("$JQ" -r '.id // "?"' "$EXISTING" 2>/dev/null) 는 다른 결정(anchor ${_cur_anchor}) — 묶지 않고 새 항목" >&2
+      EXISTING=""
+    fi
+  fi
   if [ -n "$EXISTING" ]; then
     EXISTING_ID=$("$JQ" -r '.id // "?"' "$EXISTING" 2>/dev/null)
+    # 병합은 기존 항목의 수명 필드를 바꾸지 않는다(prj3#Issue1322_2 리뷰) — 조용히 버리고 성공을 돌려주면 호출자는 걸린 줄 안다.
+    #   --anchor: 기존에 없으면 기록 · 같으면 무변화 · 다르면 거부. --wait-on/--recheck: 병합 경로 미지원이라 거부(대기 전환은 progress wait --on)
+    if [ -n "$WAIT_ON_RAW" ] || [ -n "$RECHECK_RAW" ]; then
+      die "병합 대상(${EXISTING_ID})이 이미 있어 --wait-on/--recheck 를 적용할 수 없다 — 기존 항목에 'aoa-mq-progress.sh wait --on' 을 쓴다"
+    fi
+    MERGE_ANCHOR_SET=""
+    if [ -n "$ANCHOR" ]; then
+      _cur_anchor=$("$JQ" -r '.anchor // ""' "$EXISTING" 2>/dev/null)
+      if [ -z "$_cur_anchor" ]; then MERGE_ANCHOR_SET="$ANCHOR"
+      elif [ "$_cur_anchor" != "$ANCHOR" ]; then
+        die "병합 대상(${EXISTING_ID})에 다른 anchor 가 이미 있다: ${_cur_anchor} ≠ ${ANCHOR} (덮지 않는다)"
+      fi
+    fi
     MERGE_TMP=$(mktemp "$QUEUE_DIR/.merge.XXXXXX") || die "병합 temp 생성 실패: $QUEUE_DIR"
     MERGE_HEAD="${MESSAGE:0:200}"
     "$JQ" --arg ts "$NOW_ISO" --arg source "$SOURCE" --arg msg "$MESSAGE" \
-      --arg head "$MERGE_HEAD" --arg due "$DUE_TS" '
+      --arg head "$MERGE_HEAD" --arg due "$DUE_TS" \
+      --arg title "$TITLE" --arg ask "$ASK" --arg hasstruct "$TITLE_SET" --argjson opts "$OPTIONS_NORM" \
+      --arg manchor "$MERGE_ANCHOR_SET" '
         .merged = ((.merged // []) + [{ts:$ts, source:$source, message:$msg,
           due:(if $due=="" then null else $due end)}])
         | .message = ((.message // "") + "\n➕ 병합 " + $ts + " " + $source + ": " + $head)
         | if $due!="" and .status=="pending" and (((.due_ts // "")=="") or $due < .due_ts)
-          then .due_ts=$due else . end' "$EXISTING" > "$MERGE_TMP" \
+          then .due_ts=$due else . end
+        | if $manchor!="" then . + {anchor:$manchor, anchor_ts:$ts, anchor_by:"enqueue-merge"} else . end
+        | if $hasstruct!="" and (.title == null)
+          then . + {title:$title, ask:$ask, options:$opts} else . end' "$EXISTING" > "$MERGE_TMP" \
       || { rm -f "$MERGE_TMP"; die "병합 JSON 갱신 실패: $EXISTING"; }
     "$JQ" -e --arg k "$MQ_DK" '.id and .message and .dedup_key==$k and (.merged|type)=="array"' \
       "$MERGE_TMP" >/dev/null 2>&1 \

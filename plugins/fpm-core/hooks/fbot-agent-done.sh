@@ -6,7 +6,8 @@
 #   배선 색인: ~/.claude/_doc_arch/hook-arch.md · 절차: ~/.claude/_doc_arch/rules-ondemand/hook-rules.md
 #
 # 발동: ① PostToolUse(`Agent`) — 핀봇 스폰이 **포그라운드로 끝났을 때** 퇴근.
-#         백그라운드 스폰(`async_launched`)이면 퇴근하지 않고 agentId→봇 마커만 남긴다.
+#         백그라운드 스폰(`async_launched`)·팀원 스폰(`teammate_spawned`, Issue1242)이면 퇴근하지 않고
+#         agentId→봇 마커만 남긴다.
 #       ② SubagentStop — 그 마커가 있는 서브에이전트가 **실제로 끝났을 때** 퇴근.
 # no-op: ① 핀봇 스폰이 아니면 jq 전에 bash 문자열 비교로 exit 0 · ② 마커가 없으면
 #        bash 정규식 + `[ -f ]` 로 exit 0 — 둘 다 fork 0회 (규칙3).
@@ -79,7 +80,7 @@ if [ "${1:-}" = "--gc" ]; then
       _out=$(python3 "$_SP" get --bot-id "$_b" 2>&1)
       case "$_out" in
         *'미등록 봇'*) _why="미등록 봇" ;;
-        *'"state": "checkout"'*) _why="이미 퇴근" ;;
+        *'"state": "checkout"'*) [[ "${_m##*/}" == agentteam-* ]] || _why="이미 퇴근" ;;   # idle 팀원은 퇴근이 정상(Issue1248)
       esac
     fi
     if [ -n "$_why" ]; then
@@ -89,7 +90,7 @@ if [ "${1:-}" = "--gc" ]; then
     else
       _kept=$((_kept + 1))
     fi
-  done < <(find "$_HDIR" -maxdepth 1 -name 'agent-*.bot' -mmin +60 2>/dev/null)
+  done < <(find "$_HDIR" -maxdepth 1 \( -name 'agent-*.bot' -o -name 'agentteam-*.bot' \) -mmin +60 2>/dev/null)
   echo "agent 마커 GC — 제거 ${_rm} · 유지 ${_kept} (1시간 미만은 제외)"
   exit 0
 fi
@@ -106,7 +107,7 @@ case "$input" in
     [[ "$input" =~ \"agent_id\"[[:space:]]*:[[:space:]]*\"([A-Za-z0-9_-]+)\" ]] || exit 0
     _AID="${BASH_REMATCH[1]}"; _AMARK="$_HDIR/agent-$_AID.bot"
     [ -f "$_AMARK" ] || exit 0          # 핀봇이 아니거나 포그라운드로 이미 퇴근한 스폰
-    IFS= read -r _DEFERRED_BOT < "$_AMARK" || true
+    _KIND=""; { IFS= read -r _DEFERRED_BOT; IFS= read -r _KIND; } < "$_AMARK" || true
     [ -n "$_DEFERRED_BOT" ] || { rm -f "$_AMARK" 2>/dev/null; exit 0; }
     # ── ⓪-b 자식 백그라운드 작업이 남았으면 아직 끝이 아니다 (Issue751_6) ─────────
     #   SubagentStop 은 «턴이 끝났다» 다. 봇이 Bash `run_in_background`·Monitor 를 걸고
@@ -145,7 +146,14 @@ print(" ".join(t["id"] for t in se.pending_background(p, tail_bytes=0)))
         >> "$HOME/.claude/.fbot-handoff/agent-bind.log"
       exit 0
     fi
-    rm -f "$_AMARK" 2>/dev/null
+    # prj3#Issue1248 A — 팀원은 끝나지 않고 idle 로 대기하다 SendMessage 로 재개된다(같은 agent_id 로 Start→Stop 반복,
+    #   2026-11-01 실측). 이번 턴은 퇴근시키되 마커를 «idle 팀원» `agentteam-<id>.bot` 으로 넘긴다 — 재개 SubagentStart
+    #   (fbot-agent-map.sh)가 이것을 보고 재출근·재무장한다. 퇴근 입력은 여전히 SubagentStop 하나다(TeammateIdle 미사용)
+    if [ "$_KIND" = "team" ]; then
+      mv -f "$_AMARK" "$_HDIR/agentteam-$_AID.bot" 2>/dev/null || rm -f "$_AMARK" 2>/dev/null
+    else
+      rm -f "$_AMARK" 2>/dev/null
+    fi
     ;;
   *)
     # ── ① 무비용 가드: 페이로드에 `fbot-` 이 없으면 핀봇 스폰이 아니다 (fork 0회) ──
@@ -201,7 +209,10 @@ if [ -z "$_DEFERRED_BOT" ]; then
     ' 2>/dev/null)
   _rstatus="${_resp%%$'\t'*}"; _aid=""
   [ "$_resp" != "$_rstatus" ] && _aid="${_resp#*$'\t'}"
-  if [ "$_rstatus" = "async_launched" ]; then
+  # prj3#Issue1242 C1 — CLI 대화형의 이름 붙은 Agent 는 in-process **팀원**이고 응답이 `teammate_spawned`
+  #   (2026-10-31 실측). 팀원은 항상 비동기라 이것도 «떠났다» 다 — 같은 지연 분기로 보낸다(판정 단일).
+  #   팀원도 턴 끝에 SubagentStop(agent_id 동일)이 오므로 ⓪ 가 그대로 퇴근을 집행한다. TeammateIdle 은 보지 않는다
+  if [ "$_rstatus" = "async_launched" ] || [ "$_rstatus" = "teammate_spawned" ]; then
     # ⚠️ 경합 (codex 2차 리뷰 medium) — SubagentStop 이 마커보다 먼저 오면 퇴근이 유실된다.
     #   그래서 ① 이 배선은 **동기**다(settings.json — 도구 결과가 돌아가기 전에 마커가 선다)
     #   ② 마커를 python 조회 **앞**에서 쓴다(첫 후보 = bind 와 같은 «첫 1건»). 미등록 봇이면
@@ -211,7 +222,9 @@ if [ -z "$_DEFERRED_BOT" ]; then
       [ -n "$cand" ] || continue
       if [[ "$_aid" =~ ^[A-Za-z0-9_-]+$ ]]; then
         mkdir -p "$_HDIR" 2>/dev/null
-        printf '%s\n' "$cand" > "$_HDIR/agent-$_aid.bot"
+        # 둘째 줄 `team` = 팀원 표지(Issue1248 — SubagentStop 이 idle 마커로 넘길지 판정). 읽는 쪽은 모두 첫 줄만 본다
+        if [ "$_rstatus" = "teammate_spawned" ]; then printf '%s\nteam\n' "$cand"; else printf '%s\n' "$cand"; fi \
+          > "$_HDIR/agent-$_aid.bot"
         printf '%s agent-done defer bot=%s agent=%s (백그라운드 — SubagentStop 에서 퇴근)\n' \
           "$(date +%Y-%m-%dT%H:%M:%S)" "$cand" "$_aid" >> "$LOG"
       else
@@ -233,15 +246,17 @@ while IFS= read -r cand; do
   # ── 작업 기록 append (F4) — checkout.sh 와 **동일한 형태**여야 한다.
   #   완료 판정이 이 레코드를 읽으므로 모양이 다르면 판정이 못 알아본다.
   if [ -f "$DB" ]; then
-    FBOT_DB="$DB" FBOT_BOT="$cand" FBOT_SID="$sid" FBOT_CWD="$cwd" python3 - <<'PY' || true
-import json, os, sqlite3, time, uuid
+    FBOT_DB="$DB" FBOT_BOT="$cand" FBOT_SID="$sid" FBOT_CWD="$cwd" FBOT_DB_LIB="$_HOOKS_SELF/lib/fbot-db.py" python3 - <<'PY' || true
+import importlib.util, json, os, sqlite3, time, uuid
 
 db, bot = os.environ["FBOT_DB"], os.environ["FBOT_BOT"]
 sid, cwd = os.environ.get("FBOT_SID") or None, os.environ.get("FBOT_CWD") or None
 now = int(time.time())
 try:
-    cx = sqlite3.connect(db, timeout=3)
-    cx.execute("PRAGMA busy_timeout=3000")
+    # prj3#Issue1188 — 접속 설정 단일 지점(lib/fbot-db.py)
+    _dsp = importlib.util.spec_from_file_location("fbot_db", os.environ["FBOT_DB_LIB"])
+    _db = importlib.util.module_from_spec(_dsp); _dsp.loader.exec_module(_db)
+    cx = _db.connect(db, busy_ms=3000, row_factory=None, autocommit=False)
     with cx:
         # 중복 방지 — 한 봇이 Agent 로 여러 번 불릴 수 있고, 그때마다 기록이 쌓이면
         #   "작업 N건" 이 부풀어 승격 판정(fbot_promote_job_min)이 오염된다.

@@ -67,3 +67,64 @@ gates:
   - { date: 2026-10-22T22:05:09+0900, suite: release-test, version: 0.8.3, branch: release/0.8.3, commit: 2e1269b0, tree: 56f7f9e3, dirty: no, result: fail, evidence: _doc_work/_release/v0.8.3/release-test_0.8.3.md }
   - { date: 2026-10-22T22:09:43+0900, suite: release, version: 0.8.3, branch: release/0.8.3, commit: 25150a31, tree: 182e6bca, dirty: no }
   - { date: 2026-10-22T22:16:57+0900, suite: release-test, version: 0.8.3, branch: release/0.8.3, commit: 25150a31, tree: 182e6bca, dirty: no, result: partial, evidence: _doc_work/_release/v0.8.3/release-test_0.8.3.md }
+  - { date: 2026-10-25T19:31:16+0900, suite: release, version: 0.8.3, branch: release/0.8.3, commit: 73beff2e, tree: 85c85608, dirty: yes }
+  - { date: 2026-10-27T02:54:21+0900, suite: release, version: 0.8.3, branch: release/0.8.3, commit: 00b9b79b, tree: 61950887, dirty: yes }
+  - { date: 2026-10-27T09:59:16+0900, suite: release, version: 0.8.3, branch: release/0.8.3, commit: 5d17c43b, tree: e35b2758, dirty: yes }
+  - { date: 2026-10-27T10:11:48+0900, suite: release, version: 0.8.3, branch: release/0.8.3, commit: 2e9c408a, tree: 9c68567d, dirty: yes }
+  - { date: 2026-10-27T10:13:29+0900, suite: release, version: 0.8.3, branch: release/0.8.3, commit: fbf1f84b, tree: 2f7ce932, dirty: yes }
+  - { date: 2026-10-29T21:55:08+0900, suite: release, version: 0.8.3, branch: release/0.8.3, commit: 1c4597d2, tree: 3cbd78b8, dirty: yes }
+  - { date: 2026-10-29T22:01:39+0900, suite: release, version: 0.8.3, branch: release/0.8.3, commit: d85dabcf, tree: ea1fa2d9, dirty: yes }
+  - { date: 2026-10-30T13:50:15+0900, suite: release, version: 0.8.3, branch: release/0.8.3, commit: 739a7001, tree: ba52ce98, dirty: yes }
+  - { date: 2026-10-30T13:59:58+0900, suite: release, version: 0.8.3, branch: release/0.8.3, commit: ccb077b5, tree: 85fbc83e, dirty: yes }
+  - { date: 2026-10-30T14:01:08+0900, suite: release, version: 0.8.3, branch: release/0.8.3, commit: ccb077b5, tree: 85fbc83e, dirty: yes }
+  - { date: 2026-10-30T14:26:50+0900, suite: release, version: 0.8.3, branch: release/0.8.3, commit: 3d8e765d, tree: 0b8ff5a1, dirty: yes }
+  - { date: 2026-10-30T15:02:22+0900, suite: release, version: 0.8.3, branch: release/0.8.3, commit: bd659487, tree: 521d9920, dirty: yes }
+  - { date: 2026-10-30T15:16:53+0900, suite: release, version: 0.8.3, branch: release/0.8.3, commit: 3c088441, tree: 67d49173, dirty: yes }
+  - { date: 2026-10-30T15:28:49+0900, suite: release, version: 0.8.3, branch: release/0.8.3, commit: 1bac3b2d, tree: 7081f006, dirty: yes }
+  - { date: 2026-10-30T22:50:35+0900, suite: release, version: 0.8.3, branch: release/0.8.3, commit: 4be89fe2, tree: 53e661bb, dirty: yes }
+  - { date: 2026-10-30T23:33:21+0900, suite: release, version: 0.8.3, branch: release/0.8.3, commit: 8e1ff888, tree: 0c15b691, dirty: yes }
+  - { date: 2026-10-30T23:38:52+0900, suite: release, version: 0.8.3, branch: release/0.8.3, commit: dee16ad1, tree: ab60d816, dirty: yes }
+  - { date: 2026-10-30T23:52:24+0900, suite: release, version: 0.8.3, branch: release/0.8.3, commit: 91465b00, tree: 28f3094d, dirty: yes }
+  - { date: 2026-10-31T00:58:53+0900, suite: release, version: 0.8.3, branch: release/0.8.3, commit: a2c2e221, tree: 6b6c0b04, dirty: yes }
+  - { date: 2026-10-31T01:06:36+0900, suite: release, version: 0.8.3, branch: release/0.8.3, commit: a2c2e221, tree: 6b6c0b04, dirty: yes }
+  - { date: 2026-11-01T00:54:22+0900, suite: release, version: 0.8.4, branch: release/0.8.4, commit: 8a52b6fc, tree: 6339e04c, dirty: yes }
+  - { date: 2026-11-03T00:28:43+0900, suite: release, version: 0.8.4, branch: release/0.8.4, commit: 67186708, tree: 2e409ea3, dirty: yes }
+  - { date: 2026-11-03T01:20:01+0900, suite: release, version: 0.8.4, branch: release/0.8.4, commit: 7af0913f, tree: 66b5ae18, dirty: no }
+  - { date: 2026-11-03T01:21:31+0900, suite: release, version: 0.8.4, branch: release/0.8.4, commit: 7af0913f, tree: 66b5ae18, dirty: yes }
+  - { date: 2026-11-03T01:31:15+0900, suite: release, version: 0.8.4, branch: release/0.8.4, commit: 618158b1, tree: bd349582, dirty: yes }
+  - { date: 2026-11-03T01:56:16+0900, suite: release, version: 0.8.4, branch: release/0.8.4, commit: 618158b1, tree: bd349582, dirty: yes }
+  - { date: 2026-11-03T01:58:38+0900, suite: release, version: 0.8.4, branch: release/0.8.4, commit: 618158b1, tree: bd349582, dirty: yes }
+  - { date: 2026-11-03T02:03:58+0900, suite: release, version: 0.8.4, branch: release/0.8.4, commit: 618158b1, tree: bd349582, dirty: yes }
+  - { date: 2026-11-03T02:14:13+0900, suite: release, version: 0.8.4, branch: release/0.8.4, commit: 618158b1, tree: bd349582, dirty: yes }
+  - { date: 2026-11-03T02:22:39+0900, suite: release, version: 0.8.4, branch: release/0.8.4, commit: 8bc04062, tree: 52586032, dirty: yes }
+  - { date: 2026-11-03T02:38:25+0900, suite: release, version: 0.8.4, branch: release/0.8.4, commit: ff55b367, tree: eb0a622f, dirty: yes }
+  - { date: 2026-11-03T02:40:06+0900, suite: release, version: 0.8.4, branch: release/0.8.4, commit: ff55b367, tree: eb0a622f, dirty: yes }
+  - { date: 2026-11-04T20:43:55+0900, suite: release, version: 0.8.4, branch: release/0.8.4, commit: 63bc4385, tree: 0c0426af, dirty: yes }
+  - { date: 2026-11-04T20:51:06+0900, suite: release, version: 0.8.4, branch: release/0.8.4, commit: 63bc4385, tree: 0c0426af, dirty: yes }
+  - { date: 2026-11-10T23:57:51+0900, suite: release, version: 0.8.4, branch: release/0.8.4, commit: fc4239df, tree: 41ef32da, dirty: yes }
+  - { date: 2026-11-11T00:01:40+0900, suite: release, version: 0.8.4, branch: release/0.8.4, commit: fc4239df, tree: 41ef32da, dirty: yes }
+  - { date: 2026-11-12T03:08:42+0900, suite: release, version: 0.8.4, branch: release/0.8.4, commit: aadd4525, tree: 24d9733d, dirty: yes }
+  - { date: 2026-11-12T03:14:59+0900, suite: release, version: 0.8.4, branch: release/0.8.4, commit: aadd4525, tree: 24d9733d, dirty: yes }
+  - { date: 2026-11-12T03:27:05+0900, suite: release, version: 0.8.4, branch: release/0.8.4, commit: 44b7f2c4, tree: bd1b1418, dirty: yes }
+  - { date: 2026-11-12T03:36:14+0900, suite: release, version: 0.8.4, branch: release/0.8.4, commit: 951b2b5f, tree: b84ee999, dirty: yes }
+  - { date: 2026-11-12T09:54:34+0900, suite: release, version: 0.8.4, branch: release/0.8.4, commit: 76b49855, tree: 82723549, dirty: yes }
+  - { date: 2026-11-17T22:28:14+0900, suite: release, version: 0.8.4, branch: release/0.8.4, commit: b1b73c21, tree: e304c737, dirty: yes }
+  - { date: 2026-11-17T22:29:22+0900, suite: release, version: 0.8.4, branch: release/0.8.4, commit: b1b73c21, tree: e304c737, dirty: yes }
+  - { date: 2026-11-17T22:30:26+0900, suite: release, version: 0.8.4, branch: release/0.8.4, commit: b1b73c21, tree: e304c737, dirty: yes }
+  - { date: 2026-11-17T22:31:35+0900, suite: release, version: 0.8.4, branch: release/0.8.4, commit: b1b73c21, tree: e304c737, dirty: yes }
+  - { date: 2026-11-22T00:26:50+0900, suite: release, version: 0.8.4, branch: release/0.8.4, commit: 58dfd41a, tree: b11c1224, dirty: yes }
+  - { date: 2026-11-24T01:20:25+0900, suite: release, version: 0.8.4, branch: release/0.8.4, commit: 1c71cff9, tree: 4ccc5646, dirty: yes }
+  - { date: 2026-11-24T01:31:53+0900, suite: release, version: 0.8.4, branch: release/0.8.4, commit: 1c71cff9, tree: 4ccc5646, dirty: yes }
+  - { date: 2026-12-07T00:21:12+0900, suite: release, version: 0.8.4, branch: release/0.8.4, commit: e71cb368, tree: 105b0d27, dirty: yes }
+  - { date: 2026-12-07T00:33:47+0900, suite: release, version: 0.8.4, branch: release/0.8.4, commit: e71cb368, tree: 105b0d27, dirty: yes }
+  - { date: 2026-12-07T00:55:41+0900, suite: release, version: 0.8.4, branch: release/0.8.4, commit: db0ea186, tree: 1b6abfd7, dirty: yes }
+  - { date: 2026-12-07T01:18:35+0900, suite: release, version: 0.8.4, branch: release/0.8.4, commit: 3942eba8, tree: c572543a, dirty: no }
+  - { date: 2026-12-07T01:38:03+0900, suite: release-test, version: 0.8.4, branch: release/0.8.4, commit: 3942eba8, tree: c572543a, dirty: no, result: fail, evidence: _doc_work/_release/v0.8.4/release-test_0.8.4.md }
+  - { date: 2026-12-07T01:51:45+0900, suite: release, version: 0.8.4, branch: release/0.8.4, commit: b00aa00a, tree: 910353a9, dirty: no }
+  - { date: 2026-12-07T02:11:59+0900, suite: release-test, version: 0.8.4, branch: release/0.8.4, commit: b00aa00a, tree: 910353a9, dirty: no, result: fail, evidence: _doc_work/_release/v0.8.4/release-test_0.8.4.md }
+  - { date: 2026-12-07T23:28:12+0900, suite: release, version: 0.8.4, branch: release/0.8.4, commit: 39a0d6f8, tree: b6c3fa30, dirty: no }
+  - { date: 2026-12-08T00:19:47+0900, suite: release-test, version: 0.8.4, branch: release/0.8.4~1, commit: 39a0d6f8, tree: b6c3fa30, dirty: no, result: fail, evidence: _doc_work/_release/v0.8.4/release-test_0.8.4.md }
+  - { date: 2026-12-08T00:24:16+0900, suite: release, version: 0.8.4, branch: release/0.8.4, commit: d441a91f, tree: 10580770, dirty: no }
+  - { date: 2026-12-08T00:45:27+0900, suite: release-test, version: 0.8.4, branch: release/0.8.4, commit: d441a91f, tree: 10580770, dirty: no, result: fail, evidence: _doc_work/_release/v0.8.4/release-test_0.8.4.md }
+  - { date: 2026-12-08T00:51:47+0900, suite: release, version: 0.8.4, branch: release/0.8.4, commit: d441a91f, tree: 10580770, dirty: no }
+  - { date: 2026-12-08T01:12:18+0900, suite: release-test, version: 0.8.4, branch: release/0.8.4, commit: d441a91f, tree: 10580770, dirty: no, result: partial, evidence: _doc_work/_release/v0.8.4/release-test_0.8.4.md }

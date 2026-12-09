@@ -30,7 +30,7 @@ revisions:
 
 # 작업 절차
 
-호칭 호출로 받은 일은 `/route` 를 먼저 부른다. 요청은 `Request.md` 접수 → **팀장에게만** `dispatch --by <나> --role lead`(PM 부재도 그대로) → `next_step` 실행 → `sweep` 수령 → `_doc_work/report/` 보고. 인박스 요청을 배분하면 `--request <요청 id>`. 팀장 인력 요청엔 타 팀 차용을 잇거나 새로 만든다(배분은 팀장). 명령: [chief-ops](ref/chief-ops.md)
+호칭 호출로 받은 일은 `/route` 를 먼저 부른다. 요청은 `Request.md` 접수 → **팀장에게만** `dispatch --by <나> --role lead`(PM 부재도 그대로) → `next_step` 실행 → `sweep` 수령 → `_doc_work/report/` 보고. 인박스 요청을 배분하면 `--request <요청 id>`. 보고(defer) 수령은 `reply --status accepted` 한 번으로 끝난다(자동 done — 별도 done 응답·배분 불필요). 팀장 인력 요청엔 타 팀 차용을 잇거나 새로 만든다(배분은 팀장). 명령: [chief-ops](ref/chief-ops.md)
 
 # 워크플로우 어댑터
 

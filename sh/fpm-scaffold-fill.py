@@ -4,9 +4,7 @@
 왜 있나
 ------
 `data/template/` 은 **양식**만 준다. 종전에는 그 양식을 프로젝트 값으로 바꾸는 일이
-`pm/SKILL.md` 산문에만 적혀 있었고 — 심지어 `Harness.md` 는 *"동일 타입의 기존
-프로젝트에서 **자동** 수집하여 초기 채움"* 이라고 **하지 않는 일을 한다고** 적고 있었다 —
-집행자(세션)가 기억해서 손으로 하거나 하지 않았다. 그 결과 2026-09-19 전수 실측에서
+`pm/SKILL.md` 산문에만 적혀 있었고, 집행자(세션)가 기억해서 손으로 하거나 하지 않았다. 그 결과 2026-09-19 전수 실측에서
 미치환 플레이스홀더가 **12개 prj**, prj1 것이 그대로 박힌 `Project Mananger` 가 **6개 prj**
 에 남아 있었다.
 
@@ -15,16 +13,19 @@
 무엇을 하나
 ----------
 1. **토큰 치환** — `{{프로젝트명}}`·`{{설명}}`·`{{날짜}}`·`{{prj}}` 를 실제 값으로.
-   대상은 docs 전체다(`Issue.md`·`Harness.md`·`CLAUDE.md`·`PROMPTS.md`·`noteForHuman.md`).
+   L1 `{{goal_parent}}`·`{{lifetime}}` 은 값이 없으면 빈칸으로(Issue783 B7 — 모르면 비워 둔다).
+   대상은 docs 전체다(`Issue.md`·`CLAUDE.md`·`noteForHuman.md`).
    ⚠️ 종전 스킬은 `CLAUDE.md`·`PROMPTS.md`·`vscode.json`·`zed.json` 만 치환하고
-      `Issue.md`·`Harness.md` 는 `cp` 였다 — 오염이 정확히 그 둘에서 나왔다.
-2. **Harness global layer 채움** — `data/harness-defaults.yml` 의 타입별 기본값.
-3. **검증(`--check`)** — 미치환 플레이스홀더·빈 global layer 를 보고. 쓰지 않는다.
+      `Issue.md` 는 `cp` 였다 — 오염이 정확히 거기서 나왔다.
+2. **검증(`--check`)** — 미치환 플레이스홀더·prj1 값 누출을 보고. 쓰지 않는다.
+
+`Harness.md` 는 신규 프로젝트에 만들지 않는다(사용자 지시 2026-10-27, Issue670) —
+치환·채움·감사 어느 쪽도 다루지 않는다.
 
 사용
 ----
     sh/fpm-scaffold-fill.py <repo> --name <프로젝트명> --type general|web|mac \
-                            [--desc <설명>] [--prj <번호>] [--force]
+                            [--desc <설명>] [--prj <번호>] [--goal-parent <그룹>] [--lifetime finite|perpetual]
     sh/fpm-scaffold-fill.py <repo> --check      # 감사(읽기 전용)
     sh/fpm-scaffold-fill.py --check-all         # 등록 프로젝트 전수 감사(읽기 전용)
 
@@ -38,12 +39,17 @@ import subprocess
 import sys
 from pathlib import Path
 
-DOC_FILES = ['Issue.md', 'Harness.md', 'CLAUDE.md', 'PROMPTS.md', 'noteForHuman.md']
+DOC_FILES = ['Issue.md', 'CLAUDE.md', 'noteForHuman.md']
 
 # 오염 탐지 패턴 — 「치환됐어야 하는데 남은 것」만 본다.
 #   ⚠️ `{주제}`·`{N}` 같은 **양식 안내**는 오염이 아니다(사람이 쓸 때 채우는 자리).
 #   그래서 토큰명을 열거로 고정한다 — 정규식 `\{[^}]+\}` 로 뭉뚱그리면 견본이 전부 걸린다.
-TOKENS = ['프로젝트명', '설명', '날짜', 'prj', 'domain_suffix']
+TOKENS = ['프로젝트명', '설명', '날짜', 'prj', 'domain_suffix', 'goal_parent', 'lifetime']
+# L1 아이덴티티 토큰(Issue783 B7) — «모르면 비워 둔다» 가 규약이라 값이 없으면 **빈칸으로** 치환한다.
+#   나머지 토큰은 빈 값이면 건드리지 않는다(토큰을 지워 오염을 숨기지 않게). 이 둘은 반대다 — 리터럴이 남으면
+#   L1 집계(Identity.md)가 `{{goal_parent}}` 를 «채워진 값» 으로 읽는다(빈 값보다 나쁜 틀린 값).
+BLANK_OK = ('{{goal_parent}}', '{{lifetime}}')
+LIFETIMES = ('finite', 'perpetual')
 STALE_RE = re.compile(r'\{\{(' + '|'.join(TOKENS) + r')\}\}')
 # prj1 고유값이 템플릿을 타고 번진 흔적. **오타 철자 하나만** 본다 —
 #   올바른 "Project Manager" 는 prj1 자신의 정당한 제목이라 구분이 안 되고,
@@ -75,26 +81,15 @@ LEGACY_PATTERNS = [
 FAKE_DONE_RE = re.compile(
     r'^##\s+Issue\{#\}:\s*\{제목\}|^##\s+Issue1:\s*기능 설명.*abc1234', re.M)
 
-SECTIONS = [('Skills', 'skills'), ('Commands', 'commands'),
-            ('Agents', 'agents'), ('Rules', 'rules')]
-
-
-def load_defaults(pm_base, ptype):
-    import yaml
-    f = Path(pm_base) / 'data' / 'harness-defaults.yml'
-    if not f.exists():
-        return None
-    data = yaml.safe_load(f.read_text()) or {}
-    return data.get(ptype)
-
-
-def substitute(repo, name, desc, date, prj):
+def substitute(repo, name, desc, date, prj, goal_parent='', lifetime=''):
     """토큰 치환. 치환한 파일 수를 돌려준다."""
     mapping = {
         '{{프로젝트명}}': name,
         '{{설명}}': desc,
         '{{날짜}}': date,
         '{{prj}}': str(prj) if prj is not None else '',
+        '{{goal_parent}}': goal_parent or '',
+        '{{lifetime}}': lifetime or '',
     }
     n = 0
     for fname in DOC_FILES:
@@ -103,50 +98,12 @@ def substitute(repo, name, desc, date, prj):
             continue
         s = orig = p.read_text()
         for k, v in mapping.items():
-            if v:                      # 빈 값으로 덮어써서 토큰을 «지워» 버리지 않는다
+            if v or k in BLANK_OK:     # 빈 값으로 덮어써서 토큰을 «지워» 버리지 않는다(L1 두 토큰만 예외 — 빈칸이 정답)
                 s = s.replace(k, v)
         if s != orig:
             p.write_text(s)
             n += 1
     return n
-
-
-def fill_harness(repo, defaults, force=False):
-    """global Layer 4절을 기본값으로 채운다. 이미 내용이 있으면 건드리지 않는다(멱등)."""
-    p = Path(repo) / 'Harness.md'
-    if not p.exists() or not defaults:
-        return 0
-    lines = p.read_text().splitlines()
-    try:
-        g_start = next(i for i, l in enumerate(lines) if l.strip() == '# global Layer')
-    except StopIteration:
-        return 0
-    try:
-        g_end = next(i for i in range(g_start + 1, len(lines))
-                     if lines[i].startswith('# ') and lines[i].strip() != '# global Layer')
-    except StopIteration:
-        g_end = len(lines)
-
-    filled = 0
-    for title, key in SECTIONS:
-        items = defaults.get(key) or []
-        if not items:
-            continue
-        try:
-            h = next(i for i in range(g_start, g_end) if lines[i].strip() == f'## {title}')
-        except StopIteration:
-            continue
-        nxt = next((i for i in range(h + 1, g_end) if lines[i].startswith('## ')), g_end)
-        body = [l for l in lines[h + 1:nxt] if l.strip()]
-        if body and not force:
-            continue                    # 이미 채워져 있다 — 덮어쓰지 않는다
-        block = [''] + [f'* {it}' for it in items] + ['']
-        lines[h + 1:nxt] = block
-        g_end += len(block) - (nxt - h - 1)
-        filled += 1
-    if filled:
-        p.write_text('\n'.join(lines) + '\n')
-    return filled
 
 
 def create_exec_yml(repo, pm_base, prj):
@@ -177,7 +134,7 @@ def create_exec_yml(repo, pm_base, prj):
 
 
 def audit(repo, label):
-    """오염 감사 — 미치환 토큰·prj1 값 누출·빈 global layer. (읽기 전용)"""
+    """오염 감사 — 미치환 토큰·prj1 값 누출·구 템플릿 잔재. (읽기 전용)"""
     findings = []
     for fname in DOC_FILES:
         p = Path(repo) / fname
@@ -196,13 +153,6 @@ def audit(repo, label):
                 break
         if fname == 'Issue.md' and FAKE_DONE_RE.search(s):
             findings.append('Issue.md: 가짜 완료 이슈(견본이 ✅ 로 남아 실적처럼 읽힌다)')
-    h = Path(repo) / 'Harness.md'
-    if h.exists():
-        t = h.read_text()
-        if '# global Layer' in t:
-            seg = t.split('# global Layer', 1)[1].split('\n# ', 1)[0]
-            if not re.search(r'^\s*[-*]\s+\S', seg, re.M):
-                findings.append('Harness.md: global Layer 가 빈 골격')
     if findings:
         print(f'  🚨 {label}')
         for f in findings:
@@ -218,9 +168,11 @@ def main():
     ap.add_argument('--type', dest='ptype', choices=['general', 'web', 'mac'])
     ap.add_argument('--prj')
     ap.add_argument('--date')
+    ap.add_argument('--goal-parent', default='', help='L1 목적 축 그룹 노드명 — 모르면 생략(빈칸)')
+    ap.add_argument('--lifetime', default='', choices=('',) + LIFETIMES, help='finite|perpetual — 모르면 생략(빈칸)')
     ap.add_argument('--check', action='store_true')
     ap.add_argument('--check-all', action='store_true')
-    ap.add_argument('--force', action='store_true')
+    ap.add_argument('--force', action='store_true', help='(무효 — 구 호출 호환용)')
     a = ap.parse_args()
 
     self_dir = Path(__file__).resolve().parent
@@ -260,9 +212,8 @@ def main():
     if not a.name or not a.ptype:
         ap.error('--name 과 --type 이 필요하다 (치환 모드)')
     date = a.date or datetime.date.today().strftime('%Y.%m.%d')
-    subbed = substitute(repo, a.name, a.desc, date, a.prj)
-    filled = fill_harness(repo, load_defaults(pm_base, a.ptype), force=a.force)
-    print(f'[scaffold] 치환 {subbed} 파일 · Harness global layer {filled} 절 채움')
+    subbed = substitute(repo, a.name, a.desc, date, a.prj, a.goal_parent, a.lifetime)
+    print(f'[scaffold] 치환 {subbed} 파일')
     if a.ptype == 'mac':
         print(f'[scaffold] data/exec.yml: {create_exec_yml(repo, pm_base, a.prj)}')
     n = audit(repo, repo)

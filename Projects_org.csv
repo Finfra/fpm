@@ -1,0 +1,9 @@
+id  , name        , kind    , life    , request , tdd  , index , remote , release , license , parent
+0   , home        , ops     , active  , N       , na   , none  , -      , -       , -       , -
+1   , pm          , code    , active  , Y       , have , none  , -      , -       , -       , -
+2   , notes       , content , active  , N       , na   , own   , priv   , -       , -       , -
+3   , claude      , code    , active  , Y       , new  , none  , priv   , -       , -       , -
+11  , myproj-web  , code    , active  , N       , new  , none  , pub    , web     , C       , -
+51  , myproj-cli  , code    , active  , N       , have , none  , pub    , github  , C       , -
+51a , myproj-docs , content , active  , N       , na   , none  , -      , -       , -       , 51
+81  , client-a    , client  , dormant , N       , na   , none  , -      , -       , -       , -

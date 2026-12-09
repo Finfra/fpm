@@ -75,7 +75,9 @@ python3 ~/.claude/hooks/fbot-manual-review.py needs-human --role R --by <나>
 # H 만 사람에게 — 하루 1건 «결정 묶음». 머리 태그 없으면 helper 가 거부(exit 5)
 #   --source 가 내 이름이어야 hub 내 카드 «사람 결정 대기» 에 뜬다(prj1#Issue570 — `@` 앞 전체 일치). 생략하면 claude@… 로 남아 안 보인다
 ~/.claude/mcp/aoa-mq/aoa-mq-enqueue.sh --due +0d --source "<나>@$(basename "$PWD")" --from-bot <나> \
-  --message "[컨펌] [H:배포] 사용자 결정 묶음 (YYYY-MM-DD) 1) … 2) …"
+  --message "[컨펌] [H:배포] 사용자 결정 묶음 (YYYY-MM-DD) 1) … 2) …" \
+  --title "<결정 제목 ≤64자>" --ask "<사람에게 묻는 한 줄 ≤140자>" --options '[{"label":"…","recommended":true},{"label":"…"}]'
+# title·ask 는 짝(필수 권장 — hub 결정 카드가 message 휴리스틱 대신 쓴다), options 0~4개·recommended 최대 1. 생략해도 거부되지 않는다(prj3#Issue1211)
 ```
 
 * 워커 보고에서 «사용자 결정 N건» 이 올라오면 **먼저 쪼갠다** — C 는 결정·기록하고 진행, H 만 묶음에 넣는다. 전부 사람에게 넘기는 것이 2026-09-28 이전의 실패 형태다

@@ -3,7 +3,7 @@
 #
 # 출고 절차가 «릴리스 라인 마감»(글로벌 release-test-rules)을 스스로 수행하는지 검증한다.
 #   ① deploy 기본 레벨 auto: VERSION 이 아직 출고되지 않았으면(v$CUR 태그가 소스·미러 어디에도 없음) VERSION 그대로 출고
-#   ② auto: 이미 출고된 VERSION(미러 태그) 이면 종전 patch 규칙
+#   ② auto: 이미 출고된 VERSION(미러 태그) — 사람 종료 표식이 없으면 VERSION 그대로(Issue663_4 D6), releaseLine.closed 면 다음 patch
 #   ③ auto: 소스 태그만 있어도 출고된 것으로 본다
 #   ④ patch·minor 를 미출고 라인 버전에 명시하면 거부 — 0.8.3 라인에서 deploy minor 가 0.9.0 을 계산한 사고(2026-10-05)
 #   ⑤ 출고된 VERSION 에 minor 명시 → 다음 minor (라인 전환)
@@ -11,7 +11,7 @@
 #   ⑦ next-version CLI 인자 생략 = auto (R1 드라이버 --version 기본값과 같은 계산)
 #   ⑧ 소스 태그: v$NEW 를 HEAD 에 만든다 · 다른 커밋에 이미 있으면 옮기지 않고 경고
 #   ⑨ GitHub Release: 미러 origin 에서 저장소를 읽어 `gh release create v$NEW -R <owner/repo> --verify-tag` 를 조립 · 이미 있으면 skip · gh 실패는 경고(출고 성공은 유지)
-#   ⑪ (Issue660) releaseLine.reopen 에 VERSION 이 선언돼 있으면 auto 는 다음 patch 가 아니라 VERSION 그대로 — 사람이 «이 라인은 계속 진행» 이라 선언한 번호로 R1·deploy 가 일치
+#   ⑪ (Issue660) releaseLine.reopen 은 종료 표식(releaseLine.closed)보다 우선 — closed 여도 reopen 이면 VERSION 그대로
 #   ⑩ do_deploy 배선(정적): 기본 레벨 auto · 미러 태그 뒤 소스 태그 · push 성공 경로에서만 Release · 완료 로그에 다음 라인 안내
 #
 # 격리: 임시 git repo 2개(소스·미러). 대상 함수는 실물 scripts/fpm-sync.sh 에서 **추출**해 eval 한다(재구현 금지).
@@ -31,8 +31,8 @@ echo "[test_deploy_line_close_issue601]"
 export GIT_CONFIG_GLOBAL=/dev/null   # 사용자 전역 gitignore·hook 격리 (전역 Icon? 무시 규칙이 fixture 를 삼킨 선례)
 
 FUNCS="$SB/funcs.sh"
-for fn in next_patch_version version_released line_reopened deploy_target_version src_tag_release gh_release_create; do
-    awk -v f="$fn" '$0 ~ "^"f"\\(\\) \\{" {p=1} p {print} p && /^}/ {p=0}' "$SYNC" >> "$FUNCS"
+for fn in _rs_cur next_patch_version version_released line_reopened line_closed line_state deploy_target_version src_tag_release gh_release_create; do
+    awk -v f="$fn" '$0 ~ "^"f"\\(\\) \\{" {p=1} p {print} p && /^}/ {p=0}' "$SYNC" "$(dirname "$SYNC")/fpm-release-state.sh" >> "$FUNCS"
 done
 
 S="$SB/src"; D="$SB/dst"
@@ -70,13 +70,17 @@ check "⑥ X.Y.Z 명시 → 그대로" "$rc:$out" "0:0.3.7"
 # ── ③ 소스 태그만 → 출고된 것으로 ──
 G "$S" tag v0.1.0
 out="$(run deploy_target_version auto 2>&1)"; rc=$?
-check "③ auto · 소스 태그 v0.1.0 → 다음 patch 0.1.1" "$rc:$out" "0:0.1.1"
+check "③ auto · 소스 태그 v0.1.0 · 종료 표식 없음 → VERSION 그대로 0.1.0" "$rc:$out" "0:0.1.0"
 G "$S" tag -d v0.1.0 >/dev/null
 
 # ── ② 미러 태그 → 출고된 것으로 ──
 G "$D" tag v0.1.0
 out="$(run deploy_target_version auto 2>&1)"; rc=$?
-check "② auto · 미러 태그 v0.1.0 → 다음 patch 0.1.1" "$rc:$out" "0:0.1.1"
+check "② auto · 미러 태그 v0.1.0 · 종료 표식 없음 → VERSION 그대로 0.1.0" "$rc:$out" "0:0.1.0"
+G "$S" config --add releaseLine.closed 0.1.0
+out="$(run deploy_target_version auto 2>&1)"; rc=$?
+check "② auto · 미러 태그 + releaseLine.closed → 다음 patch 0.1.1" "$rc:$out" "0:0.1.1"
+G "$S" config --unset-all releaseLine.closed
 
 # ── ⑤ 출고된 VERSION 에 minor → 라인 전환 ──
 out="$(run deploy_target_version minor 2>&1)"; rc=$?
@@ -85,18 +89,20 @@ G "$D" tag -d v0.1.0 >/dev/null
 
 # ── ⑪ reopen 선언 = 라인 진행 중 → auto 는 VERSION 그대로 (Issue660) ──
 G "$D" tag v0.1.0
+G "$S" config --add releaseLine.closed 0.1.0
 G "$S" config --add releaseLine.reopen 0.1.0
 out="$(run deploy_target_version auto 2>&1)"; rc=$?
-check "⑪ auto · 출고됨 + reopen 선언 → VERSION 그대로 0.1.0" "$rc:$out" "0:0.1.0"
+check "⑪ auto · 출고됨 + closed + reopen 선언 → VERSION 그대로 0.1.0" "$rc:$out" "0:0.1.0"
 out="$(run deploy_target_version patch 2>&1)"; rc=$?
 check "⑪ patch 명시는 reopen 과 무관 → 0.1.1" "$rc:$out" "0:0.1.1"
 G "$S" config --unset-all releaseLine.reopen
 out="$(run deploy_target_version auto 2>&1)"; rc=$?
-check "⑪ reopen 해제 → 다시 다음 patch 0.1.1" "$rc:$out" "0:0.1.1"
+check "⑪ reopen 해제(closed 잔존) → 다음 patch 0.1.1" "$rc:$out" "0:0.1.1"
 G "$S" config --add releaseLine.reopen 0.9.9
 out="$(run deploy_target_version auto 2>&1)"; rc=$?
 check "⑪ 다른 버전 reopen 은 무관 → 0.1.1" "$rc:$out" "0:0.1.1"
 G "$S" config --unset-all releaseLine.reopen
+G "$S" config --unset-all releaseLine.closed
 G "$D" tag -d v0.1.0 >/dev/null
 
 # ── ⑦ next-version CLI 인자 생략 = auto ──
@@ -140,17 +146,19 @@ case "$out" in *"⚠️"*"gh release create"*) ok "⑨ 실패 시 수동 명령 
 
 # ── ⑩ do_deploy 배선 (정적) ──
 body="$(awk '/^do_deploy\(\) \{/{p=1} p{print} p&&/^}/{exit}' "$SYNC")"
-res="$(BODY="$body" python3 - <<'PYEOF'
+#   Issue663_2 — push·태그 push·Release 는 deploy_push_mirror 로 분리됐다. 순서 검사는 그 함수 본문에서 한다
+pbody="$(awk '/^deploy_push_mirror\(\) \{/{p=1} p{print} p&&/^}/{exit}' "$SYNC")"
+res="$(BODY="$body" PBODY="$pbody" python3 - <<'PYEOF'
 import os, re
-b = os.environ["BODY"]
-def at(p):
-    m = re.search(p, b); return m.start() if m else -1
+b = os.environ["BODY"]; pb = os.environ["PBODY"]
+def at(p, s=None):
+    m = re.search(p, b if s is None else s); return m.start() if m else -1
 checks = {
     "default-auto": at(r'local level="auto"') >= 0,
     "auto-arg": at(r'auto\|patch\|minor\|major\)') >= 0,
     "src-tag-after-mirror-tag": 0 <= at(r'git -C "\$DST" tag -f "v\$NEW"') < at(r'src_tag_release "\$NEW"'),
-    "release-after-push": 0 <= at(r'git -C "\$DST" push -f origin "v\$NEW"') < at(r'gh_release_create "\$NEW"'),
-    "release-only-on-push": at(r'gh_release_create "\$NEW"') < at(r'--no-push → push 생략'),
+    "release-after-push": 0 <= at(r'git -C "\$DST" push -f origin "\$v"', pb) < at(r'gh_release_create "\$1"', pb),
+    "release-only-on-push": 0 <= at(r'deploy_push_mirror "\$NEW"') < at(r'--no-push → push 생략'),
     "next-line-hint": at(r'release/\$') >= 0 or at(r'다음 라인') >= 0,
 }
 bad = [k for k, v in checks.items() if not v]

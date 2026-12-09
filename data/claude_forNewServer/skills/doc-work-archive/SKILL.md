@@ -329,7 +329,7 @@ LEFT=$(grep -rn --include="*.md" --include="*.htm" --include="*.html" \
 
 ## Opus 4.8 실행 제약
 
-공통 제약은 [`~/.claude/rules/opus-4-8-execution-rules.md`](../../rules/opus-4-8-execution-rules.md) 참조.
+공통 제약은 [`~/.claude/rules/execution-rules.md`](../../rules/execution-rules.md) 참조.
 
 본 스킬 특화:
 

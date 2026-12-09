@@ -320,7 +320,7 @@ def main():
     # 14) Issue405 — 24h 경계 판정은 **클라이언트**에 있다. 상수·비교 방향·배선을
     #     소스에서 뽑아 박제한다: 문구만 바뀌고 판정이 뒤집히는 종류의 회귀를 잡는다.
     hub_dir = os.path.dirname(os.path.abspath(server.__file__))
-    src = open(os.path.join(hub_dir, "server.py"), encoding="utf-8").read()
+    src = "".join(open(_p, encoding="utf-8").read() for _p in [os.path.join(hub_dir, "server.py")] + sorted(__import__("glob").glob(os.path.join(hub_dir, "hub_page_*.py"))))
     # prj1#Issue449: 퇴근 칩은 최근(24h) 만 남기고 나머지는 "외 N개" 로 접는다 —
     #   무한 성장 방지(실측 워커 11칩). 전체는 조직도 ?all=1 이 담당.
     check("최근 퇴근만 botChip 으로 배선(Issue546 상한 안)",

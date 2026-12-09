@@ -30,6 +30,7 @@
 
 import json
 import os
+import re
 import subprocess
 import sys
 import datetime
@@ -60,7 +61,9 @@ TOOLS = [
             "반복 질의된다. 태그 없는 [컨펌] 은 거부된다(rc 5) — H 가 아니면 mq 에 올리지 말고 결정한다"
             "(C 총괄·L 팀장 전결, ~/.claude/_doc_arch/decision-authority.md). job 을 주면 due 시각에 선언된 스케줄 잡을 실행하고 "
             "결과를 기록한다(message 생략 가능, kind=post 고정). 같은 키·같은 이슈의 미종결 항목이 있으면 병합되고, "
-            "결정된 [컨펌] 재상신은 rc 7로 거부되며 reask 로만 다시 올릴 수 있다."
+            "결정된 [컨펌] 재상신은 rc 7로 거부되며 reask 로만 다시 올릴 수 있다. "
+            "[컨펌] 은 title(≤64)·ask(≤140)·options(0~4, recommended ≤1)를 함께 준다. policy confirm_struct: require 면 "
+            "title·ask 없는 [컨펌] 은 거부된다(rc 1) — hub 결정 카드가 이 구조 필드를 쓴다."
         ),
         "inputSchema": {
             "type": "object",
@@ -79,6 +82,17 @@ TOOLS = [
                 "key": {"type": "string", "description": "중복 판정 명시 키"},
                 "group": {"type": "string", "description": "같은 기한끼리 묶을 명시 그룹"},
                 "reask": {"type": "boolean", "description": "최근 결정된 [컨펌] 을 조건 변경으로 다시 상신"},
+                "decision_count": {"type": "integer", "description": "[컨펌] 결정 묶음 안의 결정 수(1 이상). 총괄 결정 묶음은 기재 의무 — 미지정은 1건으로 읽는다 (prj3#Issue1186)"},
+                "title": {"type": "string", "maxLength": 64, "description": "[컨펌] 결정 카드 제목(≤64자, prj3#Issue1211). ask 와 짝 — 주면 hub 가 message 휴리스틱 대신 쓴다"},
+                "ask": {"type": "string", "maxLength": 140, "description": "[컨펌] 결정 카드 질문 한 줄(≤140자). title 과 짝"},
+                "options": {"type": "array", "maxItems": 4, "description": "[컨펌] 선택지 0~4개. recommended 는 최대 1개. title·ask 와 함께만",
+                            "items": {"type": "object", "required": ["label"], "properties": {
+                                "label": {"type": "string", "minLength": 1},
+                                "recommended": {"type": "boolean"}}}},
+                "anchor": {"type": "string", "description": "수명 주인(prj3#Issue1322_2) — 정확 키 prj<N>#Issue<M> · prj<N>#Req<M> · fbotreq-<…>. 원천이 종결·취소·삭제되면 bind 채널이 이 항목을 dismissed(auto:source-closed)로 닫는다. confirm_struct=require 면 [컨펌] 은 필수(prj3#Issue1322_3) — 결정 Req 키(python3 mcp/aoa-mq/aoa-mq-decide.py open 이 발급). 결정은 decide helper 로 기록"},
+                "no_anchor": {"type": "string", "description": "[컨펌] 의 원천 이슈·Req 가 정말 없을 때 사유 한 줄(prj3#Issue1322_3) — anchor 와 동시 지정 불가. 항목에 anchor_none 으로 남는다"},
+                "wait_on": {"type": "string", "description": "풀리는 이벤트(OR) 'topic[:key],…' — 오면 bind 채널이 resume. due 와 함께만. 토픽은 등록부에 있어야 한다"},
+                "recheck": {"type": "string", "description": "wait_on 의 재확인 시각 +Nd·+Nh·YYYY-MM-DD·ISO (이벤트가 안 올 때 안전망, 기본 +3d)"},
             },
             "required": [],
         },
@@ -112,6 +126,10 @@ TOOLS = [
                     "종결 후 되짚을 수 있는 유일한 기록이다 — 비우면 '했다' 만 남고 '무엇을' 이 사라진다"
                 )},
                 "snooze_days": {"type": "integer", "description": "snoozed 일 때 미룰 일수. 기본 1"},
+                "by": {"type": "string", "description": (
+                    "ACK 주체(선택) — `human:<채널>`·`session:<sid>`·`bot:<id>`. 미지정 시 FBOT_ID 가 있으면 bot:<id>, "
+                    "아니면 session:<CLAUDE_SESSION_ID|mcp>. acked_by(dismissed 면 dismissed_by 도)에 남는다 (prj3#Issue1184)"
+                )},
             },
             "required": ["id", "status"],
         },
@@ -204,6 +222,22 @@ def t_enqueue(a):
         cmd += ["--group", a["group"]]
     if a.get("reask"):
         cmd += ["--reask"]
+    if a.get("decision_count") is not None:                 # Issue1186 — 검증(1 이상 정수)은 helper 가 한다
+        cmd += ["--decision-count", str(a["decision_count"])]
+    if a.get("title") is not None:                          # Issue1211 — 길이·짝·옵션 검증은 helper 가 한다
+        cmd += ["--title", str(a["title"])]
+    if a.get("ask") is not None:
+        cmd += ["--ask", str(a["ask"])]
+    if a.get("options") is not None:
+        cmd += ["--options", json.dumps(a["options"], ensure_ascii=False)]
+    if a.get("anchor"):                                      # Issue1322_2 — 형식 검증은 helper 가 한다
+        cmd += ["--anchor", str(a["anchor"])]
+    if a.get("no_anchor") is not None:                       # Issue1322_3 — 사유 검증(빈 문자열 거부)·동시 지정 거부는 helper 가 한다
+        cmd += ["--no-anchor", str(a["no_anchor"])]
+    if a.get("wait_on"):
+        cmd += ["--wait-on", str(a["wait_on"])]
+        if a.get("recheck"):
+            cmd += ["--recheck", str(a["recheck"])]
     r = subprocess.run(cmd, capture_output=True, text=True)
     if r.returncode != 0:
         return f"❌ enqueue 실패 (rc={r.returncode})\n{r.stderr.strip() or r.stdout.strip()}"
@@ -221,29 +255,178 @@ def _mq_class(item, now_str):
     return "action"
 
 
+def _mq_ts(v):
+    """aoa-mq-lib.sh AOA_MQ_JQ_EXPIRE 의 `mq_ts` 와 같은 규칙(prj3#Issue1256) — 로컬 표기를 UTC 로 읽어 epoch 초.
+    날짜만(10자)은 09:00:00, 분 단위(16자)는 :00 을 붙인다. 해석 불가는 None."""
+    t = str(v if v is not None else "")[:19]
+    if len(t) == 10:
+        t += "T09:00:00"
+    elif len(t) == 16:
+        t += ":00"
+    try:
+        return datetime.datetime.strptime(t, "%Y-%m-%dT%H:%M:%S").replace(tzinfo=datetime.timezone.utc).timestamp()
+    except ValueError:
+        return None
+
+
+def _mq_expire(item, now_str, alert_days=1, stale_days=7):
+    """만료 분류 — aoa-mq-lib.sh AOA_MQ_JQ_EXPIRE 와 **같은 규칙의 파이썬 판**이다(prj3#Issue1256).
+    auto_ack(alert done_unacked 가 alert_days 경과) · stale(비[컨펌] 리마인드가 기한 후 stale_days 경과 — 종결 아님) ·
+    old_decision([컨펌]·[사람]·needs_human 이 stale_days 경과 — 자동 종결 없음) · fresh. 일수 0 이하 = 그 규칙 끔."""
+    n = _mq_ts(now_str)
+    if n is None:
+        return "fresh"
+    msg = item.get("message") or ""
+    nh = item.get("needs_human")
+    dec = ("[컨펌]" in msg) or ("[사람]" in msg) or (isinstance(nh, (list, str)) and len(nh) > 0)
+    stamps = [_mq_ts(m.get("ts")) for m in (item.get("merged") or []) if isinstance(m, dict)]
+    stamps.append(_mq_ts(item.get("created_ts")))
+    stamps = [x for x in stamps if x is not None]
+    touch = max(stamps) if stamps else None
+    due = _mq_ts(item.get("due_ts"))
+    st = item.get("status") or ""
+    is_open = st == "due" or (st == "pending" and due is not None and due <= n)
+    if dec:
+        base = due if due is not None else touch
+        if (is_open or st == "done_unacked") and stale_days > 0 and base is not None and n - base >= stale_days * 86400:
+            return "old_decision"
+        return "fresh"
+    if item.get("type") == "alert" and st == "done_unacked":
+        if alert_days > 0 and touch is not None and n - touch >= alert_days * 86400:
+            return "auto_ack"
+        return "fresh"
+    if item.get("type") == "scheduled" and is_open and stale_days > 0 and due is not None and n - due >= stale_days * 86400:
+        return "stale"
+    return "fresh"
+
+
+def _policy_str(key, default):
+    """policy.yml flat `key: value` 문자열 1개 — 인라인 주석 제거. 없으면 default."""
+    try:
+        with open(os.path.join(MQ, "policy.yml"), encoding="utf-8") as f:
+            for ln in f:
+                m = re.match(r"^\s*" + re.escape(key) + r"\s*:\s*([^#\s]*)", ln)
+                if m:
+                    return m.group(1)
+    except OSError:
+        pass
+    return default
+
+
+def _expire_cfg():
+    """(모드, alert 일수, stale 일수) — tick 7.9 와 같은 키·기본값. 모드 키가 없으면 classify(옛 policy 파일 보호),
+    off 면 분류도 끈다(일수 0)."""
+    mode = _policy_str("expire", "classify")
+    if mode not in ("auto", "classify", "off"):
+        mode = "classify"
+    if mode == "off":
+        return mode, 0, 0
+    return mode, _policy_int("expire_alert_days", 1), _policy_int("expire_stale_days", 7)
+
+
+def _ack_by(explicit=None):
+    """ACK 주체 (prj3#Issue1184) — «confirmed» 가 *누가* 응답했는지를 담지 않아 사람의 결정과 봇의 자기 종결이
+    구분되지 않았다. 명시 > 봇 컨텍스트(FBOT_ID) > 세션 id 순. 값은 `<종류>:<식별자>` 한 가지 꼴."""
+    if explicit:
+        return str(explicit)
+    if os.environ.get("FBOT_ID"):
+        return f"bot:{os.environ['FBOT_ID']}"
+    return f"session:{os.environ.get('CLAUDE_SESSION_ID') or 'mcp'}"
+
+
+def _policy_int(key, default):
+    """policy.yml flat `key: value` 1개 읽기 — tick 의 pol() 과 같은 규약(중첩 없음)."""
+    try:
+        with open(os.path.join(MQ, "policy.yml"), encoding="utf-8") as f:
+            for ln in f:
+                m = re.match(r"^\s*" + re.escape(key) + r"\s*:\s*([0-9]+)", ln)
+                if m:
+                    return int(m.group(1))
+    except OSError:
+        pass
+    return default
+
+
+def _unexecuted_confirmed():
+    """«확정-미실행» (prj3#Issue1184) — queue_done 의 confirmed 중 사람 결정([컨펌] [H:*])인데 세션이 소비
+    (`aoa-mq-handoff.sh done` → execution.state=consumed)하지 않은 항목. 승격만 된 것(promoted)도 미실행이다 —
+    접수대장에 옮겨졌을 뿐 처리된 것이 아니다. 추적 창은 policy `exec_track_days`(기본 30)."""
+    days = _policy_int("exec_track_days", 30)
+    cutoff = datetime.datetime.now() - datetime.timedelta(days=days)
+    out = []
+    if not os.path.isdir(QDONE):
+        return out
+    for fn in sorted(os.listdir(QDONE)):
+        if not fn.endswith(".json"):
+            continue
+        try:
+            with open(os.path.join(QDONE, fn), encoding="utf-8") as f:
+                it = json.load(f)
+        except Exception:
+            continue
+        msg = it.get("message") or ""
+        if it.get("status") != "confirmed" or "[컨펌]" not in msg or "[H:" not in msg:
+            continue
+        ex = it.get("execution") or {}
+        if ex.get("state") == "consumed":
+            continue
+        ts = str(it.get("ack_ts") or "")[:19]
+        try:
+            ack_dt = datetime.datetime.fromisoformat(ts)
+        except ValueError:
+            ack_dt = None
+        if ack_dt and ack_dt < cutoff:
+            continue
+        age = (datetime.datetime.now() - ack_dt).days if ack_dt else -1
+        out.append({"id": it.get("id") or fn[:-5], "age_days": age, "state": ex.get("state") or "none",
+                    "to": ex.get("to") or "", "by": it.get("acked_by") or "-", "message": msg})
+    return out
+
+
 def t_list(a):
     now_str = datetime.datetime.now().strftime("%Y-%m-%dT%H:%M:%S")
-    order = {"action": 0, "reserved": 1, "wait": 2}
-    items = sorted(_read_queue(), key=lambda item: order[_mq_class(item, now_str)])
+    _mode, ad, sd = _expire_cfg()
+    order = {"action": 0, "reserved": 1, "wait": 2, "stale": 3}
+
+    def bucket(item):
+        # 오래됨(stale·auto_ack 대기분)은 «할 일» 에서 분리한다(prj3#Issue1256). 오래된 결정은 할 일에 남긴다 — 사람 결정이 조용히 사라지면 안 된다
+        cls = _mq_class(item, now_str)
+        if cls == "action" and _mq_expire(item, now_str, ad, sd) in ("stale", "auto_ack"):
+            return "stale"
+        return cls
+
+    items = sorted(_read_queue(), key=lambda item: order[bucket(item)])
     st = a.get("status")
     if st:
         items = [i for i in items if i.get("status") == st]
     items = items[: int(a.get("limit") or 20)]
-    counts = {"action": 0, "reserved": 0, "wait": 0}
+    counts = {"action": 0, "reserved": 0, "wait": 0, "stale": 0}
+    old_dec = 0
     for item in items:
-        counts[_mq_class(item, now_str)] += 1
-    lines = [
-        f"미종결 {len(items)}건 — 할 일 {counts['action']} · 예약 {counts['reserved']} · 대기 {counts['wait']}",
-        "",
-    ]
+        counts[bucket(item)] += 1
+        if _mq_expire(item, now_str, ad, sd) == "old_decision":
+            old_dec += 1
+    # 확정-미실행 (prj3#Issue1184) — 있을 때만 머리에 센다. 응답은 끝이 아니다
+    unexec = _unexecuted_confirmed()
+    head = f"미종결 {len(items)}건 — 할 일 {counts['action']}"
+    if old_dec:
+        head += f"(그중 오래된 결정 {old_dec})"
+    head += f" · 예약 {counts['reserved']} · 대기 {counts['wait']}"
+    if counts["stale"]:
+        head += f" · 오래됨 {counts['stale']}(할 일 제외 — 기한 후 {sd}일/알림 {ad}일 경과)"
+    if unexec:
+        head += f" · 확정-미실행 {len(unexec)}건(`aoa-mq-handoff.sh list`·digest «확정-미실행»)"
+    lines = [head, ""]
     for i in items:
         msg = (i.get("message") or "").replace("\n", " ")
         # 봇 귀속(from_bot/to_bot) 있으면 함께 표시 — 있는 항목만 (prj3#Issue436_3 s4)
         bot = ""
         if i.get("from_bot") or i.get("to_bot"):
             bot = f" bot={i.get('from_bot','-')}→{i.get('to_bot','-')}"
+        exp = _mq_expire(i, now_str, ad, sd)
+        mark = {"stale": " 🕰️오래됨", "auto_ack": " 🕰️오래됨(자동 확인 대상)", "old_decision": " ⏳오래된 결정"}.get(exp, "")
         lines.append(
-            f"* `{i.get('id','?')}` [{i.get('status','?')}/{i.get('type','?')}] "
+            f"* `{i.get('id','?')}` [{i.get('status','?')}/{i.get('type','?')}]{mark} "
             f"due={(i.get('due_ts') or '-')[:16]} ask={i.get('ask_count',0)}{bot}\n"
             f"    {msg[:160]}"
         )
@@ -268,6 +451,17 @@ def t_list(a):
         if i.get("needs_human"):
             lines.append("    · 🙋 사람 몫: " + " / ".join(str(x) for x in i["needs_human"])[:300])
     return "\n".join(lines)
+
+
+def _emit_closed(qid, status):
+    """종결을 `mq.closed` 이벤트로 남긴다(prj3#Issue1322_2) — 발행 단일 지점 aoa-mq-emit.sh. best-effort: 실패가 종결을 막지 않는다."""
+    emit = os.path.join(HERE, "aoa-mq-emit.sh")
+    if not os.path.isfile(emit):
+        return
+    try:
+        subprocess.run(["bash", emit, "closed", str(qid), str(status)], capture_output=True, text=True, timeout=60)
+    except (OSError, subprocess.TimeoutExpired):
+        pass
 
 
 def t_ack(a):
@@ -315,6 +509,11 @@ def t_ack(a):
     target["status"] = status
     target["acked"] = True
     target["ack_ts"] = _now()
+    # ACK 주체 (prj3#Issue1184) — confirmed 는 «응답» 이지 «실행» 이 아니다. 누가 응답했는지는 여기,
+    #   그 뒤 실행됐는지는 handoff 소비·승격이 queue_done 원 항목에 execution 으로 되적는다.
+    target["acked_by"] = _ack_by(a.get("by"))
+    if status == "dismissed":
+        target["dismissed_by"] = target["acked_by"]
     if a.get("note"):
         target["ack_note"] = a["note"]
     # 결과 기록 (Issue643) — helper 를 거치지 않고 **여기서** 쓴다.
@@ -337,6 +536,7 @@ def t_ack(a):
     os.replace(tmp, src)
     if dst != src:
         shutil.move(src, dst)
+    _emit_closed(qid_full, status)
     return f"✅ {qid} → {status}"
 
 

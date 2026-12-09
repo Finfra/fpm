@@ -28,20 +28,43 @@ import sys
 import time
 import uuid
 
+# prj3#Issue1196 — 안내 문구 속 hooks 경로 해석 단일 지점(lib/hooks-dir.py). `~/.claude/hooks` 하드코딩은 플러그인 전용 설치에서 깨진다
+import importlib.util as _ilh
+_hdsp = _ilh.spec_from_file_location("hooks_dir", os.path.join(os.path.dirname(os.path.abspath(__file__)), "lib", "hooks-dir.py"))
+_hdmod = _ilh.module_from_spec(_hdsp)
+_hdsp.loader.exec_module(_hdmod)
+HOOKS_GUIDE = _hdmod.guide_dir()
+
 HERE = os.path.dirname(os.path.abspath(__file__))
+_bsp = importlib.util.spec_from_file_location("bash_resolve", os.path.join(os.path.dirname(os.path.abspath(__file__)), "lib/bash-resolve.py"))
+_BASH = importlib.util.module_from_spec(_bsp)   # .sh 호출 argv 단일 지점 — Windows 는 shebang 미해석 (prj3#Issue1225)
+_bsp.loader.exec_module(_BASH)
 # prj3#Issue1061 — prj id 판정 단일 지점(숫자 int · 접미 `9t` str)
 _psp = importlib.util.spec_from_file_location("fbot_prj", os.path.join(os.path.dirname(os.path.abspath(__file__)), "lib/fbot-prj.py"))
 _PRJ = importlib.util.module_from_spec(_psp)
 _psp.loader.exec_module(_PRJ)
-REGISTRY_DB = os.environ.get("FBOT_REGISTRY_DB") or os.path.join(
-    # prj3#Issue559 — fbot-state.py 와 같은 해석(AOA_MEMORY_DIR → ~/.claude/data/aoa). 개인 경로 하드코딩은
-    #   번들로 나가는 순간 타 머신에서 "DB 없음" 이 된다.
-    os.environ.get("AOA_MEMORY_DIR") or os.path.join(os.path.expanduser("~"), ".claude", "data", "aoa"),
-    "registry.db")
+# prj3#Issue1188 — 원장 접속·삼킴 기록 단일 지점
+_dsp = importlib.util.spec_from_file_location("fbot_db", os.path.join(os.path.dirname(os.path.abspath(__file__)), "lib/fbot-db.py"))
+_DB = importlib.util.module_from_spec(_dsp)
+_dsp.loader.exec_module(_DB)
+# prj3#Issue1198 — 원장 디렉토리 판정 단일 지점(hooks/lib/fbot-aoa-dir.py, Issue1187). 모듈 상수는 «후보» 일 뿐 검증하지 않는다
+#   (import 에서 raise 하면 --help·모듈 적재까지 죽는다) — 원장을 여는 `_con`·main 에서 `_registry_db()` 로 검증한다.
+_asp = importlib.util.spec_from_file_location("fbot_aoa_dir", os.path.join(HERE, "lib", "fbot-aoa-dir.py"))
+_AOA = importlib.util.module_from_spec(_asp)
+_asp.loader.exec_module(_AOA)
+REGISTRY_DB = os.environ.get("FBOT_REGISTRY_DB") or os.path.join(_AOA.candidate_dir(), "registry.db")
+# prj3#Issue1210 — aoa-mq 큐 경로는 서버 계약(`AOA_MQ_DIR` or `~/.claude/data/aoa/mq`) 한 곳(hooks/lib/aoa-mq-dir.py).
+#   registry.db 폴더(candidate_dir)에서 파생하지 않는다 — Issue1198 회귀(--same-mq 항상 거부)
+_msp = importlib.util.spec_from_file_location("aoa_mq_dir", os.path.join(HERE, "lib", "aoa-mq-dir.py"))
+_MQD = importlib.util.module_from_spec(_msp)
+_msp.loader.exec_module(_MQD)
 KIND = "fbot_request"          # ⚠️ fbot 접두 필수 (위 주석)
 # prj3#Issue749 — `kind=question` 은 **묻는 봇 귀속**(owner=질문자)이고 수신은 `payload.to_session`(사람 세션)이다.
 #   매니저 인박스가 아니므로 인박스 조회·기상·에스컬레이션 집계에서 빠진다 — 이 술어 하나를 공유한다.
-Q_NOT = " AND COALESCE(json_extract(payload,'$.kind'),'') <> 'question'"
+#   prj3#Issue1224 — `kind=cancel_notice` 도 같은 술어에서 뺀다: owner = **워커 봇**(취소된 배분의 몸체에 보내는 통지)이라 매니저
+#   인박스·기상·에스컬레이션 집계에 섞이면 안 된다. 워커는 `cancel_notices_for` 로 따로 읽는다.
+CANCEL_NOTICE = "cancel_notice"
+Q_NOT = " AND COALESCE(json_extract(payload,'$.kind'),'') NOT IN ('question','cancel_notice')"
 # prj3#Issue757 — 팀원 질문(owner = 묻는 봇)을 받는 팀장 쪽 조회 조건. `?` 1개 = 팀장 bot_id
 Q_TO_LEAD = (" AND json_extract(payload,'$.kind')='question'"
              " AND json_extract(payload,'$.to_lead')=?")
@@ -82,12 +105,15 @@ def _body_scope(con, owner, session):
     return bodies if any(b["session_id"] == session for b in bodies) else None
 
 
+def _registry_db():
+    """원장 경로 — 스텁·부재·env 누락 기본 위치는 `AoaDirError`(메시지에 AOA_MEMORY_DIR 안내). `FBOT_REGISTRY_DB`·시험 패치 경로는 그대로."""
+    return _AOA.guard_registry_path(REGISTRY_DB)
+
+
 def _con(readonly=False):
     if readonly:
-        return sqlite3.connect(f"file:{REGISTRY_DB}?mode=ro", uri=True, timeout=5)
-    con = sqlite3.connect(REGISTRY_DB, timeout=10, isolation_level=None)
-    con.row_factory = sqlite3.Row
-    return con
+        return _DB.connect(_registry_db(), readonly=True, row_factory=None)
+    return _DB.connect(_registry_db())
 
 
 def _bot(con, bot_id):
@@ -160,12 +186,57 @@ def _ident():
     return _mod("fbot_ident", os.path.join("lib", "fbot-ident.py"))
 
 
-def _wakeable(row):
-    """깨울 대상인가 — `checkout`(cold) 이거나 bind 판정이 `dead` 인 몸체. 판정은 fbot-state 한 곳."""
+_PMDO_WIN = re.compile(r"^pmdo[0-9A-Za-z]+-")
+
+
+def _is_pmdo_pane(target):
+    """tmux 대상이 fpm-do 가 봇 몸체에 잡아 준 창(`pmdo<prj>-<봇>[-<태그>]`)인가 — `세션:창.pane` 에서 창 이름만 본다."""
+    t = (target or "").strip()
+    win = t.rpartition(".")[0] if re.search(r"\.\d+$", t) else t
+    return bool(_PMDO_WIN.match(win.rpartition(":")[2]))
+
+
+def _live_body(row):
+    """이 매니저의 **살아 있는 몸체** 증거 — 사유 문자열, 없으면 빈 문자열 (prj3#Issue1165).
+
+    bot 행 상태만으로는 못 본다: 흐름 몸체는 행을 출근시키지 않아(`body-open` 만 남고 `state:checkin` 없음) 몸체가 일하는 동안
+    행이 `checkout` 으로 남는다. 증거 둘 — ① 몸체 원장의 lease 유효 open 몸체(`open_bodies` — 만료분은 산 것으로 치지 않는다)
+    ② pm-do 창(`pmdo<prj>-<봇>`)에 몸체(셸 아닌 프로세스, `row_presence`=present — 행이 `checkout` 일 때만). ⚠️ unknown(tmux 없음·pane 지정 없음)은 «없음» 으로 읽는다 —
+    모른다고 막으면 요청이 방치된다. 원장 조회 실패도 «없음»(종전 판정)."""
+    st = _state()
+    try:
+        con = _con()
+        try:
+            bodies = st.open_bodies(con, row["bot_id"])
+        finally:
+            con.close()
+    except sqlite3.Error:
+        bodies = []
+    if bodies:
+        return f"몸체 원장에 살아 있는 몸체 {len(bodies)}개({str(bodies[0].get('session_id') or '')[:8]})"
+    # ② 는 행이 `checkout` 이고 pane 이 pm-do 몸체 창(`pmdo<prj>-<봇>` — fpm-do 규약)일 때만 — «몸체 없음» 이라 적힌 행의
+    #   pm-do 창에 몸체가 돈다는 것은 몸체가 출근 기록을 못 남긴 것이다. 사람 세션 pane 은 제외한다: 사람이 길게 유휴일 때
+    #   tick 이 자동 몸체를 올리는 길(prj3#Issue990·859_3)이라 pane 이 살아 있어도 깨운다
+    if row["state"] == "checkout" and _is_pmdo_pane(row["tmux_target"]) and st.row_presence(row) == "present":
+        return f"결속 pane {row['tmux_target'] or ''} 에 몸체 생존"
+    return ""
+
+
+def _wakeable(row, flow=False):
+    """깨울 대상인가 — `checkout`(cold) 이거나 bind 판정이 `dead` 인 몸체. 판정은 fbot-state 한 곳.
+
+    prj3#Issue1165 — **흐름 없는 기상**(tick·flush·재기상)은 생존 몸체(`_live_body`)가 있으면 대상이 아니다(`body_alive`). 같은 일을
+    두 몸체가 처리해 Issue.md 가 갈렸다(2026-10-25 두 번 실측). `flow=True` 는 살아 있는 매니저에 몸체를 **더하는** 경로라 막지 않는다
+    (몸체 상한·흐름 잠금은 HR 게이트가 판정)."""
     if row["state"] == "checkout":
-        return True, "checkout"
-    v = _state().bind_occupancy_verdict(row, "")[0]
-    return v == "dead", v
+        v = "checkout"
+        ok = True
+    else:
+        v = _state().bind_occupancy_verdict(row, "")[0]
+        ok = v == "dead"
+    if ok and not flow and _live_body(row):
+        return False, "body_alive"
+    return ok, v
 
 
 def _scratch_ledger():
@@ -174,13 +245,13 @@ def _scratch_ledger():
     운영 원장은 임시 경로에 없다. 판정 재료는 호출 시점 env 와 모듈 상수 둘 다다 — 테스트가 모듈 적재 뒤에 env 를 바꿔도 잡는다."""
     import tempfile
     roots = {os.path.realpath(tempfile.gettempdir()), os.path.realpath("/tmp")}
-    for p in (os.environ.get("FBOT_REGISTRY_DB"), os.environ.get("AOA_MEMORY_DIR"), REGISTRY_DB):
+    for p in (os.environ.get("FBOT_REGISTRY_DB"), _AOA.candidate_dir(), REGISTRY_DB):
         if p and any(os.path.realpath(os.path.expanduser(p)).startswith(r + os.sep) for r in roots):
             return True
     return False
 
 
-def _run_spawn(cmd, probe_secs=0, ready=None, ready_secs=0):
+def _run_spawn(cmd, probe_secs=0, ready=None, ready_secs=0, launched=None):
     """스폰 명령 집행 — 분리 실행(발신자를 블로킹하지 않는다). 상속 봇 env 는 끊는다:
     발신자가 봇 세션이면 `FBOT_ID` 가 새 몸체로 새어 인격이 섞인다(hook-smoke 상속 env 사고와 같은 경로).
 
@@ -189,10 +260,16 @@ def _run_spawn(cmd, probe_secs=0, ready=None, ready_secs=0):
 
     `ready`·`ready_secs`(prj3#Issue1038) — 몸체 출근 확인. `ready()` 가 참이 될 때까지 최대 `ready_secs` 초 기다린다:
     그 안에 비0 종료면 `ok=false`(rc), 끝내 못 보면 `ok=false`·`reason=body_not_started`. 창만 보면 fpm-do 가 아직 claim 전인데
-    ok 가 나가고, 호출자가 곧바로 남기는 기동 표지가 fpm-do 의 claim 을 «이미 스폰됨» 으로 막아 몸체가 안 떴다."""
+    ok 가 나가고, 호출자가 곧바로 남기는 기동 표지가 fpm-do 의 claim 을 «이미 스폰됨» 으로 막아 몸체가 안 떴다.
+
+    `launched`(prj3#Issue1162) — 출근 이벤트는 SessionStart 훅이 `--to working` 까지 가야 남는데, 몸체가 동시에 여럿 뜨는
+    부하에서는 훅(10초 상한)이 그 전에 끊겨 몸체가 멀쩡히 일하는데도 출근 이벤트가 영영 없다(zarxiv 팬아웃 4건 중 3건).
+    `launched()` 는 «fpm-do 가 claim 을 지나 기동 단계까지 갔다» 는 증거(launch-perm 이벤트)다. 출근 확인 창이 끝났어도
+    이게 참이면 `ok=true`·`checkin_pending=true` 로 돌려준다 — 실패로 닫지 않는다. 진짜 미출근은 watch(no_checkin)가 잡는다.
+    비0 종료는 증거가 있어도 실패다(위 rc 분기가 먼저)."""
     import subprocess
     if SPAWN_SH:
-        p = subprocess.run([SPAWN_SH, cmd], capture_output=True, text=True, timeout=20)
+        p = subprocess.run(_BASH.argv_for(SPAWN_SH, cmd), capture_output=True, text=True, timeout=20)
         return {"ok": p.returncode == 0, "rc": p.returncode}
     # prj3#Issue993 — 임시 원장(테스트)이 실 fpm-do 를 띄우지 못하게 **집행 단일 지점**에서 막는다. prj3#Issue986 테스트가
     #   `_spawn_now` 로 실 `fbot-qa-issue989` 몸체를 띄워 종결된 이슈의 QA 보고가 2시간에 20회 넘게 반복됐다(테스트마다
@@ -230,9 +307,14 @@ def _run_spawn(cmd, probe_secs=0, ready=None, ready_secs=0):
             try:
                 if ready():
                     break
-            except Exception:  # noqa: BLE001 — 확인 실패는 «못 봄» 으로 센다
+            except Exception:  # noqa: BLE001 — 확인 실패는 «못 봄» 으로 센다. swallow-ok: 마감(deadline) 분기가 최종 판정을 낸다
                 pass
             if time.time() >= deadline:
+                try:
+                    if launched is not None and launched():
+                        return {"ok": True, "pid": p.pid, "checkin_pending": True}
+                except Exception:  # noqa: BLE001 — 증거 조회 실패는 «증거 없음». swallow-ok: 아래 반환이 기동 실패로 보고한다
+                    pass
                 return {"ok": False, "pid": p.pid, "reason": "body_not_started",
                         "error": f"body_not_started — {ready_secs}s 안에 몸체 출근 없음(분리 프로세스 "
                                  f"{'생존' if p.poll() is None else '종료'}) — 사유는 {WAKE_LOG}"}
@@ -269,7 +351,7 @@ def _lock_body_ended(con, bot_id, lock_at):
 #   prj3#Issue929 — sweep 의 «완료 미확인» 통지(`unconfirmed`)도 받은 배분의 결과가 올라오는 길이다(워커 보고가 없어 sweep 이
 #   대신 올린 것). 흐름으로 치면 미확인마다 관리직 몸체가 새로 뜬다. 리터럴인 이유: 어휘 정본은 fbot-state `UNCONFIRMED` 인데
 #   이 튜플은 모듈 적재 시점 상수라 fbot-state 를 여기서 실행하지 않는다 — 값이 갈라지면 test-fbot-inbox-defer I 절이 잡는다
-NON_FLOW_KINDS = ("defer", "question", "unconfirmed")
+NON_FLOW_KINDS = ("defer", "question", "unconfirmed", "cancel_notice")
 
 
 # prj3#Issue1152 — 인박스 기상 합치기. 요청 1건 = 기상 1회는 세션 시작 비용(≈50k 토큰)을 요청마다 낸다. 실측(2026-10-16~19,
@@ -317,9 +399,9 @@ def wake_and_spawn(bot_id, reason="", spawn=True, lock_since=None, flow=None):
         if flow and _org().is_nonexec(row["role"]) and _state().multibody_enabled():
             _lead = _mod("fbot_lead", "fbot-lead.py")
             fk = flow if _lead.FLOW_KEY_RE.match(flow) else None   # 셸에 싣는 값 — 스폰과 같은 형식 판정
-        ok, verdict = _wakeable(row)
+        ok, verdict = _wakeable(row, flow=bool(fk))
         if not ok and not fk:
-            # alive·idle — 몸이 있다. 결속 중 넛지(③)가 다음 턴에 본다
+            # alive·idle·body_alive — 몸이 있다. 결속 중 넛지(③)가 다음 턴에 본다
             return {"skipped": verdict}, {"skipped": "not_woken"}
         if fk and not ok:
             # prj3#Issue990 — 사람 세션이 결속된 살아 있는 관리직엔 자동 흐름 몸체를 더하지 않는다. 요청은 적재됐고 사람
@@ -381,10 +463,7 @@ def wake_and_spawn(bot_id, reason="", spawn=True, lock_since=None, flow=None):
                         (f"fbot:{bot_id}", lock_key, str(now), now, "fbot-inbox"))
             con.execute("COMMIT")
         except Exception:
-            try:
-                con.execute("ROLLBACK")
-            except Exception:
-                pass
+            _DB.rollback(con, "inbox.rollback#1")
             raise
         finally:
             con.close()
@@ -498,10 +577,7 @@ def wake_debounced(bot_id, reason="", spawn=True, flow=None, req_kind="ask", bod
                         (ns, DEBOUNCE_KEY, str(due), now, "fbot-inbox"))
             con.execute("COMMIT")
         except Exception:
-            try:
-                con.execute("ROLLBACK")
-            except Exception:
-                pass
+            _DB.rollback(con, "inbox.rollback#2")
             raise
         finally:
             con.close()
@@ -553,7 +629,7 @@ def _wake_log(line):
         os.makedirs(os.path.dirname(WAKE_LOG), exist_ok=True)
         with open(WAKE_LOG, "a", encoding="utf-8") as f:
             f.write(f"[{time.strftime('%Y-%m-%d %H:%M:%S')}] {line}\n")
-    except OSError:
+    except OSError:   # swallow-ok: 로그 장치 자체의 실패는 더 올릴 곳이 없다
         pass
 
 
@@ -589,6 +665,7 @@ def rewake(bot_id, wait_secs=None):
         n += con.execute("SELECT COUNT(*) FROM job WHERE kind=?" + Q_TO_LEAD + " AND status='open'"   # Issue757 팀원 질문
                          " AND result IS NULL AND created_at>=?" + Q_NOT_DISPATCHING, (KIND, bot_id, int(since))).fetchone()[0]
         tmux_target = row["tmux_target"]
+        body_row = dict(row)               # prj3#Issue1159 — 러너(tmux·detached)와 무관한 존재 판정 입력
     finally:
         con.close()
     if not n:
@@ -597,9 +674,9 @@ def rewake(bot_id, wait_secs=None):
         return out
     # 전 몸체가 창을 비울 때까지 — fpm-do 는 살아 있는 봇 창에 주입을 거부한다(«봇 창 점유 중»)
     wait = REWAKE_WAIT if wait_secs is None else wait_secs
-    if wait > 0 and tmux_target:
+    if wait > 0 and _state().row_presence(body_row) != "unknown":   # 판정 수단이 없으면 기다릴 근거도 없다(종전 `tmux_target` 유무와 같은 처방)
         end = time.time() + wait
-        while time.time() < end and _state().session_presence(tmux_target) == "present":
+        while time.time() < end and _state().row_presence(body_row) == "present":
             time.sleep(1)
     wk, sp = wake_and_spawn(bot_id, reason=f"퇴근 재기상 — 출근 후 도착 {n}건", lock_since=int(since))
     _wake_log(f"rewake {bot_id} — 출근 후 도착 {n}건 → wake={wk.get('verdict') or wk} spawn="
@@ -731,7 +808,8 @@ def send(to, body, from_bot="", from_session="", req_kind="ask", prj=None, corr_
             if depth > CHAIN_MAX:
                 return {"ok": False, "error":
                         f"되물음 체인 상한 초과 (depth {depth} > {CHAIN_MAX}) — corr_id {corr_id}. "
-                        f"더 묻지 말고 사람에게 올린다: /mq-send --due +0d 또는 escalate", "depth": depth}
+                        f"더 묻지 말고 사람에게 올린다: /mq-send --due +0d --title <결정 제목 ≤64자> --ask <한 줄 질문 ≤140자> "
+                        f"(confirm_struct: require 면 구조 필드 없이 거부된다) 또는 escalate", "depth": depth}
         payload = {"from": from_bot, "from_session": from_session, "kind": req_kind,
                    "body": body, "prj": prj, "corr_id": corr_id or rid, "depth": depth,
                    "from_human": bool(from_human)}
@@ -910,6 +988,103 @@ def _report_target(con, bot, chain, org):
     return None, None
 
 
+LATE_CANCEL_WINDOW = int(os.environ.get("FBOT_LATE_CANCEL_WINDOW") or 86400)   # 취소 통지 뒤 «사후 산출물» 표지를 다는 창(초) — prj3#Issue1224
+
+
+def notify_worker_cancelled(dispatch_id, worker_bot_id, reason="", by=""):
+    """취소된 배분의 **살아 있는 워커 몸체**에 취소 사실을 적재한다 (prj3#Issue1224) — fbot-lead `cmd_cancel` 이 부른다.
+
+    실측 2026-10-31: prj4 팀장이 배분을 취소했는데 이미 돌던 워커가 작업을 끝내 커밋 + 완료 보고 2건을 냈다. 취소는 원장만 바꿨고
+    몸체는 몰랐다. 여기서는 **알리기만 한다** — 몸체를 강제 종료하지 않는다(파괴 동작). 중단·커밋 금지는 워커가 지킬 지시로 싣는다.
+    `send` 를 쓰지 않는다: 워커는 매니저가 아니라 인박스가 없고(`send` 가 거부) 기상도 필요 없다(이미 떠 있는 몸체).
+    같은 (워커·배분) 의 open 통지가 있으면 새로 적재하지 않는다(멱등). 반환 `{ok, id, to, dispatch, dedup}`."""
+    if not (dispatch_id and worker_bot_id):
+        return {"ok": False, "error": "dispatch_id·worker_bot_id 필요"}
+    body = (f"[배분 취소 — 작업 중단] 배분 {dispatch_id} 가 취소됐다(사유: {reason or '미기재'}"
+            f"{' · 취소자 ' + by if by else ''}). 하던 일을 **중단**하고 **커밋·푸시·게시를 하지 않는다**. "
+            f"이미 낸 변경이 있으면 되돌리지 말고 그대로 두고, 무엇을 어디까지 했는지(경로·커밋)만 보고한다 — "
+            f"이 배분은 원장에서 cancelled 라 그 산출물은 사후 산출물로 표시된다.")
+    now = int(time.time())
+    con = _con()
+    try:
+        if not _bot(con, worker_bot_id):
+            return {"ok": False, "error": f"대장에 없는 워커: {worker_bot_id}", "dispatch": dispatch_id}
+        con.execute("BEGIN IMMEDIATE")
+        try:
+            dup = con.execute("SELECT id FROM job WHERE kind=? AND owner=? AND status='open'"
+                              " AND json_extract(payload,'$.kind')=? AND json_extract(payload,'$.corr_id')=? LIMIT 1",
+                              (KIND, worker_bot_id, CANCEL_NOTICE, dispatch_id)).fetchone()
+            if dup:
+                rid = dup[0]
+            else:
+                rid = f"fbotreq-{now}-{uuid.uuid4().hex[:8]}"
+                payload = {"from": by or "", "from_session": "", "kind": CANCEL_NOTICE, "body": body, "prj": None,
+                           "corr_id": dispatch_id, "depth": 0, "from_human": False, "reason": reason or "",
+                           "dispatch_id": dispatch_id}
+                con.execute(
+                    "INSERT INTO job (id, store, kind, status, payload, result, attempts,"
+                    " owner, lease_until, blocked_since, created_at)"
+                    " VALUES (?,?,?,?,?,NULL,0,?,NULL,NULL,?)",
+                    (rid, "fbot", KIND, "open", json.dumps(payload, ensure_ascii=False), worker_bot_id, now))
+            con.execute("COMMIT")
+        except Exception:
+            con.execute("ROLLBACK")
+            raise
+    finally:
+        con.close()
+    return {"ok": True, "id": rid, "to": worker_bot_id, "dispatch": dispatch_id, "dedup": bool(dup)}
+
+
+def cancel_notices_for(bot_id=None, session_id=None, consume=True, limit=10):
+    """워커 몸체가 받을 취소 통지 — 넛지 hook 의 조회 (prj3#Issue1224). `consume` 이면 표시한 통지를 `done` 으로 닫는다(1회 표시 —
+    답할 것이 없는 지시라 ACK 가 필요 없다). 닫아도 기록은 남아 `_late_cancel_dispatch` 가 사후 산출물 표지의 근거로 쓴다.
+    `session_id` 면 그 세션에 결속된 비체크아웃 봇 전부(`pending` 과 같은 해석)."""
+    con = _con()
+    con.row_factory = sqlite3.Row
+    try:
+        if session_id:
+            bots = [r["bot_id"] for r in con.execute(
+                "SELECT bot_id FROM bot WHERE session_id=? AND state<>'checkout'", (session_id,)).fetchall()]
+        elif bot_id:
+            bots = [bot_id]
+        else:
+            return {"ok": False, "error": "--bot-id 또는 --session-id 필요"}
+        items = []
+        for b in bots:
+            for r in con.execute(
+                    "SELECT id, payload, created_at FROM job WHERE kind=? AND owner=? AND status='open'"
+                    " AND json_extract(payload,'$.kind')=? ORDER BY created_at LIMIT ?",
+                    (KIND, b, CANCEL_NOTICE, limit)).fetchall():
+                pl = _pl(r["payload"])
+                items.append({"id": r["id"], "to": b, "dispatch": pl.get("dispatch_id") or pl.get("corr_id"),
+                              "reason": pl.get("reason") or "", "by": pl.get("from") or "", "body": pl.get("body") or "",
+                              "created_at": r["created_at"]})
+        if consume and items:
+            now = int(time.time())
+            con.execute("BEGIN IMMEDIATE")
+            for it in items:
+                con.execute("UPDATE job SET status='done', result=? WHERE id=? AND status='open'",
+                            (json.dumps({"status": "done", "by": "shown", "at": now}, ensure_ascii=False), it["id"]))
+            con.execute("COMMIT")
+    finally:
+        con.close()
+    return {"ok": True, "action": "cancel-notices", "count": len(items), "items": items}
+
+
+def _late_cancel_dispatch(con, bot_id, now=None):
+    """이 워커의 보고가 **취소된 배분의 사후 산출물**인가 — 그렇다면 그 배분 id, 아니면 None (prj3#Issue1224).
+
+    근거는 우리가 적재한 취소 통지뿐이다(창 `LATE_CANCEL_WINDOW` 안의 가장 최근 것) — 추정으로 지어내지 않는다. 활성 배분이 하나라도
+    있으면 None: 그 보고는 살아 있는 일의 것일 수 있어 취소 배분에 귀속하지 않는다."""
+    if _active_dispatch(con, bot_id):
+        return None
+    now = int(now if now is not None else time.time())
+    r = con.execute("SELECT payload FROM job WHERE kind=? AND owner=? AND json_extract(payload,'$.kind')=?"
+                    " AND created_at>=? ORDER BY created_at DESC, rowid DESC LIMIT 1",
+                    (KIND, bot_id, CANCEL_NOTICE, now - LATE_CANCEL_WINDOW)).fetchone()
+    return (_pl(r[0]).get("dispatch_id") or _pl(r[0]).get("corr_id")) if r else None
+
+
 def notify_unconfirmed(dispatch_id, body, extra=None):
     """sweep 의 «완료 미확인» 통지 적재 (prj3#Issue929 검토 ③) — fbot-lead `_notify_unconfirmed` 가 부른다.
 
@@ -954,6 +1129,83 @@ def notify_unconfirmed(dispatch_id, body, extra=None):
     return out
 
 
+def _defer_undelivered(con, from_bot, origin, why, text):
+    """수신처를 정할 수 없는 보고 — **침묵 기본값(prj3 팀장) 대신 미배달로 드러낸다** (prj3#Issue1389). 어느 인박스에도 적재하지 않는다.
+    원장 이벤트 `defer-undelivered`(봇 타임라인·hub)와 응답(`ok=false`·`undelivered`·`origin`)·stderr 로 남는다 — Stop 훅은 fail-soft 라
+    `data/fbot/logs/defer.log` 에도 같은 줄이 찍힌다. 본문은 앞 80자만 이벤트에 싣는다(전문은 몸체 transcript)."""
+    msg = f"보고 미배달 — {why}"
+    try:
+        _state().record_event(con, from_bot, "defer-undelivered", f"{msg} · 요청 {origin['id']} · {text[:80]}", origin["id"])
+    except sqlite3.Error as e:   # swallow-ok: 미배달 표시의 부가 기록 — 응답·stderr 가 본 표지이고 이벤트 실패가 그것을 가리지 않는다
+        print(f"defer-undelivered 이벤트 기록 실패: {e}", file=sys.stderr)
+    print(f"[defer-undelivered] {from_bot}: {why} (요청 {origin['id']})", file=sys.stderr)
+    return {"ok": False, "undelivered": True, "error": msg, "from_bot": from_bot, "origin": origin["id"], "body": text[:200]}
+
+
+# prj3#Issue1395 — «보고를 수락만 하고 끝난 몸체» 의 Stop defer 는 보고를 만들지 않는다. 판정 단일 지점은 `defer()` 안(아래 호출부).
+#   정보성 보고(kind=defer)에 `reply accepted`·`done` 만 한 몸체가 처리 결과를 또 보고로 올리면 상대 팀장이 깨어 같은 식으로 답해
+#   확인 메시지가 끝없이 오간다(2026-11-25 prj40↔prj41 팀장 20회 이상 왕복). `--no-spawn` 으로는 끊기지 않는다(재기동이 아니라 Stop 의 새 defer 가 원인).
+ACK_CLOSE_NOTE = "ack 종결 — 보고 생략"
+_CHANGE_TOOLS = ("Edit", "Write", "NotebookEdit", "MultiEdit")
+# «변경» 로 보는 Bash 명령 — 커밋·인덱스·이슈 원장 쓰기·배분·요청 송신·타 prj 위임. 모호하면 변경으로 본다(보고 생략은 보수적으로)
+_CHANGE_CMD = re.compile(r"\bgit\s+(?:-\S+\s+)*(?:commit|add|push|merge|rebase|reset|checkout|restore|mv|rm|stash|cherry-pick)\b"
+                         r"|issue-tx\.py\s+(?:commit|stage|move|alloc|archive)\b|\bdispatch\b|fbot-inbox\.py\s+(?:send|defer)\b"
+                         r"|\b(?:pm-do|fpm-do)\b|\bsed\s+-i\b|\brm\s|\bmv\s|\btee\b|(?<![<>0-9&])>>?\s*[\w./~$\"']")
+
+
+def _strip_quoted(cmd):
+    """명령에서 인용 문자열·heredoc 본문을 비운다 — 회신 본문(`--body "… git commit 없음 …"`)의 낱말이 변경 명령으로 오인되지 않게."""
+    cmd = cmd.split("<<", 1)[0]
+    cmd = re.sub(r'"(?:\\.|[^"\\])*"', '""', cmd)
+    cmd = re.sub(r"'[^']*'", "''", cmd)
+    return re.sub(r">>?\s*/dev/null", "", cmd)
+
+
+def _transcript_changed_work(transcript):
+    """transcript 에 파일·커밋 변경 흔적이 있는가 → True/False, **읽을 수 없으면 None**(호출자는 None 을 «변경 있음» 으로 다룬다)."""
+    if not transcript:
+        return None
+    try:
+        with open(transcript, encoding="utf-8", errors="ignore") as f:
+            for ln in f:
+                if '"tool_use"' not in ln:
+                    continue
+                try:
+                    d = json.loads(ln)
+                except ValueError:
+                    continue
+                c = (d.get("message") or {}).get("content")
+                for b in (c if isinstance(c, list) else []):
+                    if not (isinstance(b, dict) and b.get("type") == "tool_use"):
+                        continue
+                    nm = b.get("name") or ""
+                    if nm in _CHANGE_TOOLS:
+                        return True
+                    if nm == "Bash" and _CHANGE_CMD.search(_strip_quoted(str((b.get("input") or {}).get("command") or ""))):
+                        return True
+    except OSError:
+        return None
+    return False
+
+
+def _ack_only_turn(con, from_bot, from_session, transcript):
+    """이번 몸체가 **정보성 보고(`kind: defer`)에 accepted·done 회신만** 했고 파일·커밋 변경이 없는가 (prj3#Issue1395).
+    ① 원장: 이 세션(`result.by_session`)이 답한 자기 앞 요청이 있고 전부 `kind=defer` · 회신 status ∈ accepted·done
+    ② transcript: 변경 도구·명령이 없다(읽을 수 없으면 확인 불가 → False, 보고한다)
+    새 질문·활성 배분·`--status` 보고는 호출부가 이미 걸러낸다."""
+    if not (from_session and transcript):
+        return False
+    rows = con.execute("SELECT payload, result FROM job WHERE kind=? AND owner=? AND json_extract(result,'$.by_session')=?",
+                       (KIND, from_bot, from_session)).fetchall()
+    if not rows:
+        return False
+    for r in rows:
+        if _pl(r["payload"]).get("kind") != "defer" or _pl(r["result"]).get("status") not in ("accepted", "done"):
+            return False
+    return _transcript_changed_work(transcript) is False
+
+
+
 def defer(from_bot="", from_session="", body="", transcript="", spawn=True, status=None, note="", dispatch=""):
     """응답 대기 봇의 응답을 **배분 체인 위로** 올린다. 반환 dict 는 `send` 의 것 + route.
 
@@ -996,6 +1248,11 @@ def defer(from_bot="", from_session="", body="", transcript="", spawn=True, stat
             text = last_assistant_text(transcript, limit=1 << 30)    # 자르기는 아래 한 곳에서 — 전문 보존을 위해 여기선 안 자른다
         if (note or "").strip():
             text = note.strip() + ("\n\n" + text if text else "")
+        # prj3#Issue1224 — 취소 통지를 받은 워커의 뒤늦은 보고는 «취소된 배분의 사후 산출물» 로 표시한다(원장 status 는 cancelled 유지).
+        #   수신 매니저가 «산출물 없음» 으로 단정했던 것을 정정할 근거가 된다. 본문이 있을 때만 — 표지만 홀로 가면 소음이다.
+        late = _late_cancel_dispatch(con, from_bot)
+        if late and text:
+            text = f"[취소된 배분 {late} 의 사후 산출물 — 원장은 cancelled 유지] " + text
         if not text:
             return {"ok": False, "error": "위임할 응답 본문이 없다 — --body 또는 --transcript(마지막 assistant 텍스트) 필요",
                     "from_bot": from_bot}
@@ -1032,7 +1289,10 @@ def defer(from_bot="", from_session="", body="", transcript="", spawn=True, stat
             opened_n = sum(1 for d in _worker_dispatches(con, from_bot) if d["status"] in ("open", "blocked"))
             if opened_n >= 2:
                 attrib = None
-        origin = _origin_request(con, from_bot, from_session)
+        # prj3#Issue1394 — 명시 `--dispatch` 로 귀속 배분이 확정되면 `session:` 흐름의 인박스 기원 추론은 건너뛴다(배분자 체인).
+        #   «갈리면 미배달»(Issue1389)은 기원을 모를 때의 안전장치 — 명시 지정이 추론에 지면 열린 옛 요청 탓에 완료 보고가 미배달이 된다
+        origin = _origin_request(con, from_bot, from_session, bot=bot, org=_org(),   # prj3#Issue1389 — 수신처 `dest` 까지 판정
+                                 infer_inbox=not (dispatch and disp))
         # prj3#Issue749 ⑤ — 미종결 질문이 있으면 새 인계를 만들지 않고 그 질문에 덧붙인다.
         #   2차 Stop(«도구 없음» 등)이 질문을 덮는 두 번째 요청이 되어 사람이 엉뚱한 것에 답했다.
         oq = _open_question(con, from_bot) if status is None else None
@@ -1044,11 +1304,24 @@ def defer(from_bot="", from_session="", body="", transcript="", spawn=True, stat
         if verdict["question"]:
             is_q = verdict
         else:
+            # prj3#Issue1395 — 정보성 보고를 수락만 하고 끝난 몸체: 새 질문(위 판정)·`--status`·활성 배분 없음 + 파일·커밋 변경 없음 → 보고 생략
+            if status is None and not disp and _ack_only_turn(con, from_bot, from_session, transcript):
+                try:
+                    _state().record_event(con, from_bot, "defer-skip", f"{ACK_CLOSE_NOTE} · {text[:60]}", origin["id"] if origin else None)
+                except sqlite3.Error as e:   # swallow-ok: 생략 표시의 부가 기록 — 응답 note·defer.log 가 본 표지
+                    print(f"defer-skip 이벤트 기록 실패: {e}", file=sys.stderr)
+                return {"ok": True, "action": "defer", "skipped": "ack-closed", "note": ACK_CLOSE_NOTE, "from_bot": from_bot,
+                        "origin": origin["id"] if origin else None}
             org = _org()
             # 수신 사슬·선택은 `_report_chain`·`_report_target` 단일 지점(«완료 미확인» 통지와 공용 — prj3#Issue929 검토 ③)
+            if origin and origin["undelivered"]:
+                return _defer_undelivered(con, from_bot, origin, origin["undelivered"], text)
             chain = _report_chain(con, bot, dispatcher=disp["owner"] if disp else None,
-                                  requester=origin["from"] if origin else None, org=org)
+                                  requester=origin["dest"] if origin else None, org=org)
             to, route = _report_target(con, bot, chain, org)
+            if origin and origin["strict"] and route != "requester":
+                # 발신 prj 팀장은 정했는데 그가 받을 수 없다(비매니저·대화 규칙 밖) — 부모(prj3 팀장)로 새지 않는다(Issue1389)
+                return _defer_undelivered(con, from_bot, origin, f"수신 팀장 {origin['dest']} 이 보고를 받을 수 없다(비매니저·대화 규칙 밖)", text)
             if not to:
                 return {"ok": False, "error": "응답을 받을 매니저가 없다 — 배분자·부모·팀장(총괄은 관리직 발신만) 모두 부재 또는 비매니저",
                         "from_bot": from_bot, "tried": [f"{w}:{c}" for w, c in chain]}
@@ -1063,6 +1336,8 @@ def defer(from_bot="", from_session="", body="", transcript="", spawn=True, stat
     # 상관 id 는 보고가 «어느 일» 의 것인가 — 요청자에게 가면 그 요청, 그 밖은 활성 배분(Issue791)
     corr = origin["id"] if route == "requester" else (attrib["id"] if attrib else None)
     extra = dict(_state().body_stamp() or {})         # prj3#Issue757 T15 ⑥ — 어느 몸체(세션·흐름)가 올렸나
+    if late and not attrib:
+        extra["cancelled_dispatch_id"] = late            # prj3#Issue1224 — 사후 산출물이 귀속될 취소 배분
     if attrib:
         extra["dispatch_id"] = attrib["id"]              # prj3#Issue929 — 요청자 경로(corr=요청 id)로 가도 배분과 짝이 남는다
     if status:
@@ -1099,21 +1374,111 @@ def _body_flow(con, from_bot, from_session):
     return ""
 
 
-def _origin_request(con, from_bot, from_session):
-    """몸체가 **그 요청 때문에 떴는가** — 흐름이 이 봇 앞 인박스 요청(질문 제외)이고 발신자가 봇이면 그 요청 (prj3#Issue791).
-    반환 `{"id", "from", "status"}` 또는 None. 상태는 보지 않는다 — 요청자에게 `done` 으로 답한 뒤의 마지막 보고도
-    같은 요청자의 것이다(실측 3번째 defer 가 부모로 새던 자리). 남의(owner≠봇) 요청·사람 발신(from 없음)은 None —
-    사람 요청의 보고는 종전 체인(부모·팀장)으로 간다(수신자 판정에 사람 세션을 지어내지 않는다)."""
+ORIGIN_INFER_WINDOW = int(os.environ.get("FBOT_ORIGIN_INFER_WINDOW") or 21600)   # `session:` 흐름의 기원 추론에서 종결된 요청을 보는 창(초) — prj3#Issue1389
+
+
+def _session_cwd_from_transcript(session_id):
+    """세션 파일(`sessions/<pid>.json`)이 사라진 뒤의 cwd 근거 — transcript(`projects/*/<sid>.jsonl`) 앞쪽 줄의 `cwd`. 못 찾으면 ''.
+    (prj3#Issue1389 — 보고는 요청 세션이 끝난 뒤에 올라가는 일이 흔하다. 못 정하면 호출자가 «미배달» 로 드러낸다)"""
+    if not session_id:
+        return ""
+    base = os.environ.get("CLAUDE_PROJECTS_DIR") or os.path.join(os.path.expanduser("~"), ".claude", "projects")
+    for f in glob.glob(os.path.join(base, "*", f"{session_id}.jsonl")):
+        try:
+            with open(f, encoding="utf-8") as fh:
+                for _ in range(60):
+                    line = fh.readline()
+                    if not line:
+                        break
+                    try:
+                        c = json.loads(line).get("cwd")
+                    except ValueError:
+                        continue
+                    if c:
+                        return str(c)
+        except OSError:   # swallow-ok: transcript 는 cwd 의 2차 근거 — 못 읽으면 호출자가 «미배달» 로 드러낸다
+            continue
+    return ""
+
+
+def _origin_dest(con, pl, bot, org):
+    """기원 요청 payload → 보고 수신처 판정 **단일 지점** (prj3#Issue1389). 반환 `(dest, strict, undelivered)`:
+      · 봇 발신(`from`) → `(그 봇, False, "")` — 종전. 받을 수 없는 봇이면 `_report_target` 이 다음 후보로 넘긴다
+      · 사람·일반 세션 발신(`from` 빈 + `from_session`) → **그 세션이 속한 prj 의 팀장**(`(팀장, True, "")` — strict: 못 받으면 부모로
+        새지 않고 미배달). 인박스는 매니저만 가져서 세션 자신에게는 올릴 수 없다 — 그 prj 팀장이 사람에게 닿는 자리다
+      · 발신 세션이 **보고하는 봇과 같은 prj**(사람이 같은 팀 안에서 시킨 일) → `("", False, "")` 종전 체인(사람이 그 팀 세션을 본다)
+      · 발신 prj 를 못 정함·그 prj 팀장 부재 → `("", True, 사유)` — **침묵 기본값(prj3 팀장) 금지**, 호출자가 «미배달» 로 드러낸다
+      · 발신 정보 전혀 없음 → `("", False, "")` 종전"""
+    if pl.get("from"):
+        return pl["from"], False, ""
+    sid = pl.get("from_session") or ""
+    if not sid:
+        return "", False, ""
+    prj = session_prj(sid, cwd_fallback=_session_cwd_from_transcript(sid))
+    if prj is None:
+        return "", True, f"요청 세션 {sid[:8]} 의 prj 를 알 수 없다(세션 파일·transcript 에 cwd 없음 또는 prj 밖 cwd)"
+    if bot["prj"] is not None and _PRJ.try_prj(bot["prj"]) == prj:
+        return "", False, ""
+    lead = org.pm_bot(prj, con=con)
+    if not lead or lead == bot["bot_id"]:
+        return "", True, f"요청 세션 {sid[:8]} 은 prj{prj} 소속인데 그 prj 팀장핀봇이 없다"
+    return lead, True, ""
+
+
+def _origin_request(con, from_bot, from_session, bot=None, org=None, infer_inbox=True):
+    """몸체가 **그 요청 때문에 떴는가** — 흐름이 이 봇 앞 인박스 요청(질문 제외)이면 그 요청 (prj3#Issue791 · Issue1389).
+    반환 `{"id", "from", "status", "dest", "strict", "undelivered"}` 또는 None. 상태는 보지 않는다 — 요청자에게 `done` 으로 답한 뒤의
+    마지막 보고도 같은 요청자의 것이다(실측 3번째 defer 가 부모로 새던 자리). 남의(owner≠봇) 요청은 None.
+    `dest` = 보고 수신처(`_origin_dest` 단일 판정). 사람 발신 요청의 보고가 prj3 팀장으로 새던 자리(Issue1389)는 여기서 닫힌다.
+
+    흐름이 `session:<sid>` 인 몸체(하위 보고·대기열로 깬 팀장 — 요청 id 가 흐름이 아니다)는 **앞 인박스 요청**으로 기원을 추론한다:
+    열린 요청 우선(없으면 창 안의 종결 요청), 수신처가 **하나로 모일 때만** 쓰고 갈리면 고르지 않고 미배달(후보 목록)로 드러낸다."""
     fk = _body_flow(con, from_bot, from_session)
     if not fk:
         return None
+    org = org or _org()
+    bot = bot or con.execute("SELECT bot_id, role, prj, parent_bot_id FROM bot WHERE bot_id=?", (from_bot,)).fetchone()
+    if fk.startswith("session:"):
+        return _origin_by_inbox(con, from_bot, bot, org) if infer_inbox else None    # infer_inbox=False — 명시 --dispatch(prj3#Issue1394)
     r = con.execute("SELECT owner, status, payload FROM job WHERE kind=? AND id=?", (KIND, fk)).fetchone()
     if not r or r["owner"] != from_bot:
         return None
     pl = _pl(r["payload"])
-    if pl.get("kind") == "question" or not pl.get("from"):
+    if pl.get("kind") == "question":
         return None
-    return {"id": fk, "from": pl["from"], "status": r["status"]}
+    dest, strict, why = _origin_dest(con, pl, bot, org)
+    if not (pl.get("from") or dest or why):
+        return None          # 발신 정보 없음·같은 prj 사람 요청 — 종전 체인
+    return {"id": fk, "from": pl.get("from") or "", "status": r["status"], "dest": dest, "strict": strict, "undelivered": why}
+
+
+def _origin_by_inbox(con, from_bot, bot, org):
+    """`session:` 흐름의 기원 추론 (prj3#Issue1389) — 이 봇 앞 인박스 요청 중 보고 대상 후보를 모아 수신처가 한 곳이면 그 요청."""
+    since = int(time.time()) - ORIGIN_INFER_WINDOW
+    base = ("SELECT id, status, payload FROM job WHERE kind=? AND owner=? AND status=?"
+            " ORDER BY created_at DESC, rowid DESC LIMIT 10")
+    rows = con.execute(base, (KIND, from_bot, "open")).fetchall()
+    if not rows:
+        rows = con.execute("SELECT id, status, payload FROM job WHERE kind=? AND owner=? AND status='done' AND created_at>=?"
+                           " ORDER BY created_at DESC, rowid DESC LIMIT 10", (KIND, from_bot, since)).fetchall()
+    cands = []        # (id, status, label, dest, strict, why)
+    for r in rows:
+        pl = _pl(r["payload"])
+        if pl.get("kind") in NON_FLOW_KINDS:
+            continue
+        dest, strict, why = _origin_dest(con, pl, bot, org)
+        label = dest or ("미배달:" + why if why else "종전체인")
+        cands.append((r["id"], r["status"], label, dest, strict, why))
+    if not cands:
+        return None
+    labels = sorted({c[2] for c in cands})
+    if len(labels) > 1:
+        return {"id": cands[0][0], "from": "", "status": cands[0][1], "dest": "", "strict": True,
+                "undelivered": f"수신처가 갈리는 앞 요청 {len(cands)}건 — 후보: {' | '.join(labels)} (요청 {', '.join(c[0] for c in cands[:5])})"}
+    c = cands[0]
+    if c[2] == "종전체인":
+        return None
+    return {"id": c[0], "from": "", "status": c[1], "dest": c[3], "strict": c[4], "undelivered": c[5]}
 
 
 # ── 질문 상향 중계 (prj3#Issue749) ────────────────────────────────────────────
@@ -1288,8 +1653,8 @@ def _qmark_sync():
             open(os.path.join(d, f), "a").close()
         for f in have - want:
             os.remove(os.path.join(d, f))
-    except OSError:
-        pass
+    except OSError as e:   # 질문 표지 동기 실패 — hub 종 표시가 어긋난다. 사실은 남긴다(prj3#Issue1188)
+        _DB.swallowed("inbox.qmark-sync", e)
 
 
 def _say_alert(text):
@@ -1300,8 +1665,8 @@ def _say_alert(text):
                            and not os.environ.get("FBOT_QUESTION_SAY_SH")):
         return
     try:
-        subprocess.run([SAY_SH, "waiting", text], capture_output=True, timeout=10)
-    except (OSError, subprocess.SubprocessError):
+        subprocess.run(_BASH.argv_for(SAY_SH, "waiting", text), capture_output=True, timeout=10)
+    except (OSError, subprocess.SubprocessError):   # swallow-ok: 음성 알림은 best-effort — 질문 자체는 인박스에 적재돼 있다
         pass
 
 
@@ -1407,10 +1772,7 @@ def ask_question(from_bot, from_session, text, options, disp, spawn=True):
                              f"하위 {from_bot} 질문 → {dest} 중계(기상 없음): {text[:60]}", rid)
         con.execute("COMMIT")
     except Exception:
-        try:
-            con.execute("ROLLBACK")
-        except sqlite3.Error:
-            pass
+        _DB.rollback(con, "inbox.rollback#3")
         raise
     finally:
         con.close()
@@ -1472,8 +1834,8 @@ def _dmark(sid, present):
             open(p, "a").close()
         elif os.path.exists(p):
             os.remove(p)
-    except OSError:
-        pass
+    except OSError as e:   # 표지 파일 갱신 실패 — 사실은 남긴다(prj3#Issue1188)
+        _DB.swallowed("inbox.marker-file", e)
 
 
 def notify_requester_done(dispatch_ids, by_session=None):
@@ -1561,7 +1923,7 @@ def _resume_prompt(task, q, a, status, disp_id, qid=""):
     ans = f"사람 답: «{one(a, 1000)}»" if status == "done" else \
         f"사람이 답하지 않기로 함: «{one(a, 500)}» — 질문 없이 가능한 범위만 하고 보고"
     return (f"[질문 답변 재개 — prj3#Issue749] 원 작업: {one(task, 300) or '(미기록)'}. {ans}. "
-            + (f"질문·답 전문: python3 ~/.claude/hooks/fbot-inbox.py qa --id {qid} — " if qid else "")
+            + (f"질문·답 전문: python3 {HOOKS_GUIDE}/fbot-inbox.py qa --id {qid} — " if qid else "")
             + "답을 반영해 원 작업을 이어서 끝낸다.")
 
 
@@ -1604,15 +1966,16 @@ def resume_asker(bot_id, prompt, disp_payload=None):
             prj = _org().body_prj()           # 본사 몸체 prj 해소 단일 지점(prj3#Issue945 검토 S1)
         lead = _mod("fbot_lead", "fbot-lead.py")
         cmd = lead._spawn_commands(bot_id, dpl.get("issue") or row.get("current_task") or "", dpl.get("cwd") or "",
-                                   prj, mode="resume", prompt=prompt,
-                                   model=dpl.get("model_override"))   # prj3#Issue849 — 배분 override 유지
+                                   prj, mode="resume", prompt=prompt, disp_id=dpl.get("id"),
+                                   model=dpl.get("model_override"),   # prj3#Issue849 — 배분 override 유지
+                                   isolate=dpl.get("isolate"))        # prj3#Issue1279 — 격리 배분은 같은 worktree 로 재기동
         if cmd.get("run") != "fpm_do":
             return {"skipped": "no_prj", "next_step": cmd}
         # 전 몸체가 창을 비울 때까지 — fpm-do 는 살아 있는 봇 창에 주입을 거부한다(rewake 와 같은 대기)
         wait = REWAKE_WAIT
-        if wait > 0 and row.get("tmux_target"):
+        if wait > 0 and _state().row_presence(row) != "unknown":
             end = time.time() + wait
-            while time.time() < end and _state().session_presence(row["tmux_target"]) == "present":
+            while time.time() < end and _state().row_presence(row) == "present":
                 time.sleep(1)
         genv = dict(os.environ, AOA_MEMORY_DIR=os.path.dirname(os.path.abspath(REGISTRY_DB)))
         g = subprocess.run([sys.executable, HR_GATE_PY, "wake", "--bot", bot_id],
@@ -1718,6 +2081,83 @@ def replies(bot_id, consume=True, limit=10):
     return {"ok": True, "action": "replies", "bot_id": bot_id, "count": len(items), "items": items}
 
 
+DECISION_WINDOW_SECS = 60 * 86400   # 미적용 사람 결정 표시 창 — 몇 주씩 이월되는 것이 이 표지의 대상이라 replies 의 7일보다 길다
+
+
+def decisions(bot_id, limit=10, include_applied=False):
+    """내가 **보낸** 상신에 달린 **사람 결정** 중 적용 표지가 없는 것 — 상신자의 출근 brief 조회 (prj3#Issue1404).
+
+    `replies` 는 회신을 1회만 싣고 소비(`seen_at`)한다 — 팀장이 그 턴에 적용하지 않으면 다시 볼 길이 없어, 사람이 «승인» 한 H 를 몇 주씩
+    «결정 대기» 로 보고했다(2026-11-29 prj4 fbot-lead-social, prj4#Req9·Req10 4주째). 사람 결정 회신(`result.human_decision`, `aoa-mq-decide.py decide` 가
+    `reply --decision-anchor` 로 단다)은 `decision-applied` 가 `applied_at` 을 남길 때까지 **매 출근** 나온다 — 소비하지 않는다.
+    일반 회신(표지 없음)은 종전대로 `replies` 몫이다. `include_applied` 면 적용된 것까지(이력)."""
+    if not bot_id:
+        return {"ok": False, "error": "--bot-id 필요"}
+    now = int(time.time())
+    con = _con(readonly=True)
+    con.row_factory = sqlite3.Row
+    try:
+        rows = con.execute(
+            "SELECT id, owner, payload, result FROM job WHERE kind=? AND status IN ('done','rejected')"
+            " AND result IS NOT NULL AND json_extract(payload,'$.from')=?"
+            " AND json_extract(result,'$.human_decision.anchor') IS NOT NULL"
+            + ("" if include_applied else " AND json_extract(result,'$.human_decision.applied_at') IS NULL") +
+            " AND COALESCE(json_extract(result,'$.at'),0)>=?"
+            " ORDER BY json_extract(result,'$.at')", (KIND, bot_id, now - DECISION_WINDOW_SECS)).fetchall()
+    finally:
+        con.close()
+    items = []
+    for r in rows:
+        pl, res = _pl(r["payload"]), _pl(r["result"])
+        hd = res.get("human_decision") or {}
+        items.append({"id": r["id"], "to": r["owner"], "kind": pl.get("kind"), "prj": pl.get("prj"),
+                      "asked": (pl.get("body") or "")[:160], "status": res.get("status"), "at": res.get("at"),
+                      "anchor": hd.get("anchor"), "mq": hd.get("mq") or [], "body": res.get("body") or "",
+                      "applied_at": hd.get("applied_at"), "note": hd.get("note")})
+    total = len(items)
+    if limit and limit > 0:
+        items = items[:limit]
+    return {"ok": True, "action": "decisions", "bot_id": bot_id, "count": len(items), "total": total, "items": items}
+
+
+def decision_applied(req_id, bot_id, note=""):
+    """사람 결정을 **적용했다** 는 표지(`result.human_decision.applied_at`) — 이후 `decisions` 가 더는 싣지 않는다 (prj3#Issue1404).
+
+    상신자 본인(`payload.from == bot_id`)만 단다 — 남의 상신을 대신 «적용» 처리하면 그 팀장의 brief 에서 결정이 사라진다. 멱등."""
+    if not req_id or not bot_id:
+        return {"ok": False, "error": "--id·--bot-id 필요"}
+    err = _ident().bot_caller_error(bot_id, "결정 적용 표지")
+    if err:
+        return {"ok": False, "error": err, "id": req_id}
+    con = _con()
+    try:
+        con.execute("BEGIN IMMEDIATE")
+        row = con.execute("SELECT payload, result FROM job WHERE id=? AND kind=?", (req_id, KIND)).fetchone()
+        if not row:
+            con.execute("ROLLBACK")
+            return {"ok": False, "error": f"요청 없음: {req_id}"}
+        pl, res = _pl(row["payload"]), _pl(row["result"])
+        hd = res.get("human_decision")
+        if not isinstance(hd, dict) or not hd.get("anchor"):
+            con.execute("ROLLBACK")
+            return {"ok": False, "error": f"{req_id} 는 사람 결정 회신이 아니다(result.human_decision 없음)", "id": req_id}
+        if pl.get("from") != bot_id:
+            con.execute("ROLLBACK")
+            return {"ok": False, "error": f"{bot_id} 가 보낸 상신이 아니다(상신자 {pl.get('from')}) — 남의 결정은 적용 표지를 못 단다", "id": req_id}
+        if hd.get("applied_at"):
+            con.execute("ROLLBACK")
+            return {"ok": True, "action": "decision-applied", "id": req_id, "already": True, "applied_at": hd["applied_at"]}
+        hd["applied_at"] = int(time.time())
+        if note:
+            hd["note"] = " ".join(note.split())[:300]
+        res["human_decision"] = hd
+        con.execute("UPDATE job SET result=? WHERE id=?", (json.dumps(res, ensure_ascii=False), req_id))
+        con.execute("COMMIT")
+    finally:
+        con.close()
+    return {"ok": True, "action": "decision-applied", "id": req_id, "anchor": hd["anchor"], "applied_at": hd["applied_at"]}
+
+
 def stale_decisions(bot_id, limit=10):
     """사람 결정을 기다린다던 요청인데 **마커가 지목한 mq 가 이미 종결된** 것 — owner 의 출근 brief 조회.
 
@@ -1785,6 +2225,9 @@ def staffing(by, role, body, prj=None, spawn=True):
     if step["step"] == "team":
         return {"ok": False, "error": f"prj{p} 조직 선언에 {role} 자리가 있다 — 팀장이 배분한다(공석이면 HR 게이트가 채용): "
                                       f"fbot-lead.py dispatch --by {by} --role {role}"}
+    if step["step"] == "tool":                    # prj3#Issue1240 — 도구 직능은 총괄 인력 요청 대상이 아니다
+        return {"ok": False, "error": f"{role} 은 도구 직능(kind=tool) — 자리 판정 대상 밖이라 팀장이 바로 배분한다: "
+                                      f"fbot-lead.py dispatch --by {by} --role {role}"}
     if step["step"] == "scout":
         return {"ok": False, "error": f"{role} 은 카탈로그 밖(또는 아카이브) — 발굴이다: "
                                       f"fbot-lead.py dispatch --by {by} --role scout --topic \"{role} 직능 신설\""}
@@ -1793,31 +2236,76 @@ def staffing(by, role, body, prj=None, spawn=True):
                 extra={"role": role, "ladder": step["step"], "candidates": cands, "home": step.get("home")})
 
 
-def _status_after_reply(status):
+def _status_after_reply(status, kind=None, needs_human=False):
     """`reply` 뒤 요청 원장(`job.status`) — 몸체·비몸체 두 행이 같이 쓰는 **단일 판정**(prj3#Issue937).
     `done`·`rejected` 는 결정이 끝난 것이라 닫는다(fbot-manager §응답 — 질문 경로 `_reply_question` 도 rejected 를 `done` 으로
     닫는다). `open` 유지는 `accepted`(ACK 일 뿐) 뿐이다 — 배분 완료 때 sweep `close_fulfilled` 가, 수락 뒤 사람 결정은
-    `done|rejected` 응답이 닫는다. 미응답 판정은 status 가 아니라 `result IS NULL`(넛지·pending·escalate)이다."""
-    return "open" if status == "accepted" else "done"
+    `done|rejected` 응답이 닫는다. 미응답 판정은 status 가 아니라 `result IS NULL`(넛지·pending·escalate)이다.
+    prj3#Issue1345 — 예외: 보고형(`kind=defer`)은 «알렸다» 라 `accepted` 가 곧 수령이다 → `done`(`result.status` 는 accepted 로 남는다).
+    사람 결정 대기(`needs_human`)를 단 수락은 아직 끝난 것이 아니라 `open`. ask·decision 의 accepted 는 «하겠다» 라 종전대로 `open`."""
+    if status == "accepted":
+        return "done" if (kind == "defer" and not needs_human) else "open"
+    return "done"
+
+
+def _wake_requester(req_id, qpl, status, closer="", spawn=True):
+    """요청이 **종결**(done·rejected)되면 요청자 봇을 깨운다 (prj3#Issue1387 ⓑ) — 종결 회신의 **단일 기상 지점**.
+    `reply`(done·rejected) 와 `close_fulfilled`(배분 전부 완료로 자동 종결) 가 부른다. 종전에는 요청 레코드에 결과만 붙고 요청자를 깨우지 않아,
+    팀장 B 가 팀장 A 의 요청에 done 회신해도 A 가 퇴근 상태면 «출근 brief 의 상신 회신» 을 볼 출근이 없었다(2026-11-23 prj40 팀장 몸체 미기동).
+    깨우지 않는 경우: `spawn=False` · 수령(accepted — 아직 끝난 게 아님) · 보고·질문·미확인·취소 통지(`NON_FLOW_KINDS` — 소음) ·
+    요청자 없음/사람 발신(`from` 없음·`from_human`) · 자기 회신(요청자 = 회신자·소유자). 관리직 판정·살아 있는 몸체·사람 세션 건너뜀은 `wake_and_spawn` 몫.
+    반환: 기상 결과 dict 또는 None(대상 아님). 어떤 실패도 회신을 막지 않는다."""
+    try:
+        if not spawn or status not in ("done", "rejected") or qpl.get("kind") in NON_FLOW_KINDS:
+            return None
+        frm = (qpl.get("from") or "").strip()
+        if not frm or qpl.get("from_human") or frm in (closer, qpl.get("owner")):
+            return None
+        wk, sp = wake_and_spawn(frm, reason=f"요청 {req_id} {status} 회신 — 요청자 기상", spawn=True)
+        return {"bot": frm, "wake": wk, "spawn": sp}
+    except Exception as e:   # 기상 실패는 종결을 되돌리지 않는다 — 요청자는 다음 출근 brief 로도 본다
+        return {"bot": qpl.get("from"), "error": str(e)[:120]}
 
 
 def reply(req_id, status, body="", by="", spawn=True, verdict=None, session=None, needs_human=None, same_mq=None,
-          defer_to_mq=False, reask=False):
+          defer_to_mq=False, reask=False, title=None, ask=None, resume=None, decision_anchor=None, decision_mq=None):
     """응답은 **요청 레코드에 붙인다**(`job.result`). 새 kind 를 만들면 응답이 또
     하나의 요청처럼 보여 인박스가 오염된다 — *"처리할 것"* 과 *"처리된 것"* 이
     구분되지 않는다.
 
     `kind=question`(prj3#Issue749)이면 답이 곧 재개 신호다 — `done`(답)·`rejected`(답 거절)만 받고,
-    같은 트랜잭션에서 배분을 `blocked(question) → open` 으로 되돌린 뒤 **묻던 봇을 답을 들고 재기동**한다."""
+    같은 트랜잭션에서 배분을 `blocked(question) → open` 으로 되돌린 뒤 **묻던 봇을 답을 들고 재기동**한다.
+
+    `resume`(prj3#Issue1279) — **질문으로 판정되지 못한 defer(보고)** 에 사람·팀장이 «이건 답을 기다리는 질문이었다» 고 답할 때의 명시 재기동.
+    `kind=question` 의 재기동과 같은 단일 지점(`resume_asker`)을 쓴다 — 격리 배분이면 같은 worktree 로 다시 뜬다. 기본은 재기동하지 않는다
+    (보고 종결 `reply done` 이 끝난 워커를 되살리면 안 된다). 열린 배분이 없거나 이미 답한 요청이면 사유와 함께 건너뛴다.
+
+    `resume=None`(기본, prj3#Issue1283 안전망) — **자동 판정**: 열린 *격리* 배분의 워커가 normal 로 종료했고(`worker_end_verdict` = waiting_answer, 이 요청이 그 열린 요청)
+    팀장이 `done`·`rejected` 로 답하면 `--resume` 없이도 재기동한다. 착수 게이트 질문이 질문 판정을 빗나가 defer 로 갔을 때(prj1#Issue706 구간 2 재측정)
+    팀장의 답이 허공에 가고 워커는 되살아나지 않던 사고의 방지. 끄려면 `resume=False`(CLI `--no-resume`) — 보고 종결이 목적일 때. 격리 아님·몸체 실행 중·
+    비정상 종료(쿼터 등)·accepted·종결된 배분은 종전대로 재기동하지 않는다.
+
+    `decision_anchor`(prj3#Issue1404) — 이 회신이 **사람이 내린 결정**(`aoa-mq-decide.py decide` 가 부른다)이면 `result.human_decision`
+    ={anchor, mq[], at} 을 남긴다. `replies` 는 1회 표시(seen_at)라 상신 팀장이 그 턴에 적용하지 않으면 승인된 H 를 «대기» 로 계속 보고했다 —
+    이 표지는 `decisions` 가 **적용 표지(`decision-applied`) 전까지** 다시 보여 준다. done·rejected 에만 단다."""
     if status not in ("accepted", "rejected", "done"):
         return {"ok": False, "error": f"허용되지 않은 status: {status}"}
+    if (decision_anchor or decision_mq) and (status not in ("rejected", "done") or not decision_anchor):
+        return {"ok": False, "error": "--decision-anchor 는 done|rejected 회신에만 쓴다(사람 결정 = 종결 회신) — --decision-mq 는 anchor 와 함께",
+                "id": req_id}
     con = _con()
     try:
-        row = con.execute("SELECT owner, status, payload FROM job WHERE id=? AND kind=?",
+        row = con.execute("SELECT owner, status, payload, result FROM job WHERE id=? AND kind=?",
                           (req_id, KIND)).fetchone()
         if not row:
             return {"ok": False, "error": f"요청 없음: {req_id}"}
         qpl = _pl(row["payload"])
+        was_answered = bool(row["result"])    # prj3#Issue1279 — 재기동은 첫 답에만(중복 재기동 방지)
+        auto_resume = False
+        if resume is None:                    # prj3#Issue1283 — 안전망: 격리 워커 defer 에 답하면 --resume 없이도 재기동(자동 판정)
+            auto_resume = (status in ("done", "rejected") and not was_answered and qpl.get("kind") != "question"
+                           and _auto_resume_target(con, req_id, qpl))
+            resume = auto_resume
         # prj3#Issue832 — 봇 세션은 자기 이름으로, 자기 앞 요청에만 답한다. 비봇(사람) 세션은 종전 그대로
         err = _reply_identity_error(row["owner"], qpl, by)
         if err:
@@ -1849,6 +2337,9 @@ def reply(req_id, status, body="", by="", spawn=True, verdict=None, session=None
         if reask and same_mq not in (None, "new"):
             return {"ok": False, "error": "--reask 와 기존 --same-mq 는 모순이다 — 재질의는 새 mq 이므로 --same-mq 를 빼거나 new 를 쓴다",
                     "id": req_id}
+        if (title is not None or ask is not None) and needs_human is None:
+            return {"ok": False, "error": "--title·--ask 는 --needs-human 과 함께 쓴다 — 사람 결정 카드의 제목·질문이다 (prj3#Issue1257)",
+                    "id": req_id}
         if same_mq is not None and needs_human is None:
             return {"ok": False, "error": "--same-mq 는 --needs-human 과 함께 쓴다 — 사람 결정 대기를 기존 mq 에 잇는 인자다",
                     "id": req_id}
@@ -1859,8 +2350,11 @@ def reply(req_id, status, body="", by="", spawn=True, verdict=None, session=None
             if not err:
                 # prj3#Issue972 — 같은 결정이 이미 mq 에 걸려 있으면 잇는다(새 [컨펌]·총괄 상신 없음)
                 nh, err = _same_decision(needs_human, body, qpl, same_mq)
+                if nh and nh.get("reused") and not err:
+                    _link_same_mq(req_id, nh.get("mq"))     # 결정 Req 가 이 요청에도 회신하게 잇는다 (prj3#Issue1322_3)
             if not err and nh is None:
-                nh, err = _raise_to_human(con, req_id, row["owner"], qpl, needs_human, body, spawn, reask)
+                nh, err = _raise_to_human(con, req_id, row["owner"], qpl, needs_human, body, spawn, reask,
+                                          title=title, ask=ask)
             if err:
                 return {"ok": False, "error": err, "id": req_id}
         res = {"status": status, "body": body, "by": by or row[0], "at": int(time.time())}
@@ -1868,6 +2362,8 @@ def reply(req_id, status, body="", by="", spawn=True, verdict=None, session=None
             res["verdict"] = verdict
         if nh:
             res["needs_human"] = nh
+        if decision_anchor:                     # prj3#Issue1404 — 사람 결정 표지: 적용 표지(applied_at) 전까지 decisions 가 반복 표시
+            res["human_decision"] = {"anchor": decision_anchor, "mq": [m for m in (decision_mq or []) if m], "at": res["at"]}
         res.update(_state().body_stamp())       # T15 ⑥ — 응답한 몸체(세션·흐름) 동반
         if session:
             res["by_session"] = session
@@ -1882,7 +2378,7 @@ def reply(req_id, status, body="", by="", spawn=True, verdict=None, session=None
                     con.execute("ROLLBACK")
                     return {"ok": False, "error": err, "id": req_id}
                 res["by_session"] = session
-                new_status = _status_after_reply(status)
+                new_status = _status_after_reply(status, qpl.get("kind"), bool(nh))
                 con.execute("UPDATE job SET result=?, status=? WHERE id=?",
                             (json.dumps(res, ensure_ascii=False), new_status, req_id))
                 con.execute("COMMIT")
@@ -1890,16 +2386,84 @@ def reply(req_id, status, body="", by="", spawn=True, verdict=None, session=None
                 con.execute("ROLLBACK")
                 raise
             _st = _state(); _st.record_event(con, row[0], f"reply:{status}", (body or "")[:80], req_id); _st.notify_hub_event(row[0], f"reply:{status}", req_id)
-            return {"ok": True, "action": "reply", "id": req_id, "result": res, "job_status": new_status}
+            out = {"ok": True, "action": "reply", "id": req_id, "result": res, "job_status": new_status}
+            if resume:
+                out["resume"] = _resume_after_reply(con, req_id, qpl, status, body, spawn, was_answered, auto=auto_resume)
+            if new_status == "done" and row["status"] != "done":   # prj3#Issue1387 ⓑ — 이번 회신이 요청을 닫을 때만 요청자 기상(accepted→done 포함·재회신 제외)
+                rw = _wake_requester(req_id, dict(qpl, owner=row["owner"]), status, by, spawn)
+                if rw is not None:
+                    out["requester_wake"] = rw
+            return out
         # done·rejected 면 원장도 닫는다 — 미종결로 남으면 인박스에 계속 뜬다(prj3#Issue937)
-        new_status = _status_after_reply(status)
+        new_status = _status_after_reply(status, qpl.get("kind"), bool(nh))
         con.execute("UPDATE job SET result=?, status=? WHERE id=?",
                     (json.dumps(res, ensure_ascii=False), new_status, req_id))
         _st = _state(); _st.record_event(con, row[0], f"reply:{status}", (body or "")[:80], req_id); _st.notify_hub_event(row[0], f"reply:{status}", req_id)   # prj3#Issue575
-        return {"ok": True, "action": "reply", "id": req_id, "result": res,
-                "job_status": new_status}
+        out = {"ok": True, "action": "reply", "id": req_id, "result": res,
+               "job_status": new_status}
+        if resume:
+            out["resume"] = _resume_after_reply(con, req_id, qpl, status, body, spawn, was_answered, auto=auto_resume)
+        if new_status == "done" and row["status"] != "done":       # prj3#Issue1387 ⓑ — 이번 회신이 요청을 닫을 때만 요청자 기상(accepted→done 포함·재회신 제외)
+            rw = _wake_requester(req_id, dict(qpl, owner=row["owner"]), status, by, spawn)
+            if rw is not None:
+                out["requester_wake"] = rw
+        return out
     finally:
         con.close()
+
+
+def _auto_resume_target(con, req_id, qpl):
+    """defer(보고)에 답할 때 `--resume` 없이도 재기동해야 하는가 (prj3#Issue1283) — 열린 *격리* 배분의 워커가 normal 종료했고 이 요청이 그 열린 요청이면 True.
+
+    판정은 fbot-lead `worker_end_verdict`(fpm-do 대기가 읽는 그 단일 지점) — `waiting_answer` 이고 `requests` 에 이 요청이 있을 때만. 답을 쓰기 **전**에 부른다
+    (답이 붙으면 요청이 닫혀 verdict 가 바뀐다). 어떤 실패도 False(종전 = 재기동 없음)."""
+    try:
+        worker = qpl.get("from") or ""
+        did = next((x for x in (qpl.get("dispatch_id"), qpl.get("dispatch"), qpl.get("corr_id"))
+                    if isinstance(x, str) and x.startswith("fbotdisp-")), None)
+        if not worker or not did:
+            return False
+        d = con.execute("SELECT status, payload, created_at FROM job WHERE id=? AND kind='fbot_dispatch'", (did,)).fetchone()
+        dp = _pl(d["payload"]) if d else {}
+        if not d or d["status"] not in DISPATCH_ACTIVE or dp.get("worker_bot_id") != worker or not dp.get("isolate"):
+            return False
+        since = int(dp.get("spawned_at") or d["created_at"] or 0)
+        v = _mod("fbot_lead", "fbot-lead.py").worker_end_verdict(con, worker, since, did)
+        return v.get("verdict") == "waiting_answer" and req_id in (v.get("requests") or [])
+    except Exception:  # noqa: BLE001 — 판정 보조가 답 적재를 막지 않는다(종전 = 재기동 없음)
+        return False
+
+
+def _resume_after_reply(con, req_id, qpl, status, body, spawn, was_answered, auto=False):
+    """질문으로 판정되지 못한 defer(보고)에 답한 뒤 그 워커를 **명시 재기동** (prj3#Issue1279 · `reply --resume`).
+
+    재기동은 `kind=question` 과 같은 단일 지점 — `_resume_prompt` 로 프롬프트를 짓고 `resume_asker` 가 `_spawn_commands(mode="resume")` 를 부른다
+    (격리 배분이면 `payload.isolate` 의 같은 worktree). 대상 배분은 요청이 가리키는 것(`dispatch_id`·`corr_id`)이고, 그 배분이 열려 있고
+    요청 발신자가 그 워커일 때만 — 종결된 배분·배분 없는 보고는 건너뛴다(사유를 돌려준다). 이미 답한 요청은 재기동하지 않는다(중복 방지)."""
+    if was_answered:
+        return {"skipped": "already_answered"}
+    worker = qpl.get("from") or ""
+    did = next((x for x in (qpl.get("dispatch_id"), qpl.get("dispatch"), qpl.get("corr_id")) if isinstance(x, str) and x.startswith("fbotdisp-")), None)
+    if not worker or not did:
+        return {"skipped": "no_dispatch", "note": "요청이 가리키는 배분이 없다 — 재기동 대상 없음"}
+    d = con.execute("SELECT status, payload FROM job WHERE id=? AND kind='fbot_dispatch'", (did,)).fetchone()
+    dp = _pl(d["payload"]) if d else {}
+    if not d or d["status"] not in DISPATCH_ACTIVE or dp.get("worker_bot_id") != worker:
+        return {"skipped": "dispatch_closed", "dispatch": did, "note": "배분이 종결됐거나 이 워커의 것이 아니다 — 재기동하지 않는다"}
+    now = int(time.time())
+    dpl = dict(dp, id=did, resumed_at=now)
+    con.execute("BEGIN IMMEDIATE")
+    try:
+        con.execute("UPDATE job SET payload=? WHERE id=?", (json.dumps(dict(dp, resumed_at=now), ensure_ascii=False), did))
+        con.execute("COMMIT")
+    except Exception:
+        con.execute("ROLLBACK")
+        raise
+    prompt = _resume_prompt(dp.get("issue") or dp.get("topic") or "", qpl.get("body") or "", body, "done" if status != "rejected" else "rejected",
+                            did, req_id)
+    if not spawn:
+        return {"skipped": "no_spawn", "prompt": prompt, "dispatch": did}
+    return dict(resume_asker(worker, prompt, dpl), dispatch=did, **({"auto": True} if auto else {}))
 
 
 def _reply_identity_error(owner, qpl, by):
@@ -1994,7 +2558,7 @@ def _h_categories():
         for line in open(DECISION_POLICY, encoding="utf-8"):
             if line.startswith("h_categories:"):
                 return [c.strip() for c in line.split(":", 1)[1].split(",") if c.strip()]
-    except OSError:
+    except OSError:   # swallow-ok: 정책 파일 부재 = 빈 목록(전부 거부, fail-closed) — 위 docstring 의 계약
         pass
     return []
 
@@ -2038,8 +2602,7 @@ MQ_ID_RE = re.compile(r"(?<!\d)(\d{8}-\d{6}-\d{3})(?!\d)")
 def _mq_queue_file(mid):
     """미종결 mq 의 큐 파일 경로 — aoa-mq 서버와 같은 계약: `AOA_MQ_DIR` 우선, 없으면 `~/.claude/data/aoa/mq` (prj3#Issue450).
     «미종결 = `queue/<id>.json` 잔존» 판정이 한 곳에서 나오게 `_mq_open_confirm`·`_mq_closed` 가 함께 쓴다."""
-    mq = os.environ.get("AOA_MQ_DIR") or os.path.join(os.path.expanduser("~"), ".claude", "data", "aoa", "mq")
-    return os.path.join(mq, "queue", f"{mid}.json")
+    return os.path.join(_MQD.mq_dir(), "queue", f"{mid}.json")
 
 
 def _mq_closed(mid):
@@ -2123,7 +2686,96 @@ def _same_decision(category, body, qpl, same_mq):
     return None, None
 
 
-def _raise_to_human(con, req_id, owner, qpl, category, body, spawn, reask=False):
+def _clip_field(text, limit):
+    """한 줄로 접고 limit 자 안으로 줄인다(넘으면 끝을 …). 결정 카드 필드(title ≤64·ask ≤140)용 — 거부가 아니라 줄임이다."""
+    t = " ".join(str(text or "").split())
+    return t if len(t) <= limit else t[: limit - 1].rstrip() + "…"
+
+
+_TITLE_TAGS = re.compile(r"^(?:\s*\[[^\]]{0,40}\])+\s*")      # 머리 태그 `[통지]`·`[H:비용]` 은 제목이 아니다
+_TITLE_MARK = re.compile(r"^[\s#>*\-]+")                            # 마크다운 머리 기호
+
+
+def _decision_fields(qpl, body, title=None, ask=None):
+    """총괄 상신 `[컨펌]` 의 결정 카드 필드 → (title, ask, 오류) (prj3#Issue1257).
+
+    종전엔 상신 경로가 `--title`·`--ask`(Issue1211 구조 필드)를 싣지 않아 hub 가 message 첫 구절을 제목으로 삼았고,
+    «수락(총괄) — 사람 결정으로 상신.» 처럼 정보 0 인 카드가 미종결 26건 중 다수였다. 이제 둘 다 **필수**다:
+    명시값이 있으면 그것(빈 문자열 명시는 거부), 없으면 원 요청 첫 줄 → 제목, 결정 질문(`--body`) → ask 로 채운다.
+    길이 초과는 거부가 아니라 줄인다 — 결정 요청 자체를 길이 때문에 못 올리면 안 된다."""
+    def _first_line(text):
+        for ln in str(text or "").splitlines():
+            ln = _TITLE_MARK.sub("", _TITLE_TAGS.sub("", ln.strip())).strip()
+            if ln:
+                return ln
+        return ""
+    if title is not None:
+        t = _clip_field(title, 64)
+        if not t:
+            return None, None, "--title 이 비어 있다 — 사람이 무엇을 결정하는지 알 수 있는 제목(≤64자)을 준다. 응답을 기록하지 않았다"
+    else:
+        t = _clip_field(_first_line((qpl or {}).get("body")) or _first_line(body), 64)
+        if not t:
+            return None, None, ("결정 카드 title 을 채울 수 없다 — 원 요청 본문과 --body 가 모두 비어 있다. "
+                                "--title 로 제목을 준다. 응답을 기록하지 않았다")
+    if ask is not None:
+        a = _clip_field(ask, 140)
+        if not a:
+            return None, None, "--ask 가 비어 있다 — 사람에게 묻는 한 문장(≤140자)을 준다. 응답을 기록하지 않았다"
+    else:
+        a = _clip_field(body, 140)
+        if not a:
+            return None, None, "결정 카드 ask 를 채울 수 없다 — --body(사람이 정할 것)가 비어 있다. 응답을 기록하지 않았다"
+    return t, a, None
+
+
+_DECISION_KEY = re.compile(r"\bprj[0-9A-Za-z]+#Issue\d+(?:_\d+)?\b")
+_LEAD_TAGS = re.compile(r"^(?:\s*\[(?:컨펌|H:[^\]]{1,20})\])+\s*")      # 상신 문구 머리에 이미 든 [컨펌]·[H:분류] 태그
+
+
+def _strip_lead_tags(text):
+    """본문 머리의 `[컨펌]`·`[H:분류]` 를 뗀다 — 메시지 머리 태그를 이 함수의 호출자가 다시 붙이므로 중복(`[컨펌] [H:법무] [컨펌] [H:법무]`)을 막는다."""
+    return _LEAD_TAGS.sub("", str(text or "")).strip() or str(text or "").strip()
+
+
+def _decision_target(qpl, body):
+    """결정이 매달린 원천 — 요청 원문·결정 질문에 든 정확 키 `prj<N>#Issue<M>` 가 **서로 다른 하나일 때만**(prj3#Issue1322_3).
+    맨 `IssueN`·여럿이면 None(추측하지 않는다 — 틀린 대상은 엉뚱한 이슈 종결로 결정을 반려시킨다)."""
+    keys = list(dict.fromkeys(_DECISION_KEY.findall(f"{(qpl or {}).get('body') or ''}\n{body or ''}")))
+    return keys[0] if len(keys) == 1 else None
+
+
+def _decide_run(*args):
+    """결정 helper 호출 → (rc, stdout JSON | {}, 오류 문구). 실패는 예외 대신 값으로 돌려준다."""
+    import subprocess
+    if not os.path.exists(MQ_DECIDE_PY):
+        return 127, {}, f"결정 helper 없음: {MQ_DECIDE_PY}"
+    p = subprocess.run([sys.executable, MQ_DECIDE_PY, *args], capture_output=True, text=True)
+    out = {}
+    for ln in reversed((p.stdout or "").strip().splitlines()):
+        try:
+            out = json.loads(ln)
+            break
+        except ValueError:
+            continue
+    return p.returncode, out, ((p.stderr or p.stdout).strip()[-240:] if p.returncode else "")
+
+
+def _link_same_mq(req_id, mq_id):
+    """`--same-mq` 로 기존 [컨펌] 에 잇는 요청을 그 mq 의 결정 Req(anchor)에도 달아, decide·moot 가 모든 요청에 회신하게 한다.
+    anchor 가 없는(레거시) mq 는 건너뛴다 — 연결은 best-effort 이고 실패가 응답 기록을 막지 않는다."""
+    try:
+        with open(_mq_queue_file(mq_id), encoding="utf-8") as fh:
+            anchor = str((json.load(fh) or {}).get("anchor") or "")
+    except (OSError, ValueError, AttributeError):
+        return
+    if re.fullmatch(r"prj[0-9A-Za-z]+#Req\d+", anchor):
+        rc, _o, err = _decide_run("link", anchor, "--fbotreq", req_id, "--json")
+        if rc != 0:
+            print(f"⚠️ fbot-inbox: 결정 Req 연결 실패({anchor}): {err}", file=sys.stderr)
+
+
+def _raise_to_human(con, req_id, owner, qpl, category, body, spawn, reask=False, title=None, ask=None):
     """결정 채널에 올린다 → (needs_human 기록, 오류). 오류면 호출자가 응답을 기록하지 않는다."""
     cat = (category or "").strip()
     cats = _h_categories()
@@ -2134,18 +2786,36 @@ def _raise_to_human(con, req_id, owner, qpl, category, body, spawn, reask=False)
     prj = qpl.get("prj")
     now = int(time.time())
     if r is not None and r[0] == CHIEF_ROLE:
-        msg = (f"[컨펌] [H:{cat}] {_clip(body, 400)} — {owner} 가 인박스 요청 {req_id} 를 수락하고 사람 결정을 기다린다. "
-               f"결정 뒤 총괄이 `fbot-inbox.py reply --id {req_id} --status done|rejected` 로 닫는다")
+        ctitle, cask, ferr = _decision_fields(qpl, body, title, ask)     # prj3#Issue1257 — title·ask 필수(없으면 거부+사유)
+        if ferr:
+            return None, ferr
+        # prj3#Issue1322_3 — 결정은 Req 로 남는다. 대상 prj Request.md(없으면 prj3)에 Req 를 발급하고 그 키를 mq anchor 로 싣는다.
+        #   Req 발급이 실패하면 응답도 기록하지 않는다(장부 없는 결정을 만들지 않는다 — 새 Request.md 는 만들지 않으므로 둘 다 없으면 거부)
+        rc, ro, rerr = _decide_run("open", "--prj", str(prj if prj is not None else "3"), "--fbotreq", req_id,
+                                   "--title", ctitle, "--ask", cask, "--category", cat, "--json",
+                                   *(("--target", t) if (t := _decision_target(qpl, body)) else ()))
+        anchor = ro.get("anchor") if rc == 0 else None
+        if not anchor:
+            return None, f"결정 Req 발급 실패 — 응답을 기록하지 않았다: {rerr or 'anchor 없음'}"
+
+        msg = (f"[컨펌] [H:{cat}] {_clip(_strip_lead_tags(body), 400)} — {owner} 가 인박스 요청 {req_id} 를 수락하고 사람 결정을 기다린다. "
+               f"결정 기록: `python3 ~/.claude/mcp/aoa-mq/aoa-mq-decide.py decide {anchor} --result <결정> [--status done|rejected]` "
+               f"(Req ✅·요청 회신·mq 종결을 한 번에 한다)")
+
+        def _withdraw():                                              # 상신이 실패하면 방금 낸 Req 를 거두어 고아 결정을 남기지 않는다
+            _decide_run("decide", anchor, "--status", "rejected", "--result", "상신 실패 — 철회(결정 Req 고아 방지)", "--keep-mq", "--no-reply")
         try:
-            mid = _mq_confirm(msg, owner, reask, subject=prj)
+            mid = _mq_confirm(msg, owner, reask, subject=prj, title=ctitle, ask=cask, anchor=anchor)
         except MqDecidedError as e:
+            _withdraw()
             return None, (f"mq [컨펌] 재상신 거부 — 이미 결정된 mq id={e.mid}, 결정 시각(ack_ts)={e.ack}. "
                           "응답을 기록하지 않았다. 같은 결정이면 `reply --status done|rejected` 로 닫는다. "
                           "조건이 바뀐 재질의면 `--reask` 를 붙여 다시 부른다. 자동 키는 이슈+H 분류 단위라 "
                           "분류가 다르면 이 거부는 나지 않는다.")
         except RuntimeError as e:
+            _withdraw()
             return None, f"mq [컨펌] 등록 실패 — 응답을 기록하지 않았다: {e}"
-        return {"grade": "H", "category": cat, "mq": mid, "at": now}, None
+        return {"grade": "H", "category": cat, "mq": mid, "req": anchor, "at": now}, None
     if reask:
         return None, ("--reask 는 mq [컨펌] 을 직접 올리는 총괄에만 쓴다 — 팀장은 총괄 상신 본문에 재질의임을 적는다. "
                       "응답을 기록하지 않았다")
@@ -2168,11 +2838,15 @@ def request_link_error(con, req_id, by):
     """배분 ↔ 요청 연결 검사 — 통과면 None, 아니면 사유. 자기 앞 열린 요청만 · 질문은 배분으로 닫지 않는다."""
     r = con.execute("SELECT owner, status, payload FROM job WHERE id=? AND kind=?", (req_id, KIND)).fetchone()
     if not r:
-        return f"--request {req_id}: 인박스 요청이 아니다(원장에 없음)"
+        hint = "" if str(req_id).startswith("fbotreq-") else " — 지시 본문은 `dispatch --note '<본문>'` 으로 넘긴다(--request 는 요청 id 전용, prj3#Issue1178)"
+        return f"--request {req_id}: 인박스 요청이 아니다(원장에 없음){hint}"
     if r[0] != by:
         return f"--request {req_id}: {r[0]} 앞 요청이다 — 자기 인박스 요청만 배분에 잇는다"
     if r[1] != "open":
-        return f"--request {req_id}: 이미 닫힌 요청이다"
+        # prj3#Issue1345 — 수령(accepted)으로 닫은 보고(defer)는 배분에 잇는 것을 허용한다(수락 뒤 배분 흐름 무회귀). 반려·완료 종결은 거부
+        rcv = con.execute("SELECT json_extract(result,'$.status') FROM job WHERE id=?", (req_id,)).fetchone()
+        if not (_pl(r[2]).get("kind") == "defer" and rcv and rcv[0] == "accepted"):
+            return f"--request {req_id}: 이미 닫힌 요청이다"
     if _pl(r[2]).get("kind") == "question":
         return f"--request {req_id}: 질문은 배분으로 닫지 않는다 — reply 로 답한다"
     return None
@@ -2212,7 +2886,7 @@ def close_fulfilled(dispatch_ids, by="sweep"):
         for rid in reqs:
             con.execute("BEGIN IMMEDIATE")
             try:
-                q = con.execute("SELECT owner, status, result FROM job WHERE id=? AND kind=?", (rid, KIND)).fetchone()
+                q = con.execute("SELECT owner, status, result, payload FROM job WHERE id=? AND kind=?", (rid, KIND)).fetchone()
                 links = con.execute("SELECT id, status FROM job WHERE kind='fbot_dispatch'"
                                     " AND (json_extract(payload,'$.request_id')=? OR json_extract(payload,'$.requester_ref')=?)"
                                     " ORDER BY created_at, id", (rid, rid)).fetchall()
@@ -2248,6 +2922,9 @@ def close_fulfilled(dispatch_ids, by="sweep"):
                 raise
             out["closed"].append(rid)
             _state().notify_hub_event(q["owner"], "reply:done", rid)
+            rw = _wake_requester(rid, dict(_pl(q["payload"]), owner=q["owner"]), "done", by)   # prj3#Issue1387 ⓑ — 자동 종결도 요청자를 깨운다
+            if rw is not None:
+                out.setdefault("requester_wake", {})[rid] = rw
         # prj3#Issue929 — sweep 이 올린 «완료 미확인» 통지(kind=unconfirmed · corr_id=배분 id)는 그 배분이 종결되면 닫는다.
         #   매니저가 `close`·`cancel` 로 정리했거나 뒤늦은 증적으로 sweep 이 닫았는데 통지가 열려 있으면 넛지·30분 escalate(mq)가
         #   처리된 일을 계속 울린다. 배분이 아직 미종결(blocked 등)이면 둔다. kind 는 fbot-state `UNCONFIRMED`(어휘 정본)
@@ -2284,6 +2961,214 @@ def close_fulfilled(dispatch_ids, by="sweep"):
     return out
 
 
+# ── 오래된 «수령(accepted)» 보고 종결 (prj3#Issue1288) ────────────────────────────
+# 매니저가 보고(defer)·«완료 미확인»(unconfirmed)에 `accepted` 로 답하면 요청이 `open` 으로 남는다. 연결 배분이 있으면
+#   `close_fulfilled` 가 닫지만, 연결 배분도 `needs_human` 도 없는 수령 보고는 닫는 경로가 없어 영원히 열려 있었다(실측
+#   2026-11-04 open 252 중 defer 107). 수령 뒤 N일이 지난 그 고착만 닫는다. ask·decision 은 수령 = «하겠다» 라 자동 종결하지
+#   않고 건수·id 만 보고한다. 연결 배분 판정은 close_fulfilled 와 같은 술어(request_id · requester_ref)
+STALE_ACCEPTED_CLOSE_KINDS = ("defer", "unconfirmed")
+STALE_ACCEPTED_REPORT_KINDS = ("ask", "decision")
+
+
+def _stale_accepted_scan(con, cutoff, only_id=None, kinds=None):
+    """수령 뒤 cutoff 이전인 accepted open 요청 중 needs_human·연결 배분이 없는 것 → ({종결 대상 id}, {kind: [id]}).
+    `only_id` — 그 요청 1건만 판정(트랜잭션 안 재확인용 — 쓰기 잠금을 쥔 채 전체를 다시 훑지 않는다).
+    연결 배분 조회는 후보를 먼저 줄인 뒤 1회 집합으로 만든다 — 요청마다 배분 전체를 json_extract 하는 상관 subquery 는
+    실원장(배분 2.5K·open 250)에서 행당 수 초가 걸렸다(2026-11-04 실측)."""
+    close_ids, report = [], {k: [] for k in STALE_ACCEPTED_REPORT_KINDS}
+    q = ("SELECT j.id, j.result, j.created_at, json_extract(j.payload,'$.kind') AS pk FROM job j"
+         " WHERE j.kind=? AND j.status='open' AND json_extract(j.result,'$.status')='accepted'")
+    params = [KIND]
+    if only_id is not None:
+        q += " AND j.id=?"
+        params.append(only_id)
+    rows = con.execute(q + " ORDER BY j.created_at, j.id", params).fetchall()
+    ids = [r["id"] for r in rows]
+    linked = set()
+    if ids:
+        marks = ",".join("?" * len(ids))
+        for a, b in con.execute(
+                "SELECT json_extract(payload,'$.request_id'), json_extract(payload,'$.requester_ref') FROM job"
+                f" WHERE kind='fbot_dispatch' AND (json_extract(payload,'$.request_id') IN ({marks})"
+                f" OR json_extract(payload,'$.requester_ref') IN ({marks}))", ids + ids):
+            linked.update(x for x in (a, b) if x)
+    rows = [r for r in rows if r["id"] not in linked]
+    for r in rows:
+        res = _pl(r["result"])
+        if res.get("needs_human"):
+            continue
+        at = res.get("at") if isinstance(res.get("at"), (int, float)) else r["created_at"]
+        if at is None or at > cutoff:
+            continue
+        if r["pk"] in (kinds or STALE_ACCEPTED_CLOSE_KINDS):
+            close_ids.append(r["id"])
+        elif r["pk"] in report:
+            report[r["pk"]].append(r["id"])
+    return close_ids, report
+
+
+def close_stale_accepted(days=7, apply=False, kinds=None):
+    """오래된 수령 보고(defer·unconfirmed) 종결. 기본 dry-run — `apply` 일 때만 쓴다. 행마다 `BEGIN IMMEDIATE` 로 재확인(멱등).
+    `kinds` — 종결 대상 kind 를 좁힌다(기본 `STALE_ACCEPTED_CLOSE_KINDS`; prj3#Issue1345 소급은 `("defer",)`).
+    반환 {"ok","action","days","applied","candidates":[id],"closed":[id],"report_only":{"ask":[id],"decision":[id]}}."""
+    now = int(time.time())
+    cutoff = now - int(days) * 86400
+    con = _con()
+    try:
+        cand, report = _stale_accepted_scan(con, cutoff, kinds=kinds)
+        closed = []
+        if apply:
+            st = _state()
+            for rid in cand:
+                con.execute("BEGIN IMMEDIATE")
+                try:
+                    again, _ = _stale_accepted_scan(con, cutoff, only_id=rid, kinds=kinds)   # 트랜잭션 안 재확인 — 그 1건만(잠금 시간 최소)
+                    if rid not in again:
+                        con.execute("ROLLBACK")
+                        continue
+                    q = con.execute("SELECT owner, result FROM job WHERE id=?", (rid,)).fetchone()
+                    prev = _pl(q["result"])
+                    res = {"status": "done", "body": f"수령 뒤 {days}일 경과 — 종결 경로 없는 수령 보고 자동 종결",
+                           "by": "stale-accepted", "closed_by": "stale-accepted", "at": now}
+                    for k in ("body", "by", "at"):
+                        if prev.get(k) is not None:
+                            res["accepted_" + k] = prev[k]
+                    con.execute("UPDATE job SET result=?, status='done' WHERE id=? AND status='open'",
+                                (json.dumps(res, ensure_ascii=False), rid))
+                    st.record_event(con, q["owner"], "close", res["body"], rid)
+                    con.execute("COMMIT")
+                except Exception:
+                    con.execute("ROLLBACK")
+                    raise
+                closed.append(rid)
+    finally:
+        con.close()
+    return {"ok": True, "action": "close-stale-accepted", "days": days, "applied": bool(apply),
+            "candidates": cand,
+            "closed": closed, "report_only": report}
+
+
+# ── mq 종결 → 수락한 요청 종결 (prj3#Issue1342) ───────────────────────────────────
+# 총괄이 사람 결정 대기를 수락(`accepted` + `result.needs_human.mq`)하면 요청은 `open` 으로 남는다. 그 mq 가 사람 응답(confirmed)·자동 정리
+#   (dismissed)로 닫혀도 요청으로 돌아오는 경로가 없어 «받은 일» 에 영구히 쌓였다(실측 2026-11-11 나래 44건 — Issue1334 의 역방향).
+#   종결 지점 `aoa-mq-emit.sh closed`(progress close·server.py t_ack·tick finalize 가 모두 거치는 단일 발행 지점)가 단건(--mq)으로 부르고,
+#   tick 7.9 안전망이 전수로 부른다 — 판정·종결은 이 함수 한 곳. `reply` 를 쓰지 않는 이유: 몸체 정체성(by)·claim 가드가 시스템 종결을 막는다
+#   (`close_stale_accepted` 와 같은 직접 갱신 — 행마다 BEGIN IMMEDIATE 재확인으로 멱등).
+MQ_UNSETTLED_DONE = ("expired", "failed")           # queue_done 에 있어도 «결정이 내려진» 종결이 아닌 것 — 요청을 닫지 않는다
+MQ_ORPHAN_DAYS = 14
+
+
+def _mq_done_item(mid):
+    """종결된 mq 항목(`queue_done/<id>.json`) dict — 없거나 못 읽으면 None. 형식 불량 id 도 None."""
+    if not mid or not MQ_ID_RE.fullmatch(str(mid)):
+        return None
+    path = os.path.join(_MQD.mq_dir(), "queue_done", f"{mid}.json")
+    try:
+        with open(path, encoding="utf-8") as fh:
+            d = json.load(fh)
+    except (OSError, ValueError):
+        return None
+    return d if isinstance(d, dict) else None
+
+
+def _mq_trace(mid):
+    """mq 흔적 — 'open'(queue 잔존) | 'done'(queue_done) | None(어디에도 없음)."""
+    if not mid or not MQ_ID_RE.fullmatch(str(mid)):
+        return None
+    if os.path.exists(_mq_queue_file(mid)):
+        return "open"
+    return "done" if _mq_done_item(mid) is not None else None
+
+
+def _mq_settled_candidates(con, mq_id=None, only_id=None):
+    """(후보 [{id, mq, mq_status, by, note}], 고아 판정용 행) — accepted ∧ open 요청 중 종결된 mq 에 묶인 것.
+    묶임 = `needs_human.mq == mq` 또는(단건일 때) mq 항목의 `anchor`·`anchor_prev` 가 `fbotreq-…`. 전수는 needs_human.mq 만 본다."""
+    q = ("SELECT id, owner, result, created_at, json_extract(payload,'$.kind') AS pk,"
+         " json_extract(result,'$.needs_human.mq') AS nmq FROM job"
+         " WHERE kind=? AND status='open' AND json_extract(result,'$.status')='accepted'")
+    params = [KIND]
+    ids_by_anchor = []
+    if mq_id is not None:
+        item = _mq_done_item(mq_id)
+        ids_by_anchor = [x for x in ((item or {}).get("anchor"), (item or {}).get("anchor_prev"))
+                         if isinstance(x, str) and x.startswith("fbotreq-")]
+        q += " AND (json_extract(result,'$.needs_human.mq')=?" + (" OR id IN (%s)" % ",".join("?" * len(ids_by_anchor)) if ids_by_anchor else "") + ")"
+        params += [mq_id] + ids_by_anchor
+    if only_id is not None:
+        q += " AND id=?"
+        params.append(only_id)
+    rows = con.execute(q + " ORDER BY created_at, id", params).fetchall()
+    cands = []
+    for r in rows:
+        mid = mq_id if (mq_id is not None and (r["nmq"] == mq_id or r["id"] in ids_by_anchor)) else r["nmq"]
+        item = _mq_done_item(mid)
+        if item is None or str(item.get("status") or "") in MQ_UNSETTLED_DONE or not item.get("status"):
+            continue
+        note = _clip(str(item.get("ack_note") or item.get("result") or ""), 200)
+        cands.append({"id": r["id"], "mq": mid, "mq_status": item.get("status"),
+                      "by": item.get("acked_by") or item.get("dismissed_by") or "", "note": note})
+    return cands, rows
+
+
+def close_mq_settled(mq_id=None, apply=False, orphan_days=MQ_ORPHAN_DAYS):
+    """종결된 mq 에 묶인 accepted 요청 종결. 기본 dry-run — `apply` 일 때만 쓴다. `mq_id` 가 있으면 그 mq 단건(emit 훅), 없으면 전수(tick 안전망).
+    반환 {"ok","action","applied","candidates":[{id,mq,mq_status,by,note}],"closed":[id],"orphans":[id]} — `orphans` 는 닫지 않고 사람에게 알릴 목록:
+    decision ∧ accepted ∧ open ∧ `orphan_days` 경과 ∧ (needs_human 없음 | 그 mq 가 queue·queue_done 어디에도 없음)(전수일 때만)."""
+    if mq_id is not None and not MQ_ID_RE.fullmatch(str(mq_id)):
+        return {"ok": False, "error": f"mq id 형식 불량: {mq_id}"}
+    now = int(time.time())
+    con = _con()
+    try:
+        cands, rows = _mq_settled_candidates(con, mq_id)
+        closed = []
+        if apply:
+            st = _state()
+            for c in cands:
+                con.execute("BEGIN IMMEDIATE")
+                try:
+                    again, _ = _mq_settled_candidates(con, mq_id, only_id=c["id"])   # 트랜잭션 안 재확인 — 그 1건만
+                    if not any(x["id"] == c["id"] for x in again):
+                        con.execute("ROLLBACK")
+                        continue
+                    q = con.execute("SELECT owner, result FROM job WHERE id=?", (c["id"],)).fetchone()
+                    prev = _pl(q["result"])
+                    who = f" by {c['by']}" if c["by"] else ""
+                    body = f"mq {c['mq']} {c['mq_status']}{who}" + (f" — {c['note']}" if c["note"] else "")
+                    res = {"status": "done", "body": body, "by": "mq-settled", "closed_by": "mq-settled", "at": now,
+                           "mq_status": c["mq_status"]}
+                    for k in ("body", "by", "at"):
+                        if prev.get(k) is not None:
+                            res["accepted_" + k] = prev[k]
+                    for k in ("needs_human", "by_session"):
+                        if prev.get(k) is not None:
+                            res[k] = prev[k]
+                    con.execute("UPDATE job SET result=?, status='done' WHERE id=? AND status='open'",
+                                (json.dumps(res, ensure_ascii=False), c["id"]))
+                    st.record_event(con, q["owner"], "close", body[:200], c["id"])
+                    con.execute("COMMIT")
+                except Exception:
+                    con.execute("ROLLBACK")
+                    raise
+                closed.append(c["id"])
+        orphans = []
+        if mq_id is None:
+            cutoff = now - int(orphan_days) * 86400
+            settled = {c["id"] for c in cands}
+            for r in rows:
+                if r["pk"] != "decision" or r["id"] in settled:
+                    continue
+                res = _pl(r["result"])
+                at = res.get("at") if isinstance(res.get("at"), (int, float)) else r["created_at"]
+                if at is None or at > cutoff:
+                    continue
+                if not r["nmq"] or _mq_trace(r["nmq"]) is None:
+                    orphans.append(r["id"])
+    finally:
+        con.close()
+    return {"ok": True, "action": "close-mq-settled", "applied": bool(apply), "mq": mq_id,
+            "candidates": cands, "closed": closed, "orphans": orphans}
+
+
 def _reply_question(con, req_id, asker, qpl, status, body, by, spawn):
     """질문 닫기 + 배분 재개(한 트랜잭션) → 커밋 뒤 마커 정리·재기동. `con` 은 호출자가 닫는다."""
     now = int(time.time())
@@ -2305,19 +3190,17 @@ def _reply_question(con, req_id, asker, qpl, status, body, by, spawn):
                 qa.append({"qid": req_id, "q": (qpl.get("body") or "")[:500], "a": body,
                            "status": status, "by": res["by"], "at": now})
                 dp["qa"] = qa[-10:]
+                dp["resumed_at"] = now      # prj3#Issue1279 — 재기동 중 표지(fpm-do 대기 판정 `worker-end` 가 «미완료 종료» 와 가른다)
                 # 질문 전 몸체가 잡은 스폰 잠금 — 몸체는 이미 끝났다. 두면 재기동이 rc 3 으로 막힌다
                 if dp.get("spawned_by"):
                     _st._clear_claim(dp, res["by"], "question-answered", now)
                 con.execute("UPDATE job SET status='open', blocked_since=NULL, payload=? WHERE id=?",
                             (json.dumps(dp, ensure_ascii=False), did))
-                dpl = dp
+                dpl = dict(dp, id=did)
         _st.record_event(con, asker, f"reply:{status}", f"질문 답: {(body or '')[:80]}", req_id)
         con.execute("COMMIT")
     except Exception:
-        try:
-            con.execute("ROLLBACK")
-        except sqlite3.Error:
-            pass
+        _DB.rollback(con, "inbox.rollback#4")
         raise
     _st.notify_hub_event(asker, f"reply:{status}", req_id)
     _qmark_sync()
@@ -2373,7 +3256,7 @@ def session_prj(session_id, cwd_fallback=None):
                 m = os.path.getmtime(f)
                 if m > best_m:
                     best, best_m = d["cwd"], m
-    except OSError:
+    except OSError:   # swallow-ok: 세션 transcript 디렉토리 스캔은 best-effort cwd 추정 — 못 찾으면 호출자가 기본값을 쓴다
         pass
     cwd = best or (cwd_fallback if cwd_fallback is not None else os.getcwd())
     if not cwd:
@@ -2498,6 +3381,8 @@ def escalate(older_than_min=30, apply=False):
                 if not pl.get("widened_at") and pl.get("to_session"):
                     widened.append((r["id"], r["owner"], pl))
                 continue
+            if pl.get("kind") == CANCEL_NOTICE:       # prj3#Issue1224 — 워커 앞 통지는 매니저 에스컬레이션 대상이 아니다
+                continue
             if pl.get("escalated_at"):
                 continue
             due.append((r["id"], r["owner"], pl, r["created_at"]))
@@ -2534,23 +3419,37 @@ def escalate(older_than_min=30, apply=False):
 # 주입구 FBOT_MQ_ENQUEUE_SH 는 **테스트 전용** — 스모크가 실큐를 건드리지 않게 스텁을 꽂는다
 MQ_ENQUEUE_SH = os.environ.get("FBOT_MQ_ENQUEUE_SH") or os.path.join(
     os.path.expanduser("~"), ".claude", "mcp", "aoa-mq", "aoa-mq-enqueue.sh")
+# 결정 = Req helper(prj3#Issue1322_3) — 총괄 상신이 결정 Req 를 발급하고 그 키를 mq anchor 로 싣는다. 주입구는 테스트 전용
+MQ_DECIDE_PY = os.environ.get("FBOT_MQ_DECIDE_PY") or os.path.join(
+    os.path.expanduser("~"), ".claude", "mcp", "aoa-mq", "aoa-mq-decide.py")
 # 거처 prj 판정 lib(prj3#Issue925) — enqueue 스텁과 따로 둔다: 스텁 디렉토리엔 lib 이 없다
 MQ_LIB_SH = os.environ.get("FBOT_MQ_LIB_SH") or os.path.join(
     os.path.expanduser("~"), ".claude", "mcp", "aoa-mq", "aoa-mq-lib.sh")
 
 
-def _mq_alert(message, from_bot="fbot-lead"):
-    """fbot-lead.py 의 발신구와 같은 helper 를 **호출만** 한다 — 큐 파일 직접 Write 금지."""
-    import subprocess
-    if not os.path.exists(MQ_ENQUEUE_SH):
-        raise RuntimeError(f"aoa-mq enqueue helper 없음: {MQ_ENQUEUE_SH}")
-    p = subprocess.run([MQ_ENQUEUE_SH, "--message", message, "--alert",
-                        "--source", from_bot, "--from-bot", from_bot],
-                       capture_output=True, text=True)
-    if p.returncode != 0:
-        raise RuntimeError(f"에스컬레이션 enqueue 실패(exit {p.returncode}): "
-                           f"{(p.stderr or p.stdout).strip()}")
-    return p.stdout.strip()
+_SIGNAL_MOD = None
+
+
+def _signal():
+    """발행구 지연 적재 — 파일이 없어도 이 모듈의 적재는 산다(신호를 안 내는 경로·격리 사본 테스트)"""
+    global _SIGNAL_MOD
+    if _SIGNAL_MOD is None:
+        sp = importlib.util.spec_from_file_location("aoa_signal", os.path.join(os.path.dirname(os.path.abspath(__file__)), "lib", "aoa-signal.py"))
+        m = importlib.util.module_from_spec(sp)
+        sp.loader.exec_module(m)
+        _SIGNAL_MOD = m
+    return _SIGNAL_MOD
+
+
+def _mq_alert(message, from_bot="fbot-lead", key=None):
+    """매니저 미응답 에스컬레이션 — `fbot.inbox.stale` 토픽 발행(prj3#Issue1322_4). 종전엔 mq alert 를 직접 적재해 사람 큐가
+    봇 신호 하수구가 됐다. 사람이 할 일이 없는 신호라 log 등급(원장 기록 + digest «봇 신호»)이고, 받는 곳은 토픽 등록부가 정한다.
+    함수 이름은 호출자·테스트 호환으로 유지한다. 실패는 RuntimeError(호출자가 escalated_at 표지를 안 남긴다)."""
+    sig = _signal()
+    try:
+        return sig.publish("fbot.inbox.stale", message, key=key, source=from_bot)
+    except sig.SignalError as e:
+        raise RuntimeError(f"에스컬레이션 발행 실패: {e}")
 
 
 def _prj_of_cwd(cwd):
@@ -2579,7 +3478,7 @@ def _home_prj():
     try:
         if pwd and os.path.samefile(pwd, cwd):
             cwd = pwd
-    except OSError:
+    except OSError:   # swallow-ok: PWD 가 가리키는 경로 부재 = 실제 cwd 를 쓴다(위 docstring: 판정 수단 고장이 상신을 막지 않는다)
         pass
     prj, why = _prj_of_cwd(cwd)
     if not prj:
@@ -2599,7 +3498,7 @@ class MqDecidedError(RuntimeError):
         super().__init__(raw)
 
 
-def _mq_confirm(message, bot, reask=False, subject=None):
+def _mq_confirm(message, bot, reask=False, subject=None, title=None, ask=None, anchor=None, no_anchor=None):
     """봇 명의 mq `[컨펌]` 등록 (prj3#Issue773) — helper **호출만**(큐 직접 Write 금지). 반환 mq id.
     `source=<bot_id>@<cwd 이름>` — hub «사람 결정 대기»(prj1#Issue570)가 `@` 앞 전체 일치로 그 봇 카드에 싣는다.
     helper 의 `[H:분류]` 게이트(exit 5)가 등급 판정 단일 지점이다.
@@ -2611,8 +3510,19 @@ def _mq_confirm(message, bot, reask=False, subject=None):
     import subprocess
     if not os.path.exists(MQ_ENQUEUE_SH):
         raise RuntimeError(f"aoa-mq enqueue helper 없음: {MQ_ENQUEUE_SH}")
-    cmd = [MQ_ENQUEUE_SH, "--message", message, "--due", "+0d",
-           "--source", f"{bot}@{os.path.basename(os.getcwd()) or 'fbot'}", "--from-bot", bot, "--json"]
+    # prj3#Issue1257 — 결정 카드 구조 필드(Issue1211). title·ask 는 짝이다: 반쪽이면 helper 에 닿기 전에 막는다.
+    #   둘 다 없는 호출은 통과한다(policy confirm_struct=auto 의 옛 상신) — require 정책이면 helper 가 거부한다.
+    if (title is None) != (ask is None):
+        raise RuntimeError("title·ask 는 짝이다 — " + ("ask" if ask is None else "title") + " 가 없다(prj3#Issue1257)")
+    cmd = _BASH.argv_for(MQ_ENQUEUE_SH, "--message", message, "--due", "+0d",
+                         "--source", f"{bot}@{os.path.basename(os.getcwd()) or 'fbot'}", "--from-bot", bot, "--json")
+    if title is not None:
+        cmd += ["--title", title, "--ask", ask]
+    # prj3#Issue1322_3 — 수명 주인(결정 Req). 원천이 없는 결정만 사유를 명시한다(confirm_struct=require 의 anchor 필수화)
+    if anchor:
+        cmd += ["--anchor", anchor]
+    elif no_anchor:
+        cmd += ["--no-anchor", no_anchor]
     if reask:
         cmd.append("--reask")
     home = _home_prj()
@@ -2699,8 +3609,21 @@ def main(argv=None):
                     help="--needs-human 과 함께 — 사람 세션이어도 이 세션에서 묻지 않고 mq 에 올린다(사용자 부재 시 기록용, prj3#Issue1014)")
     s3.add_argument("--reask", action="store_true",
                     help="--needs-human 과 함께 — 조건이 바뀐 결정을 mq 에 명시 재상신한다 (Issue1059)")
+    s3.add_argument("--title", default=None,
+                    help="--needs-human 과 함께 — 결정 카드 제목(≤64자). 생략하면 원 요청 첫 줄에서 채운다 (prj3#Issue1257)")
+    s3.add_argument("--ask", default=None,
+                    help="--needs-human 과 함께 — 사람에게 묻는 한 문장(≤140자). 생략하면 --body 에서 채운다 (prj3#Issue1257)")
+    s3.add_argument("--decision-anchor", default=None, metavar="prjN#ReqM",
+                    help="done|rejected 회신이 **사람이 내린 결정**임을 표지 — 상신자의 `decisions` 가 적용 표지 전까지 매 출근 보여 준다 "
+                         "(`aoa-mq-decide.py decide` 가 부른다, prj3#Issue1404)")
+    s3.add_argument("--decision-mq", default=None, metavar="ID[,ID…]", help="--decision-anchor 와 함께 — 그 결정이 닫은 mq id 들")
     s3.add_argument("--session-id", default=None,
                     help="응답하는 몸체 세션(기본 env CLAUDE_CODE_SESSION_ID) — 관리직 다중 몸체 claim (prj3#Issue757 T15 ⑤)")
+    s3.add_argument("--resume", action="store_true", default=None,
+                    help="질문으로 판정되지 못한 워커 defer(보고)에 답할 때 — 그 워커를 답을 들고 재기동한다(격리 배분이면 같은 worktree). "
+                         "kind=question 은 항상 재기동하므로 불필요. 생략하면 자동 판정: 열린 격리 배분 워커가 normal 종료한 상태면 재기동 (prj3#Issue1279·1283)")
+    s3.add_argument("--no-resume", dest="resume", action="store_false",
+                    help="재기동하지 않는다(자동 판정 끔) — 열린 격리 배분 워커의 보고를 재기동 없이 종결할 때 (prj3#Issue1283)")
     sst = sub.add_parser("staffing", help="팀장 → 총괄 인력 요청 — 자리 밖 직능 (prj3#Issue757 T13)")
     sst.add_argument("--by", default=os.environ.get("FBOT_ID", ""))
     sst.add_argument("--role", required=True)
@@ -2721,6 +3644,14 @@ def main(argv=None):
     s8.add_argument("--bot-id", default=os.environ.get("FBOT_ID", ""))
     s8.add_argument("--peek", action="store_true", help="표시 표지를 남기지 않는다")
     s8.add_argument("--limit", type=int, default=10)
+    s12 = sub.add_parser("decisions", help="내가 보낸 상신에 달린 사람 결정 중 적용 표지 없는 것 — 출근 brief 조회(소비 없음, prj3#Issue1404)")
+    s12.add_argument("--bot-id", default=os.environ.get("FBOT_ID", ""))
+    s12.add_argument("--limit", type=int, default=10)
+    s12.add_argument("--all", action="store_true", help="적용된 결정까지(이력)")
+    s13 = sub.add_parser("decision-applied", help="사람 결정을 적용했다는 표지 — 이후 decisions 에서 빠진다 (prj3#Issue1404)")
+    s13.add_argument("--id", required=True)
+    s13.add_argument("--bot-id", default=os.environ.get("FBOT_ID", ""))
+    s13.add_argument("--note", default="", help="어디에 반영했는지 한 줄")
     s9 = sub.add_parser("stale-decisions", help="사람 결정을 기다린다던 요청인데 마커 mq 가 이미 종결된 것 — 출근 brief 조회(표지 없음)")
     s9.add_argument("--bot-id", default=os.environ.get("FBOT_ID", ""))
     s9.add_argument("--limit", type=int, default=10)
@@ -2728,7 +3659,21 @@ def main(argv=None):
     s5.add_argument("--older-than-min", type=int,
                     default=int(os.environ.get("FBOT_INBOX_ESCALATE_MIN") or 30))
     s5.add_argument("--apply", action="store_true")
+    s10 = sub.add_parser("close-stale-accepted", help="수령(accepted) 뒤 N일 지난 보고(defer·unconfirmed) 종결 — 기본 dry-run (prj3#Issue1288)")
+    s10.add_argument("--days", type=int, default=7)
+    s10.add_argument("--kinds", default=None, help="종결 대상 kind 를 쉼표로 좁힌다(ex: defer) — 기본 defer·unconfirmed (prj3#Issue1345)")
+    s10.add_argument("--apply", action="store_true")
+    s11 = sub.add_parser("close-mq-settled", help="종결된 mq 에 묶인 accepted 요청 종결 — 기본 dry-run, --mq 는 단건 (prj3#Issue1342)")
+    s11.add_argument("--mq", default=None, help="mq id 단건(종결 훅) — 없으면 전수(tick 안전망)")
+    s11.add_argument("--orphan-days", type=int, default=MQ_ORPHAN_DAYS)
+    s11.add_argument("--apply", action="store_true")
     a = ap.parse_args(argv)
+
+    try:
+        _registry_db()      # Issue1198 — 모든 하위 명령이 원장을 쓴다. 스텁이면 트레이스백 대신 안내하고 끝낸다
+    except _AOA.AoaDirError as e:
+        print(json.dumps({"ok": False, "error": str(e)}, ensure_ascii=False, indent=2))
+        return 1
 
     if a.cmd == "send":
         out = send(a.to, a.body, a.from_bot, a.from_session, a.kind, a.prj, a.corr_id, spawn=not a.no_spawn)
@@ -2748,8 +3693,16 @@ def main(argv=None):
         out = replies(a.bot_id, consume=not a.peek, limit=a.limit)
     elif a.cmd == "stale-decisions":
         out = stale_decisions(a.bot_id, limit=a.limit)
+    elif a.cmd == "decisions":
+        out = decisions(a.bot_id, limit=a.limit, include_applied=a.all)
+    elif a.cmd == "decision-applied":
+        out = decision_applied(a.id, a.bot_id, a.note)
     elif a.cmd == "escalate":
         out = escalate(a.older_than_min, a.apply)
+    elif a.cmd == "close-stale-accepted":
+        out = close_stale_accepted(a.days, a.apply, kinds=tuple(k for k in (a.kinds or "").split(",") if k) or None)
+    elif a.cmd == "close-mq-settled":
+        out = close_mq_settled(a.mq, a.apply, a.orphan_days)
     elif a.cmd == "questions":
         out = questions_for(a.session_id)
     elif a.cmd == "qa":
@@ -2758,7 +3711,9 @@ def main(argv=None):
         out = staffing(a.by, a.role, a.body, a.prj, spawn=not a.no_spawn)
     else:
         out = reply(a.id, a.status, a.body, a.by, spawn=not a.no_spawn, verdict=a.verdict, session=a.session_id,
-                    needs_human=a.needs_human, same_mq=a.same_mq, defer_to_mq=a.defer_to_mq, reask=a.reask)
+                    needs_human=a.needs_human, same_mq=a.same_mq, defer_to_mq=a.defer_to_mq, reask=a.reask,
+                    title=a.title, ask=a.ask, resume=a.resume, decision_anchor=a.decision_anchor,
+                    decision_mq=[m.strip() for m in (a.decision_mq or "").split(",") if m.strip()])
     print(json.dumps(out, ensure_ascii=False, indent=2))
     return 0 if out.get("ok") else 1
 

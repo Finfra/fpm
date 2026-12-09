@@ -17,6 +17,7 @@
 네트워크가 아니라 **주기**다(약 4,600배 차). 비동기 요청 성격상 수용 가능.
 """
 import argparse
+import importlib.util
 import json
 import os
 import socket
@@ -28,13 +29,26 @@ import uuid
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 OUTBOX = os.environ.get("FBOT_OUTBOX_DIR") or os.path.join(ROOT, "data", "fbot", "outbox")
 INBOX_DONE = os.path.join(OUTBOX, ".consumed")
-REGISTRY_DB = os.environ.get("FBOT_REGISTRY_DB") or os.path.join(
-    # prj3#Issue559 — fbot-state.py 와 같은 해석(AOA_MEMORY_DIR → ~/.claude/data/aoa). 개인 경로 하드코딩은
-    #   번들로 나가는 순간 타 머신에서 "DB 없음" 이 된다.
-    os.environ.get("AOA_MEMORY_DIR") or os.path.join(os.path.expanduser("~"), ".claude", "data", "aoa"),
-    "registry.db")
+# prj3#Issue1198 — 원장 디렉토리 판정 단일 지점(hooks/lib/fbot-aoa-dir.py, Issue1187). 모듈 상수는 검증 없는 «후보» —
+#   원장을 여는 `accept` 에서 `guard_registry_path` 로 검증한다.
+_asp = importlib.util.spec_from_file_location("fbot_aoa_dir", os.path.join(os.path.dirname(os.path.abspath(__file__)), "lib", "fbot-aoa-dir.py"))
+_AOA = importlib.util.module_from_spec(_asp)
+_asp.loader.exec_module(_AOA)
+REGISTRY_DB = os.environ.get("FBOT_REGISTRY_DB") or os.path.join(_AOA.candidate_dir(), "registry.db")
 # 대리 접수자 — 총괄핀봇. 머신 경계를 넘는 유일한 배관 보유자다(§보고 폴백 사다리).
 PROXY_ROLE = "chief"
+
+
+def _db():
+    """원장 접속·삼킴 기록 단일 지점(hooks/lib/fbot-db.py, prj3#Issue1188) — 처음 쓸 때 적재한다."""
+    import importlib.util as _ild
+    if "fbot_db" in sys.modules:
+        return sys.modules["fbot_db"]
+    _dsp = _ild.spec_from_file_location("fbot_db", os.path.join(os.path.dirname(os.path.abspath(__file__)), "lib", "fbot-db.py"))
+    _m = _ild.module_from_spec(_dsp)
+    sys.modules["fbot_db"] = _m
+    _dsp.loader.exec_module(_m)
+    return _m
 
 
 def this_machine():
@@ -69,7 +83,11 @@ def accept(path, apply=False):
         msg = json.load(f)
     if not str(msg.get("kind") or "").startswith("fbot"):
         return {"ok": False, "error": f"봇 축이 아닌 kind: {msg.get('kind')}"}
-    con = sqlite3.connect(REGISTRY_DB)
+    try:
+        db_path = _AOA.guard_registry_path(REGISTRY_DB)
+    except _AOA.AoaDirError as e:
+        return {"ok": False, "error": str(e)}
+    con = _db().connect(db_path, row_factory=None, autocommit=False)
     try:
         proxy = _proxy_bot(con)
         if not proxy:

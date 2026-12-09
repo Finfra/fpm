@@ -1,6 +1,6 @@
 ---
 title: fpm-pm-do
-description: 다른 프로젝트(prj)로 명령을 위임하고 완료 시까지 동기 블로킹 후 결과(commit hash)를 회수함. 의존성(`* depends:`) 메타가 선언된 이슈는 선행 prj 작업을 자동 위임·대기 후 본 작업 진행
+description: 다른 prj 로 명령을 위임하고 완료까지 동기 블로킹 후 commit hash 회수. `* depends:` 선언 이슈는 선행 prj 를 자동 위임·대기 후 본 작업 진행
 date: 2026-05-16
 ---
 
@@ -13,6 +13,15 @@ date: 2026-05-16
 * 상세: [`~/.claude/rules/input-interpretation-rules.md`](../../rules/input-interpretation-rules.md)
 
 # 개요
+
+실행체 경로(prj3#Issue1254): 플러그인 번들 소비자는 `${CLAUDE_PLUGIN_ROOT}/bin/fpm-do`, 저작 머신은 `~/.bin/fpm-do` — 아래로 해소하고 `"$FPM_DO"` 로 부른다(`fpm-do` 표기는 모두 이 실행체).
+
+<!-- fpm-resolve:fpm-do -->
+```bash
+# fpm-do 실행체 해소 (prj3#Issue1254) — 플러그인 번들 우선, 없으면 ~/.bin 원본. 호출은 "$FPM_DO" <인자…>
+FPM_DO="${CLAUDE_PLUGIN_ROOT:+$CLAUDE_PLUGIN_ROOT/bin/fpm-do}"
+[ -n "$FPM_DO" ] && [ -x "$FPM_DO" ] || FPM_DO="$HOME/.bin/fpm-do"
+```
 
 `fpm-do <prj번호> "<명령>"` — 호출한 prj에서 다른 prj로 명령을 위임함. 대상 prj의 Issue.md `✅ 완료` 섹션에 **해당 이슈 블록이 나타날 때까지** 동기 대기하고, 있으면 hash를 회수함(hash 는 없을 수 있고 그래도 완료다 — Issue387).
 
@@ -183,6 +192,20 @@ is_completed "$dep_path" "$dep_iss" && continue
 ## 왜 무한 증가는 아니었나 (그래도 GC 가 필요한 이유)
 
 윈도우 이름이 prj 별 고정(`pmdo{N}`·`cdft` 의 `WIN_NAME`)이라 같은 prj 재위임 시 **재사용**된다 → 상한은 **등록 prj 수 ≤ 45**. 무한은 아니지만 껍데기가 **영구히** 남고, 45개면 윈도우 목록이 실사용에 방해된다.
+
+# 호스트 분기 — 수송 수단 고르기 (prj3#Issue1372_5)
+
+위임 전에 **내 세션의 호스트**를 읽는다: `source ~/.claude/hooks/lib/host-detect.sh; host_detect "$CLAUDE_CODE_SESSION_ID" "$PPID"; echo "$HOST"` (`orca`·`vscode`·`zed`·`terminal`). 정본 절차: [`session-delegation-rules.md`](../../_doc_arch/rules-ondemand/session-delegation-rules.md) «수송 수단 고르기» — 설계 정본은 prj1 `_doc_arch/host-contract.md` «위임 진입».
+
+| 호스트 | 길 |
+| :--- | :--- |
+| `orca` | 세 걸음(아래) — 한 명령으로 묶지 않는다 |
+| 그 밖 | 이 스킬의 `fpm-do` 절차 그대로(러너 `tmux`·`detached`·`pty`) |
+
+* **세 걸음** — ① `"$HOME/.bin/fpm-contract" brief <prj번호> "<지시>"` (지시문·`watch`·`job`) ② `source ~/.claude/hooks/lib/orca-adapter.sh; orca_repo_add <경로>; orca_agent_launch claude path:<경로> "<prompt>"` (`--surface terminal`, 터미널 핸들 보관) ③ `"$HOME/.bin/fpm-contract" await <prj번호> <이슈>` → 종료 값 0 완료(stdout=해시)·3 시간 초과·4 판정 불가·5 번호 없음·6 기동 실패(기록이 `fail` 로 닫힘)·64 사용법 오류. `await` 는 띄운 주체를 묻지 않아 사람이 손으로 띄운 Orca 창에도 붙는다(걸음 ①② 생략)
+* **실패 시 자동 전환 없음** — 어댑터가 실패하면 오류 본문을 그대로 사용자에게 보이고, `"$HOME/.bin/fpm-contract" fail <job>`(걸음 ① 의 `job=`)으로 기동 기록을 «기동 실패» 로 닫은 뒤 멈춘다(prj3#Issue1372_8 — 종료 값 0 닫음·1 이미 다른 상태·4 판정 불가·5 job 없음·64 사용법 오류). 같은 일을 몰래 `fpm-do` 로 다시 맡기지 않는다 — 다음 수단은 사람이 고른다. 호스트가 `orca` 가 아니거나 불확실하면 **진입 시** fpm-do 로 간다(실패 후 전환과 다르다)
+* **승인은 수송 수단과 무관** — 걸음 ② 직전에 아래 «사용자 승인» 의 위임 계획 컨펌을 같은 모양으로 받는다(타 prj 세션 기동 = 승인 필수)
+* **`orca` 는 러너가 아니라 호스트다** — `FPM_RUNNER` 허용값은 `tmux`·`detached`·`pty` 그대로. Orca 안에서도 창 없이 무인으로 돌릴 때·사용자가 «fpm-do 로» 라고 명시할 때는 fpm-do 를 쓴다
 
 # 완료 통지 바인딩 (Issue399, 2026-08-15)
 
@@ -484,11 +507,11 @@ extract_completion_hash() {
 * `~/.claude/rules/issue-g.md` 규칙2 `* depends:` 필드 정의 (Issue17)
 * `~/_git/___pm/.claude/skills/cdf/index.md` — tmux pane 라우팅
 * `~/_git/___pm/Projects.md` — 번호↔경로↔Domain SSOT
-* `~/.bin/fpm-do` — bash 호출용 래퍼 (비-Claude 컨텍스트)
+* `${CLAUDE_PLUGIN_ROOT}/bin/fpm-do`(번들 사본) · `~/.bin/fpm-do`(원본) — bash 호출용 래퍼 (비-Claude 컨텍스트)
 
 # Opus 4.8 실행 제약
 
-공통 제약은 [`~/.claude/rules/opus-4-8-execution-rules.md`](~/.claude/rules/opus-4-8-execution-rules.md) 참조. 이 skill 특화:
+공통 제약은 [`~/.claude/rules/execution-rules.md`](~/.claude/rules/execution-rules.md) 참조. 이 skill 특화:
 
 * 재귀 위임 depth 상한: 3 (무한 루프 방지)
 * 폴링 횟수 상한: `TIMEOUT / POLL_INTERVAL` (기본 30회)

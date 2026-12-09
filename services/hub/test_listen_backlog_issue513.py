@@ -70,8 +70,14 @@ def main():
 
     # 대조군 — 기본 backlog 5 에서는 일부가 막혀야 위 판정이 공허하지 않다
     #   (jm4 실측 5/20). 커널 여유분(+1 등)이 있어도 20 에는 못 미친다.
+    #   단 커널이 작은 backlog 도 넉넉히 받는 호스트가 있다(jma macOS 27.0.1 실측 20/20 — Issue783 B10).
+    #   그 호스트에선 동적 판정이 판별력을 잃으므로 실패가 아니라 «판별 불가» 로 알리고, 회귀 방지는
+    #   위의 정적 판정(클래스 속성 > 5·__dict__ 정의)과 아래 기동 경로 판정이 맡는다.
     base = _connect_burst(http.server.ThreadingHTTPServer)
-    check(f"대조군 기본 backlog 5 는 {N_CONN}개를 못 받는다 (판별력)", base < N_CONN, f"got={base}")
+    if base < N_CONN:
+        check(f"대조군 기본 backlog 5 는 {N_CONN}개를 못 받는다 (판별력)", True, f"got={base}")
+    else:
+        print(f"  skip 대조군 판별 불가 — 이 커널은 기본 backlog 5 로도 {base}/{N_CONN} 을 받는다(동적 판정 무력 · 정적 판정으로 대신)")
 
     # 기동 경로가 실제로 HubHTTPServer 로 bind 하는지 (기본 클래스로 되돌아가면 무력)
     #   bind 는 _bind_all()(최초)·_bind_retry_loop()(재시도, Issue522) 가 소유한다.

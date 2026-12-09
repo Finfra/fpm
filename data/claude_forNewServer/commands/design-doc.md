@@ -40,7 +40,7 @@ date: 2026-04-19
 | `harness`, `arch`    | `_doc_arch/Harness/{주제}.md`                    |
 | `folder-*`           | `~/_git/___pm/_doc_arch/folder_arch.md` (글로벌 SSOT) |
 | `*-usage`            | `_doc_arch/{주제}.md`                            |
-| 그 외                | `_doc_arch/{주제}-design.md`                     |
+| 그 외                | `_doc_arch/{주제}.md`                     |
 
 `--path` 지정 시 이 매핑을 무시하고 직접 사용.
 
@@ -50,7 +50,7 @@ date: 2026-04-19
 
 1. 아래 템플릿으로 파일 생성
 2. `# 관련 자료` 섹션에 후보 링크 자동 삽입:
-   - 루트 `Harness.md` (존재 시)
+   - 루트 `Harness.md` (존재 시 — 글로벌 카탈로그 repo 외에는 없는 것이 정상)
    - 주제와 매칭되는 `rules/{주제}-rules.md` (Grep으로 탐색)
    - 주제와 매칭되는 `_doc_work/plan/{주제}_plan.md`
 3. `/md-rule-apply {파일경로}` 실행하여 검증
@@ -109,7 +109,7 @@ date: {YYYY-MM-DD}
 
 1. `/md-rule-apply {파일경로}` 실행 — Frontmatter·Outline·Bullet·Table 검증
 2. `# 관련 자료` 섹션 1개 이상 링크 확인 (고립 문서 방지)
-3. SSOT 중복 확인: Grep으로 동일 내용이 `rules/`·루트 `Harness.md`·`_doc_work/plan/`에 있는지 탐색 → 발견 시 사용자 보고 + 참조 링크로 축약 제안
+3. SSOT 중복 확인: Grep으로 동일 내용이 `rules/`·루트 `Harness.md`(prj3·___pm 등 글로벌 카탈로그 repo 에만 존재)·`_doc_work/plan/`에 있는지 탐색 → 발견 시 사용자 보고 + 참조 링크로 축약 제안
 4. **연결 SCAR 동기 점검 (Case B/C — 설계 변경 시 의무)**: 갱신한 `_doc_arch/` 문서를 구현·참조하는 SCAR(command/rule/skill/agent)를 식별하여, 그 본문이 변경된 설계와 어긋나는지 점검:
    - 식별: `grep -rln '{변경 문서 파일명 또는 주제 키워드}' ~/.claude/{commands,rules,skills,agents}` 로 역참조 SCAR 수집. `# 관련 자료`의 역링크 대상도 포함
    - 점검: 변경된 섹션 내용 ↔ 각 SCAR 본문의 실행 단계·정책 서술이 정합한지 대조
@@ -118,7 +118,7 @@ date: {YYYY-MM-DD}
 
 # 산출물
 
-* 단일 파일: `_doc_arch/{주제}-design.md` 또는 매핑된 경로
+* 단일 파일: `_doc_arch/{주제}.md` 또는 매핑된 경로
 * `/md-rule-apply` 검증 통과
 * (Case B/C) 변경 요약 1줄 사용자 보고
 
@@ -149,7 +149,7 @@ date: {YYYY-MM-DD}
 /design-doc --path _doc_arch/Harness/sp-integration.md
 
 ## 폐기
-/design-doc --deprecate old-xxx-design
+/design-doc --deprecate old-xxx
 ```
 
 # 기존 커맨드와의 차이
@@ -170,7 +170,7 @@ date: {YYYY-MM-DD}
 
 # Opus 4.8 실행 제약
 
-공통 제약은 [`~/.claude/rules/opus-4-8-execution-rules.md`](../rules/opus-4-8-execution-rules.md) 참조. 본 커맨드 특화 제약:
+공통 제약은 [`~/.claude/rules/execution-rules.md`](../rules/execution-rules.md) 참조. 본 커맨드 특화 제약:
 
 * 기존 `_doc_arch/` 문서 **전체 재작성 금지** — 섹션 단위 Edit만 허용
 * 폐기(`--deprecate`) 실행 시 사용자 승인 후 이동, 원본 삭제 금지

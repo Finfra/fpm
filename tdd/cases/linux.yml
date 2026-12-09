@@ -2,7 +2,13 @@
 cases:
   - id: gnu-date-native
     desc: GNU date 문법이 네이티브로 동작한다
-    run: date -d '2026-01-02T03:04:05' +%s
+    why: |
+      Linux 전용 판정이다. 재생목록은 이 파일을 모든 머신에서 --only linux 로 돌리므로, Linux 가 아니면
+      skip 을 낸다 — coreutils 가 PATH 에 있는 맥(jm4)에선 우연히 통과하고 기본 맥(jma)에선 실패하던
+      판정이 플랫폼이 아니라 설치 도구에 갈렸다(Issue783 B10).
+    run: |
+      [ "$(uname -s)" = Linux ] || { echo "skip(Linux 전용 — 이 머신 $(uname -s))"; exit 0; }
+      date -d '2026-01-02T03:04:05' +%s
     expect: nonzero-epoch
 
   - id: nvm-tools-discoverable
@@ -26,7 +32,24 @@ cases:
       bad=0
       for f in $(grep -rlE 'date -j|date -v' --include="*.sh" \
                  "$REPO_DIR/scripts" "$REPO_DIR/sh" "$REPO_DIR/mcp" 2>/dev/null); do
-        grep -qE 'date -d|DATE" -d' "$f" || { echo "MISSING: $f"; bad=1; }
+        # GNU 형식은 옵션 순서가 자유롭다 — `date '+%F' -d '-5 days'` 도 fallback 이다(Issue663_9 오검출 실측)
+        grep -qE 'date -d|DATE" -d|date [^|;]* -d ' "$f" || { echo "MISSING: $f"; bad=1; }
       done
       [ "$bad" -eq 0 ] && echo ok
     expect: contains:ok
+
+  - id: scn-cdf-split
+    desc: tmux 안에서 cdf 분할(_fpm_split_pane)이 실제 pane 을 하나 더 만들고 지정 디렉토리에서 명령을 실행한다
+    why: |
+      Issue663_9 ④ 사용자 시나리오 — os-matrix cdf-split 의 Linux 칸. 기존 test_cdf_ptyhost_issue663.sh 는 tmux 를 스텁으로
+      바꿔 분기만 본다. 전용 소켓의 실물 tmux 로 끝까지 가야 «분할이 된다» 가 이 OS 에서 확인된다.
+    run: bash "$REPO_DIR/tdd/lib/scenario-cdf-split.sh" 2>&1 | tail -1
+    expect: contains:ok:scn-cdf-split
+
+  - id: scn-board-linux
+    desc: board 사용자 시나리오 s1 — 합성 worker 완주 → runner 가 done 마감 (전용 tmux 소켓·무접촉 음성 검증 포함)
+    why: |
+      Issue663_9 ④ — os-matrix board-runner 의 Linux 칸. board.yml 은 기본 경로 밖(--only board)이라 원격 tdd 결과에
+      안 실렸다. 5초 안팎의 s1 한 건만 기본 경로에 올린다(전체 8건 순차는 76초 — 출고 재생목록 몫).
+    run: bash "$REPO_DIR/tdd/lib/board-cases.sh" board-s1-complete 2>&1 | tail -1
+    expect: contains:ok:board-s1-complete

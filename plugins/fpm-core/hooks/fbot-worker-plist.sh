@@ -63,7 +63,8 @@ LOG_DIR="${HOME}/Library/Logs/fbot"
 LAUNCH_AGENTS="${HOME}/Library/LaunchAgents"
 
 # launchd 가 부르는 단일 진입점 — python 경로·env·로그 타임스탬프·회전을 래퍼가 소유한다
-TICK="${HOME}/.claude/hooks/fbot-tick.sh"
+# prj3#Issue1192 — 자기 옆 fbot-tick.sh (플러그인 전용 설치에는 `~/.claude/hooks` 가 없다). 값은 절대경로라 plist 에 그대로 박힌다
+TICK="$(cd "$(dirname "${BASH_SOURCE[0]:-$0}")" && pwd)/fbot-tick.sh"
 
 # python3 해석 — 단일 지점 hooks/lib/py-resolve.sh (prj3#Issue1117, 종전 Issue451 ① 의 사본 3벌 통합) — **생성 시점에 절대경로로 확정**해 plist 에 박는다.
 #   launchd 는 셸 프로파일도 PATH 관례도 주지 않는다 — 여기서 먼저 풀어 FBOT_PYTHON 으로 넘기면 래퍼(fbot-tick.sh)는 ①에서 끝난다.
@@ -73,6 +74,13 @@ PY_RESOLVE_EXTRA="${PY_RESOLVE_EXTRA:-/opt/homebrew/bin/python3.14 /usr/local/bi
 # shellcheck source=lib/py-resolve.sh
 . "$(cd "$(dirname "${BASH_SOURCE[0]:-$0}")" && pwd)/lib/py-resolve.sh"
 PY_BIN="$(py_resolve)" || die "python3 미발견 — FBOT_PYTHON 을 절대경로로 지정하고 재실행하라"
+# prj3#Issue1392 — 버전 유동 이름(`python3`)은 박기 전에 버전 고정 이름으로 핀하고, tick 이 부르는 단계의 필수 모듈을 점검한다.
+#   실측: plist 의 /opt/homebrew/bin/python3 가 brew 승격으로 3.15(PyYAML 없음)가 되어 reap·sweep·watch 가 10일 무신호 rc=2.
+#   모듈이 없으면 생성 거부(fail-loud) — 깔아 두면 30분마다 조용히 죽는다. 필수 목록은 FBOT_PY_MODULES(공백 구분)로 덮는다
+PY_BIN="$(py_pin_versioned "$PY_BIN")"
+# shellcheck disable=SC2086
+py_require_modules "$PY_BIN" ${FBOT_PY_MODULES:-yaml} \
+    || die "python3 = ${PY_BIN} 에 필수 모듈(${FBOT_PY_MODULES:-yaml}) 없음 — 그 인터프리터에 설치하거나 FBOT_PYTHON 을 갖춘 인터프리터로 지정하고 재실행하라"
 
 # PATH — 해석된 python3 의 디렉토리를 맨 앞에 둔다(관례 경로만 나열하면 pyenv·conda 등
 #   비관례 설치를 놓친다). 뒤쪽 관례 목록은 python 외 보조 명령(date·tmux 등)용 폴백.

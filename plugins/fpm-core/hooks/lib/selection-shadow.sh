@@ -8,20 +8,22 @@
 #   `selection.py shadow` 를 서브셸 백그라운드로 띄우고 바로 돌아온다. 가드(꺼짐·격리 원장·mode off)와 캐시는
 #   파이썬 쪽(`shadow`)이 본다 — 여기는 기동만 한다. 결과는 원장 기록뿐이고 hook 출력은 바뀌지 않는다.
 #
-# 사용: . selection-shadow.sh; sel_shadow <kind> <text> <static> [cache-key]
+# 사용: . selection-shadow.sh; sel_shadow <kind> <text> <static> [cache-key] [corr] [prj]
+#   corr(prj3#Issue1336) — 같은 일을 묶는 키(ex) sess:<session_id>) · prj — **숫자만**(selection.py --prj 는 int, opt-out 판정용). 둘 다 빈 값이면 생략 — 기존 호출자 무변경
 #   대역 SELECTION_SPAWN_CMD(테스트) — 지정하면 `python3 selection.py` 대신 그 실행 파일을 같은 인자로 부른다.
 
 _SEL_PY="$(cd "$(dirname "${BASH_SOURCE[0]:-$0}")" && pwd)/selection.py"
 
 sel_shadow() {
-  local kind="$1" text="$2" static="$3" key="${4:-}"
+  local kind="$1" text="$2" static="$3" key="${4:-}" corr="${5:-}" prj="${6:-}"
   [ -n "$kind" ] && [ -n "$text" ] || return 0
+  case "$prj" in *[!0-9]*) prj="" ;; esac     # 숫자가 아니면 넘기지 않는다 — argparse int 충돌이 shadow 전체를 죽인다
   if [ -n "${SELECTION_SPAWN_CMD:-}" ]; then
     ( "$SELECTION_SPAWN_CMD" shadow --kind "$kind" --text "$text" --static "$static" ${key:+--cache-key "$key"} \
-        </dev/null >/dev/null 2>&1 & )
+        ${corr:+--corr "$corr"} ${prj:+--prj "$prj"} </dev/null >/dev/null 2>&1 & )
   else
     ( python3 "$_SEL_PY" shadow --kind "$kind" --text "$text" --static "$static" ${key:+--cache-key "$key"} \
-        </dev/null >/dev/null 2>&1 & )
+        ${corr:+--corr "$corr"} ${prj:+--prj "$prj"} </dev/null >/dev/null 2>&1 & )
   fi
   return 0
 }

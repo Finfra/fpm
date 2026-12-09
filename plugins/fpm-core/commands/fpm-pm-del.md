@@ -37,7 +37,7 @@ skill: "pm" (action: del)
 | 2-1 | 프로젝트 폴더 이동          | **mode=backup**: 원본 → `~/_git/z_backup/{프로젝트명}_{YYYYMMDD}` 로 `mv`. **mode=done**: 원본 → `~/_git/z_done/{프로젝트명}_{YYYYMMDD}` 로 `mv`. **mode=keep**: 폴더 유지 |
 | 2-2 | `projects/{번호}` 파일 삭제 | `___pm/projects/{번호}` 파일 제거                                                     |
 | 2-3 | `Projects.md` 업데이트      | 테이블에서 해당 행 제거 + setting Script에서 해당 echo 라인 제거                      |
-| 2-4 | `Harness.md` 정리           | `___pm/Harness.md`에서 해당 프로젝트 엔트리 제거                                      |
+| 2-4 | (폐지)                      | 프로젝트별 Harness.md 엔트리는 더 만들지 않는다(prj3#Issue1208) — 정리할 엔트리가 남아 있으면 `___pm/Harness.md` 에서 해당 프로젝트 행만 제거 |
 | 2-5 | `pm_history/` 기록          | `_doc_work/pm_history/{YYYY-MM-DD}-{id}-del-{번호}-{프로젝트명}.md` 생성 (frontmatter `mode` 포함) |
 | 2-6 | 결과 리포트                 | 모드, 이동된 경로(있으면), 제거된 엔트리 목록 출력                                    |
 
@@ -79,7 +79,7 @@ mode:
 
 # Opus 4.8 실행 제약
 
-공통 제약은 [`~/.claude/rules/opus-4-8-execution-rules.md`](../rules/opus-4-8-execution-rules.md) 참조.
+공통 제약은 [`~/.claude/rules/execution-rules.md`](../rules/execution-rules.md) 참조.
 
 요지:
 * 단계별 종료 조건을 명시, 무한 루프 금지

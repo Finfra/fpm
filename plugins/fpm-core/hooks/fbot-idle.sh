@@ -38,9 +38,19 @@ _HOOKS_SELF="$(cd "$(dirname "${BASH_SOURCE[0]:-$0}")" && pwd)"
 #             — 실측에서 이 경로의 SessionEnd 퇴근 기록이 남지 않았다)
 #   비실행 관리직(총괄·팀장)은 판정하지 않는다 — fbot-org `nonexec` 단일 지점(대기 루프만 죽는다)
 _IN=""; _BGV="ok"; _BGREST=""
-_PMDO=0; [ "${FPM_SESSION_ORIGIN:-}" = "pm-do" ] && _PMDO=1   # 게이트 판정은 한 번 — 아래 두 분기가 같은 값을 쓴다
+# prj3#Issue1372_4 — 「위임받은 몸체」 판정은 lib/delegated-body.sh 한 곳. `_DELEG`(pm-do·handoff)는 질문 인계·외부 엔진 환기가 쓰고,
+#   `_PMDO`(pm-do 만)는 `-p` 전용인 미완 백그라운드 판정(stop-verdict)이 쓴다 — handoff 몸체는 `-p` 일 보장이 없다. 판정은 한 번
+_HSD="${BASH_SOURCE[0]:-$0}"; case "$_HSD" in */*) _HSD="${_HSD%/*}" ;; *) _HSD="." ;; esac
+. "$_HSD/lib/delegated-body.sh" 2>/dev/null
+_PMDO=0; _DELEG=0
+if command -v fpm_delegated_kind >/dev/null 2>&1 && fpm_delegated_kind "$_SID"; then
+  _DELEG=1; [ "$FPM_DELEGATED_KIND" = "pm-do" ] && _PMDO=1
+fi
+if [ "$_DELEG" = 1 ]; then
+  . "$_HSD/lib/hook-stdin.sh" 2>/dev/null || hook_read_stdin() { printf -v "$1" '%s' "$(cat)"; }   # prj3#Issue1250 — Windows 의 /dev/stdin 열기 실패 대비
+  hook_read_stdin _IN
+fi
 if [ "$_PMDO" = 1 ]; then
-  _IN=$(< /dev/stdin)
   _LIB="$_HOOKS_SELF/lib/session-end.py"
   _NX="false"
   [ -n "${FBOT_ID:-}" ] && [ -f "$_HOOKS_SELF/fbot-org.py" ] \
@@ -57,21 +67,45 @@ if [ "$_PMDO" = 1 ]; then
   fi
 fi
 
+# prj3#Issue1270 — 외부 엔진 배정을 한 번도 안 부르고 예외 기록도 없이 끝내려는 pm-do 몸체에 **1회** 환기(block JSON — 같은 몸체 두 번째 Stop 은
+#   통과, 판정·마커는 fbot-hr-gate.py outer-nudge 단일 지점). 비차단: Claude 가 메인이라 완료를 막지 않는다. 환기 턴은 이어지므로 수신대기·인계는
+#   다음 Stop 이 한다. 사람이 띄운 결속 세션은 대상 아님(_PMDO 게이트). 이미 환기했으면(마커) python 기동 없이 지나간다
+#   🔧 prj3#Issue1279 — **질문으로 끝난 몸체는 환기하지 않는다.** 환기 턴은 이 Stop 의 defer(질문 인계)를 건너뛰므로, 질문으로 끝난 말이 팀장에게
+#   닿지 못하고 이어진 2번째 턴의 짧은 후속 말(«답해 주시면…»)이 «보고» 로 갔다(격리 배분 워커의 착수 게이트 질문 — 팀장이 보고에 답해 봐야
+#   워커가 재기동되지 않았다). 질문을 기다리는 몸체는 «맡길 상황» 도 아니다. 판정은 질문 인계와 같은 lib/decision-question.py(단일 지점)
+_TR=""
+if [ "$_DELEG" = 1 ]; then
+  _TR="${HOOK_TRANSCRIPT:-}"
+  if [ -z "$_TR" ]; then
+    _TR="$(printf '%s' "$_IN" | python3 -c 'import sys,json
+try: print(json.load(sys.stdin).get("transcript_path") or "")
+except Exception: print("")' 2>/dev/null)"
+  fi
+fi
+if [ "$_DELEG" = 1 ] && [ "$_BGV" = "ok" ] && [ -n "${FBOT_ID:-}" ] \
+   && [ ! -f "$HOME/.claude/.fbot-handoff/outer-nudged-$_SID" ] && [ -f "$_HOOKS_SELF/fbot-hr-gate.py" ]; then
+  _QASK=""
+  if [ -n "$_TR" ] && [ -f "$_TR" ] && [ -f "$_HOOKS_SELF/lib/decision-question.py" ]; then
+    _QASK="$(python3 "$_HOOKS_SELF/lib/decision-question.py" --transcript "$_TR" --no-shadow 2>/dev/null)" || _QASK=""
+  fi
+  if [ -z "$_QASK" ]; then
+    _ON="$(python3 "$_HOOKS_SELF/fbot-hr-gate.py" outer-nudge --bot-id "$FBOT_ID" --session-id "$_SID" 2>/dev/null)" || _ON=""
+    if [ -n "$_ON" ]; then
+      printf '%s\n' "$_ON"
+      exit 0
+    fi
+  fi
+fi
+
 STATE_PY="$_HOOKS_SELF/fbot-state.py"
 [ -f "$STATE_PY" ] || exit 0
 
 python3 "$STATE_PY" idle --session-id "$_SID" >/dev/null 2>&1 || true   # fail-soft — 턴 종료를 막지 않는다
 
-# prj3#Issue736 — 응답 받을 사람이 없는 몸체(pm-do `-p`)만.
-if [ "$_PMDO" = 1 ]; then
+# prj3#Issue736 — 응답 받을 사람이 없는 몸체(pm-do `-p`)·위임받은 handoff 몸체만.
+if [ "$_DELEG" = 1 ]; then
   INBOX_PY="$_HOOKS_SELF/fbot-inbox.py"
   if [ -f "$INBOX_PY" ]; then
-    _TR="${HOOK_TRANSCRIPT:-}"
-    if [ -z "$_TR" ]; then
-      _TR="$(printf '%s' "$_IN" | python3 -c 'import sys,json
-try: print(json.load(sys.stdin).get("transcript_path") or "")
-except Exception: print("")' 2>/dev/null)"
-    fi
     _DEFER_EXTRA=()
     [ "$_BGV" = "abandon" ] && _DEFER_EXTRA=(--status incomplete --note "$_BGREST")
     _LOGD="$HOME/.claude/data/fbot/logs"; mkdir -p "$_LOGD" 2>/dev/null

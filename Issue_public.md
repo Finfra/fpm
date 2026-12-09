@@ -2,7 +2,7 @@
 name: Issue_public
 description: "fpm 공개용 이슈 근거 요약 — Issue.md 에서 제목·목적·구현 명세만 추출한 파생본"
 generator: scripts/fpm-issue-digest.sh
-source_sha: 5f3c6265419866f3c70829e279aae0a2877d844976463e52d07296ba95dac4fc
+source_sha: d422a63b7573a74da368c57e8a40aec084680c927e14ee669d07883994bda202
 ---
 
 # 안내
@@ -28,240 +28,793 @@ source_sha: 5f3c6265419866f3c70829e279aae0a2877d844976463e52d07296ba95dac4fc
 
 # 이슈 근거
 
-## Issue661: prj3#Issue1140_4 정합 — scar-layering-design 소유 축 포인터(D11)·번들 구성원 목록 단일화(D12) (등록: 2026-10-22, 출처: fbot-lead-claude 위임 fbotreq-<commit>-<commit> (사용자 승인 2026-10-22 D11·D12))
-* 목적: prj3 가 세운 SCAR **소유 축**(`scar-ownership-arch.md`)을 prj1 설계에도 잇고, 번들 구성원 목록이 prj1 `data/scar-manifest.yml`(목록 정본)·prj3 `data/scar-ownership.yml`(분류 정본) 두 곳으로 갈린 상태를 장기적으로 하나로 모은다 — prj3#Issue1140_4(D11·D12) 위임, 사용자 승인 2026-10-22
+## Issue783: 0.8.4 출고 전 최종 검토 — hub 전 기능 ego-browser 실기·프로젝트 추가(111) nPTiR·mac 한정, 발견 버그 수정 (해결: 2026-12-07, commit: <commit>, <commit>, <commit>, <commit>, <commit>, <commit>, <commit>, <commit>, <commit>, <commit>) ✅
+* 목적: 0.8.4 출고 전, 사용자가 받는 기능 전부를 사람 대신 브라우저로 끝까지 눌러 보고 발견 버그를 고쳐 출고 가능 상태로 만든다
 * 구현 명세:
-  - D11 1절 추가 → D12 방향 결정(근거·대안 비교를 `_doc_arch/` 해당 절에 기록) → prj1 측 반영(manifest·sync 스크립트·검사) → 예외 건수 전후 대조
-  - 검증: `bash scripts/fpm-bundle-sync.sh --check` rc · manifest drift pre-commit 게이트 통과 · 관련 tdd(bundle-in-sync 등) green. 감축 주장은 `known.*` 건수 실측으로만
-  - 번들 핀(`data/releases/bundle-live-ref`)·출고는 범위 밖(H:배포) — 손대지 않는다
+    - 발견 버그마다 재현 테스트 red → 수정 green → 재생목록 행 · 보고서 `_doc_work/report/final-review-084_issue783_report.md` · 퍼블리싱은 사람에게 안내(H:배포)
 
-## Issue660: 버전 사고 재발 원인 — 태그 존재=출고 끝으로만 읽는 auto 가 재출고 중인 라인에서 다음 patch(0.8.4)를 계산 (R1 증거 오귀속·deploy 승인 게이트 충돌)
-* 목적: 재출고(같은 번호)를 사람이 정했는데도 도구가 «다음 patch» 로 흘러 버전이 어긋나는 사고를 구조적으로 끊는다 — 사용자 지시(2026-10-22): *«0.8.3 으로 고정하고 재출시, 버전 사고 원인 파악 후 해결»*
-* 구현 명세: `scripts/fpm-sync.sh` `line_reopened()` 신설 + `deploy_target_version` auto — reopen 에 VERSION 이 있으면 VERSION 그대로(next-version·R1·R2·deploy 가 같은 계산 공유). patch|minor|major 명시는 불변 · `scripts/test_deploy_line_close_issue601.sh` ⑪(reopen 선언·무관 버전·해제 4케이스, red 21/1 → green 22/0)
-
-## Issue659: native-windows 출고 행 실행 수단 — run-remote.sh Windows(cmd 로그인 셸·심링크 전개) 지원
-* 목적: 출고 재생목록 6행 `native-windows` 가 «실행 수단 없음(—)» 이라 모든 R1 증거가 `partial` 이던 것을 해소한다 — Windows 네이티브(jpc1)에서 core·windows 케이스와 샌드박스 install·check 를 `tdd/run-remote.sh` 로 돌린다
-* 구현 명세: `tdd/run-remote.sh` Windows 분기(rrun·RSHELL·RDX·심링크 전개·EXPECT_TREE) · `tdd/cases/deploy.yml` `hub-single-source` 의 원격 네이티브 skip · `tdd/release.md` 6행 실행 수단 · 검증 `bash scripts/test_run_remote.sh`(33/33) + `bash tdd/run-remote.sh --machine win-pc`
-
-## Issue657: hub /mq 큐 표 — 카드형 전환·제목 분리 철회: 내용은 열로 유지, 제목은 본문과 한 흐름 (Issue656 후속) (등록: 2026-10-21, 출처: prj6 세션 사용자 지적 2026-10-21 — Issue656 결과 스크린샷(창 ≈1150px) «내용 컬럼이 하부 로우처럼 작동·제목만 다른 줄 분리 불가»)
-* 목적: `/mq` 큐 표에서 **내용은 끝까지 «열»** 이다 — 창이 좁아져도 행 아래로 내려가는 카드형이 되지 않고, 제목은 본문과 **같은 흐름**(한 문단)으로 이어진다
-* depends: Issue656
+## Issue782: hub 질문 모달 머리에 질문한 세션 제목·세션 열기 버튼 (해결: 2026-12-06, commit: <commit>, <commit>) ✅
+* 목적: 대시보드 인페이지 질문 모달(Issue673)에서 질문한 세션을 식별·이동할 수 있게
+* depends: prj3#Issue1409
 * 구현 명세:
-  * 창 폭 1500·1220·1150·1000px 4종 캡처 — 모두 «내용 열이 행 안에서 우측 열로» 보이고, 제목과 본문이 같은 문단이며, 처리 열이 내용을 가리지 않음
-  * `test_mq_table_layout_issue656.py`·`test_mq_title_issue656.js` 중 카드·제목 분리를 단언한 항목은 새 계약으로 갱신(기존 테스트를 지워 통과시키지 말고 의도 변경을 커밋 메시지에 명시)
+    - `/ask-register` 선택 필드 `session_id` 수신·보관(형식 위반 400) — `ask.register_pending(..., session_id="")`
+    - `server.ask_session_meta(cwd, sid)` → `{sid, title}`: live 정확 → JSONL 정확 → live 유일 접두 → JSONL 유일 접두(복수면 빈 값). 제목은 `_live_session_title`(카드와 같은 판정)
+    - ask-open 송출에 `sid`·`cwd`·`session` 추가. aoa-mq 폼·해석 실패는 빈 값(송출 유지)
+    - `ASK_INPAGE_JS`: 세션 칩(제목 또는 id 앞 8자, 툴팁 전체 id) + «↗ 세션» 버튼(`/open-session`, 모달 유지) · 재호출 버튼·제목 깜빡임에 세션 제목
+    - 계약 [hub_htm.md](_doc_arch/hub_htm.md) «대시보드 인페이지 모달»·«POST /ask-register» 갱신
+    - 검증: 신규 `test_ask_session_issue782.py` 12건 · `test_ask_inpage_modal_issue673.js` [782] 9건 (둘 다 red 확인 후 green) · 673 py 의 송출 dict 기대값 갱신 · ask 계열 회귀 전부 통과 · 실데이터 `<commit>-…-<commit>` → `prj62 강의 및 내일 준비 분석` 복원 확인
 
-## Issue653: 에디터 런처(v/z) 사용자 alias 충돌 시 매 쉘 시작 경고 — host 의 구 dotfile alias(v=vscode·z=zshz) 가 fpm 런처와 겹쳐 노이즈 (해결: 2026-10-21, commit: <commit>, <commit>, <commit>) ✅
-* 목적: 소비자 머신(host)에서 쉘을 열 때마다 `⚠️ fpm: alias 'v'·'z' 이 이미 있어 …` 가 뜨고, clear→재설치 판정이 쉘 시작을 보지 않아 재발을 못 잡는 문제를 없앤다. 다음 host·host clear 뒤에도 새 쉘이 조용히 뜬다
+## Issue781: hub ask 모달 — 답 요약이 길어지면 카드가 모달 폭을 넘어 오른쪽이 잘림 (해결: 2026-11-28, commit: <commit>) ✅
+* 목적: `..ask` 모달(a 문서 위 모달·대시보드 iframe 폼)에서 답을 길게 쓰면 질문·보기·입력칸의 오른쪽이 잘리는 문제 해결
 * 구현 명세:
-    - `sh/fpm_editors.sh` — 사용자 alias 충돌 시 조용히 양보 (`FPM_EDITORS_VERBOSE=1` 이면 경고)
-    - `sh/fpm-launcher-check.sh` 신설 + `install.sh` 1b 단계 — 겹치는 alias 줄을 **알리기만** (dotfile 무수정)
-    - `scripts/os-test-payload.sh` `shell_startup=ok|FAIL(zsh:N,bash:M)` · `scripts/os-test-restore-payload.sh` 새 쉘 경고를 `restore_verdict` BAD 에 포함 (함수 본문 동일 — 테스트가 일치 검증)
-    - 테스트 `scripts/test_editor_launcher_conflict_issue653.sh`(18) · `scripts/test_launcher_check_issue653.sh`(15) + `tdd/playlist.md` 94행 + `_doc_arch/editor-abstraction-design.md` 갱신
-    - host 즉시 조치(사용자 지시): `~/.sh_aliases` 의 `alias v=vscode` 삭제 · `~/.zshrc` fpm 블록 앞뒤로 `z` alias 보존/복원 (백업 `*.bak-2026.10.21_184943`). Zed 미설치라 z 는 점프 유지
+    - `ASK_MODAL_CSS` 의 `.fpm-ask-body fieldset` 에 `min-width:0` — 카드가 내용이 아니라 모달 폭을 따른다
+    - 제목 꺾임: legend 를 `flex-wrap:wrap`, 요약을 `flex:1 1 8em` 으로 — 요약은 제목이 쓰고 남은 자리만 쓰고, 모자라면 다음 줄로 내려간다
+    - 검증: `test_ask_overflow_issue781.py`(red 먼저) — 계약 2 + headless Chrome 실배치 10(모달·iframe 폼 각 5: 가로 넘침 없음·카드 폭 불변·짧은 제목 한 줄·긴 제목 카드의 요약 표시)
 
-## Issue652: OS 테스트 clear·복귀·긴급복구 절차 영속화 — scripts/os-test-{payload,restore-payload,ctl}.sh + F-4 절 (host·host·jpc1) ✅
-* 목적: OS 테스트(zero-base clear)가 끝나도 서버가 테스트 상태로 남는 사고를 막는다 — 2026-10-18 host clear test 후 prj3(`~/.claude`)·prj1(`~/_git/fpm`)이 복구되지 않아 사흘 뒤 긴급 복구했다. 복구 절차는 문서·스크립트 어디에도 없었고(F-3 ④ 는 gateway 만), clear 페이로드는 휘발 폴더(`_doc_work/_release/v0.8.3/`)에 있었다
+## Issue777: /open-session Orca 분기 — 터미널 핸들 없는 채팅 세션에 caps.orca_session_id·작업 폴더를 어댑터 2·3번째 인자로 넘기기 (등록: 2026-11-22, 출처: prj3#Issue1382 남음① (fbot-lead-claude · 야간 의뢰 마감 2026-11-22)) ✅
+* 목적: Orca **채팅** 세션 문서의 세션 버튼이 대화 기록 뷰어로 떨어지지 않고 그 채팅의 작업 폴더(워크트리)를 Orca 앞으로 가져오게 한다
+* depends: prj3#Issue1382
 * 구현 명세:
-  - `scripts/os-test-payload.sh` — 릴리스 폴더에서 승격(git mv). step 1 에 `fpm-local-<stamp>.tar.gz`(fpm 의 untracked+ignored 파일) 추가, 실패 시 `~/.claude` 를 비우지 않고 중단. 백업·`.bak` 이름은 `claude-backup-<stamp>`·`fpm.bak-<stamp>`(복구 glob 은 구 `-637-` 도 받는다)
-  - `scripts/os-test-restore-payload.sh` — 대상 머신에서 도는 복귀. 인자 없음 = plan(읽기 전용, 스탬프별 missing/differs 표, rc 2) · `--stamp S` = 복원 · `--dry-run`. 정책: 설정 파일은 missing/differs 면 복원(현재본은 `~/fpm-restore-safety-<시각>/` 보관), volatile(projects·session-env·history·telemetry 등)·`.credentials.json`·`.git`(존재 시)은 missing 일 때만. fpm 은 detached 면 `main` 복귀 + 로컬 파일 복원. `.bak`·tar 는 지우지 않음. 판정 `restore_verdict=ok|FAIL`
-  - `scripts/os-test-ctl.sh plan|restore|clear <host>` — 접속(ssh 별칭 → tailscale IP 폴백 → 기동 명령) + `clear` 는 payload 후 **항상** restore(`--keep` 예외). 호스트명은 파일에 쓰지 않는다(`tdd/remote.local.sh` 규약 재사용)
-  - 테스트 `scripts/test_os_test_restore_issue652.sh`·`scripts/test_os_test_ctl_issue652.sh` + `tdd/playlist.md` 행 + `_doc_arch/fpm-release-test.md` F-4 절
-  - 검증: 샌드박스 단위(red→green) → 읽기 전용 실서버 plan(host) → **host 실 clear→복귀 왕복 → 소비자 전파 → 출고 검증** (사용자 지시 2026-10-21 — host 왕복은 이번 범위 밖)
+    - 선행: 번들 사본(`plugins/fpm-core/hooks/lib` 의 `orca-adapter.sh`·`host-detect.sh`, `fpm-hub-session-register.sh`) 재동기 — Issue776 상세의 `bundle-in-sync` DRIFT 와 같은 건. 동기는 prj3 미커밋분을 끌어오지 않도록 `bash scripts/fpm-bundle-sync.sh --check` 후 진행
+    - 분기: 핸들 또는 `caps.orca_session_id` 중 하나라도 있으면 `_open_on_host("orca", "open_session", [handle, orca_session_id, open_cwd], …)` — 핸들 빈 문자열도 위치 인자로 넘긴다. 둘 다 없을 때만 종전 뷰어 폴백. 원격 클라이언트 게이트는 그대로
+    - 어댑터 사유(`ORCA_ADAPTER_REASON` — ex) 탭 포커스 불가·작업 폴더까지만)를 서버 로그에 남긴다
+    - red: [test_open_host_issue762_4.py](plugins/fpm-core/services/hub/test_open_host_issue762_4.py) 패턴으로 `orca_terminal` 없고 `orca_session_id` 만 있는 세션 → 어댑터 인자 기록이 `["", <id>, <cwd>]` 인지 · 둘 다 없으면 뷰어
+    - 검증: 실기 — Orca 채팅 세션(prj1 sid <commit>) 문서에서 버튼 → 작업 폴더 앞으로(채팅 탭 포커스 자체는 Orca 기능 요청 대기 — prj3#Issue1382 조사 결과). hub 서버 재기동이 필요하므로 도는 세션 영향 확인 후
 
-## Issue656: hub /mq 예약 큐 표 가독성 — 내용 열 너비 부족(우측 잘림)·줄바꿈 없음 (등록: 2026-10-21, 출처: prj6 INBOX.md L24 «보기가 어렵다» + 사용자 스크린샷 2026-10-21 (host:9876/mq)) ✅
-* 목적: `/mq` 큐 탭 표에서 **내용 열이 읽히게** 한다 — 사용자 지적 ① 컬럼 너비 문제 ② 적절한 줄바꿈 필요
+## Issue779: 출고 게이트 native-windows 행을 0.8.4 에서 비차단(best-effort)으로 — 0.8.5 부터 차단 (Windows 공식 지원 시점 정책 반영) (해결: 2026-11-24, commit: <commit>) ✅
+* 목적: «Windows 는 0.8.4 최대한 지원·비공식, 0.8.5 부터 공식» 정책([decisions.md](_doc_arch/decisions.md) "Windows 공식 지원 시점")을 출고 게이트에 기계로 반영한다 — 0.8.4 는 Windows 실패가 출고를 막지 않되 계속 돌려 기록하고, 0.8.5 부터는 막는다
 * 구현 명세:
-  * `/mq` 를 폭 1280·1000·760 px 3종으로 캡처(ego-browser)해 내용 열이 잘리지 않고 처리 버튼과 겹치지 않음을 전후 비교
-  * 긴 컨펌 본문(예 213430-001·144942-001)이 열 안에서 줄바꿈되어 전문이 읽힘
+    - 행 표지: 실행 열에 `best-effort <0.8.5` 같은 «이 버전 미만은 비차단» 표지 — 출고 버전(`--version`)이 그 미만이면 fail 을 `partial`(비고 «best-effort — 0.8.5 부터 차단»)로 낮춘다. 0.8.5 이상이면 그대로 fail
+    - 증거(release-test md·release-gates.yml)에 원래 결과(fail)와 낮춘 사실을 함께 남긴다 — 숨기지 않는다
+    - red: 표지 행 fail + `--version 0.8.4` → partial · `--version 0.8.5` → fail · 표지 없는 행은 무변화
+    - 출고 공개 문구(README·릴리스 노트의 «Windows 비공식/실험» 표기)는 prj4 의뢰 대상 — 여기서 쓰지 않는다
 
-## Issue650: 소비자 전파 clone 갱신 실패 은폐 — 전파 페이로드 `git pull --ff-only` 가 zero-base(태그 detached) clone 에서 FAIL 인데 같은 버전 번호라 clone_version 만 보면 성공처럼 보인다 (해결: 2026-10-18) ✅
-* 목적: 3차 재출고(Issue648) 전파에서 host·host·jpc1 전부 `FPMR clone_pull=FAIL` 이었는데 드라이버는 ✅ 를 냈다 — 소비자 clone 이 zero-base 가 받은 태그 detached 라 인자 없는 `git pull --ff-only` 가 실패하고, 같은 버전 번호(0.8.3)라 `clone_version` 도 그대로여서 **갱신 실패가 성공처럼** 보였다. clone 의 `services/hub/server.py` 를 hub 가 돌리므로 구판 hub 가 남는다
-* depends: Issue648
+## Issue780: Orca 1.4.271 자동 갱신 — fpm-projects-sync --orca-only 가 «미확인 판 — 대조만» 으로 떨어져 표장 쓰기 막힘(rc 2) · 판 올림마다 재발(3번째)이라 가드를 판 목록 → 응답 모양 프로브로 재검토 (등록: 2026-11-24, 출처: 나래 의뢰 (prj6 실측 2026-11-24, 지휘 fbotdisp-<commit>-<commit>)) ✅
+* 목적: Orca 가 1.4.271 로 자동 갱신돼 `fpm-projects-sync --orca-only` 가 «미확인 판 — 대조만» 으로 떨어져 표장 쓰기가 막힌 것(rc 2)을 풀고, 판이 오를 때마다 쓰기가 멈추는 재발(Issue772·774 후속, 3번째)의 원인인 «판 번호 허용 목록 가드» 를 재검토한다
+* depends: Issue772, Issue774
 * 구현 명세:
-  - `scripts/fpm-consumer-propagate-payload.sh` ① — `pull --ff-only origin main`(detached 도 갱신) + `FPMR clone_head=<짧은 해시>` 보고
-  - `scripts/fpm-consumer-propagate.sh` — ssh rc 0 이어도 FPMR 줄에 `=FAIL` 이 있으면 ❌
-  - 검증: red 먼저 — `bash scripts/test_propagate_clone_pull_issue650.sh`(임시 bare origin · detached clone · 더러운 트리) FAIL → PASS · 재생목록 93
+    - ① 즉시 해소(별도 커밋 가능): 실 Orca 1.4.271 에서 `repo.list`→`{repos}` · `repo.update`(값 그대로 no-op)→`{repo}` 값 보존 · `repo.reorder`(현재 순서 no-op)→`{status:'applied'}` 를 **실측 확인한 뒤에만** `KNOWN_VERSIONS` 에 `'1.4.271'` 추가(+ `data/editor.yml orca_versions` 가 있으면 같이). 모양이 다르면 추가하지 말고 차이를 결과에 남긴다. 확인 뒤 `fpm-projects-sync --orca-only` 쓰기 rc 0 · prj9 표장 투영·순서 맞춤·재실행 멱등 확인
+    - ② 가드 재검토(팀장 판단 = 진행, C 등급·되돌릴 수 있음): 판 번호 허용 목록을 «쓰기 전 응답 모양 프로브» 로 바꾼다 — `repo.list` 응답이 `{repos:[…]}` 이고 각 항목에 `id`·`path`·`badgeColor`·`repoIcon` 키가 있는지 검사 · 통과하면 미확인 판이라도 쓰기 허용하되 «새 판 N 을 모양 프로브로 통과» 를 결과에 남긴다 · 프로브 실패면 종전처럼 대조만 + 실패한 키를 보고. `KNOWN_VERSIONS` 는 «실측으로 굳힌 판» 기록용으로 남긴다(삭제하지 않음). 프로브가 오탐으로 위험하면(쓰기가 값을 깨뜨릴 수 있는 변화) 이유를 결과에 적고 ① 만 하되 허용 목록 갱신 절차를 `_doc_arch` 에 1절로 남긴다
+    - red 먼저: `test_projects_sync_orca_issue762_5.py` 에 «미확인 판 + 정상 모양 → 쓰기» · «미확인 판 + 모양 불일치 → 대조만» · «1.4.271 이 확인된 판» 사례
+    - 검증: 해당 테스트 + 기존 Orca·projects-sync 회귀 전건. 번들 사본(`plugins/fpm-core/`)에 같은 파일이 있으면 재동기 · drift 0
+    - 금지: push·배포·태그·rm·reset --hard · 전체 `fpm-projects-sync`(Identity.md 무접촉 — `--orca-only` 만). 커밋은 `issue-tx.py commit --issues Issue780` 로 내 변경 경로만
 
-## Issue648: 다음 출고 준비 — 태그판 미반영분(Issue637 ⑤ 케이스 수정) + 번들 드리프트 5건(tdd bundle-in-sync FAIL) 해소 · 출고 버전·핀 이동은 사용자 감독 (해결: 2026-10-18) ✅
-* 목적: Issue637 이 남긴 «태그판에 안 실린 것» 을 한 번의 출고로 해소한다 — 소비자가 받는 v0.8.3 은 케이스 수정 전 판이고, 번들은 prj3 가 태그 이후 진행한 만큼 표류한다
-* depends: Issue637
+## Issue776: Linux 네이티브(host) 전건 재생목록 18행 추가 비통과 — 러너 변경이 전건 판정을 일으켜 드러난 소비자 머신 결손 (release-gate base64·hub-fbot-org-snapshot·bundle-sync-lib-deps·version-guard 외) (등록: 2026-11-22, 출처: Issue769 host 전건 실측(fbot-developer-issue588) · 2026-11-22) ✅
+* 목적: host(`gpu-server`, Linux)에서 `tdd/playlist.md` 전건(192행)을 돌리면 Issue769 4행 외에 소비자 머신 결손 행이 더 있다 — 재생목록을 3 OS 출고 게이트에 «전건» 으로 올릴 수 있게 하나씩 원인을 실측해 수정하거나 저작 머신 전용으로 표기한다(Issue769 가 만든 `저작 머신 전용` 표지·`--authoring-only` 재사용)
 * 구현 명세:
-  - ① 출고 버전 결정(v0.8.3 재출고 vs v0.8.4) — 사용자 결정. 버전 올림·핀 이동·태그는 감독하에만(memory)
-  - ② 결정 후: prj3 쪽 커밋 정리 → `scripts/fpm-bundle-sync.sh` → `bundle-in-sync` green → deploy 체인(Issue637 637_1 절차) → 3 OS 재검증(Issue644 단계 포함)
-  - 검증: 전체 tdd FAIL 0 · Windows 태그판 tdd FAIL 0 · 미러·GitHub 태그·prj20 일치
+    - 행별 원인 실측 → 소비자 가정(`~/.claude` 하드코딩·GNU/BSD 도구 차·저작 전용 파일) 수정 또는 저작 머신 전용 표기 → 위 명령 재실행에서 playlist 전부 pass(또는 정당한 제외 표기)
+    - 한 행씩 `tdd/results/remote-20261122_004027-gpu-server/playlist-rows.tsv` 로 증거 확인
+    - **진행 기록(2026-11-23, fbot-developer-issue663-11)** — 커밋 <commit> · <commit>. TDD: 새 테스트 `scripts/test_run_tdd_stdin_issue776.sh`(재생목록 행 `run-tdd-stdin`) red → green 6/6. 검증: `FPM_RELEASE_CANDIDATE=<commit> bash tdd/run-remote.sh --machine gpu-server --gate --changed-base <commit>` → **host 52/52 pass**(release-gate 70s 포함) · 맥 `bash tdd/run-playlist.sh --changed` pass 10 + 내 행 8종 pass
+    - 수정한 행(원인 → 처방): ① `release-gate` — ⓐ `tdd/run-tdd.sh` 케이스 루프의 자식이 `while read <<<` 의 stdin 을 먹어 뒤 케이스(base64 입력)가 잘림 → `</dev/null` ⓑ release-check 스테이지1 의 hub 테스트가 prj3 분류기·tick·judge·progress·aoa-topic 엔진을 못 찾음 — `HUB_REPO_ROOT` 는 `plugins/fpm-core`(플러그인 루트)라 repo 루트 `mcp/aoa-mq/` 가 후보에 없었음 → `mq.py`(분류기·tick)·`topics.py`(엔진)에 repo 루트 후보를 **정본(`~/.claude`) 뒤 마지막**에 추가(저작 머신 동작 불변) ② `version-guard`·`version-consistency`(`sed -i` 인자 차 → `sedi()`)·`version-guard` pty(`script` 인자 차 → `pty_run()`) ③ `bundle-sync-lib-deps`(rsync `+` 표기 정규식) ④ `hub-fbot-org-snapshot`(`~/.claude` 하드코딩 → `server._ORG_MOD_PATH`) ⑤ `python-resolve-callers`(UTF-8 로캘 GNU grep `.*` → `LC_ALL=C`) ⑥ `ship-verify-gate`·`deploy-lockstep`(호스트 목록 `--host` 명시 — 기본 호스트가 소비자 머신에 없음) ⑦ `ui-smoke`·`fbot-map-sub-endpoints`(핀봇 원장 없는 머신의 `/fbot-map` 404 안내를 정상으로 허용) ⑧ `python-local-bin-order`(`pm-group-contract` — 예시본 `Projects.md`(소비자 clone)면 ④단계 생략)
+    - 저작 머신 전용 표지(`--authoring-only`, 원격 `--changed`·`--gate` 에 안 실음): `platform-macos`·`bundle-fbot-hooks-wired`·`mirror-ledger-tools`·`mirror-path-allow` — 4행 · (`mq-class-split`·`topics-ui-server` 는 처방 ①ⓑ 뒤 host 에서 통과해 표지를 철회했으나 playlist.md 반영은 아래 [세션] 참조)
+    - 대조(중복 회피): `mq-judge-human-waiting` 은 prj1#Issue768(<commit>, 픽스처 `ack_ts` 상대화)이 이미 고침 — host 잔여 실패는 분류기와 같은 «repo 루트 mcp 후보 부재» 라 처방 ①ⓑ 로 함께 해소. `hub-extract-tools`(Issue767 <commit>·<commit>)는 host 에서 pass 확인(29s). Issue770 은 `playlist.md` 행 68·83·141 · `tdd/playlist-run.py` · `scripts/test_run_remote.sh`·`fpm-board-*` 를 미커밋으로 들고 있어 건드리지 않음
+    - `bundle-in-sync`: `bash scripts/fpm-bundle-sync.sh --check` → 표류 없음(번들 = prj3 HEAD, rc 0 · prj3 미커밋 21건은 원본에서 제외) — **동기 실행 없음**
+    - 커밋 시 `SKIP_INTEGRITY=1` 사용 사유: 사전 훅이 작업트리 전체로 `.fpm-integrity.json` 을 대조해 Issue770 의 미커밋 번들 파일(`fpm-board-*`)에서 거부 → `git archive HEAD` + 내 파일만 얹은 임시 트리에서 매니페스트를 생성·`--check` 일치 확인한 뒤 커밋(내 번들 변경 `mq.py`·`topics.py`·hub 테스트 3종의 해시만 갱신)
+    - **종결 진행(2026-11-23, fbot-developer-issue589)** — 커밋 <commit>. 사용자 승인(Req14 결정)으로 «host 에 Claude Code CLI 설치» 를 착수했으나 실측 결과 **이미 설치돼 있었다**(`~/.local/bin/claude` → 2.1.326, 11/17 설치). 러너의 `ssh host 'bash -s'` 는 비로그인 셸이라 `~/.profile` 의 `PATH=$HOME/.local/bin:…` 를 못 읽어 `command -v claude` 가 실패 → rc 3 «claude CLI 없음». **설치·로그인 불요 — 러너 PATH 결손이 원인.** 처방: `tdd/run-remote.sh` 원격 페이로드 앞머리에 `$HOME/.local/bin` 을 PATH **뒤**에 추가(시스템 도구 비가림·디렉토리 있을 때만).
+    - TDD(종결): 해당 항목 · authoring(host) — red `scripts/test_run_remote.sh` ㉞(HOME 을 fixture 로, `~/.local/bin` 프로브 도구) FAIL 2 → green PASS 86/0. 회귀: `bash tdd/run-playlist.sh --changed` pass 9·fail 0
+    - 실측 증거(host 네이티브): `bash tdd/run-remote.sh --machine gpu-server --candidate <commit> --only release-marketplace-install` → `result=pass playlist=1/1`, 행 `release-marketplace-install pass rc 0 (9s)`(내부 8/8) — `tdd/results/remote-20261123_231546-gpu-server/playlist-rows.tsv`. 앞선 host 게이트 52/52 + 이 행 pass = 전건 비통과 18행 전부 해소(수정 또는 저작 머신 전용 표기)
+    - 정리: 행 84(`mq-class-split`)·169(`topics-ui-server`)의 «저작 머신 전용» 문구 제거분은 Issue770 종결 커밋(<commit>)에 이미 반영돼 HEAD 에 없음 확인 — 후속 불요. 자격증명·토큰은 다루지 않음(로그인 불요)
 
-## Issue649: hub /md-doc 열람 권한을 «registry 등록» 이 아니라 «등록 prj 루트의 _doc_work 하위 md» 로 판정 — 수동 등록 없이도 등록 프로젝트 산출물이 열리게 (등록: 2026-10-18, 출처: prj3 세션 사용자 지시 2026-10-18 — prj7 보고서 /md-doc 403 실측 ) (해결: 2026-10-18, commit: <commit>) ✅
-* 목적: 등록 프로젝트가 만든 `_doc_work/` 산출 md 가 수동 등록 없이 `/md-doc` 으로 열리게 한다 — 지금은 `_doc_work/htm/hub_htm_*` 규약 밖이면 전부 `403 not a registered md doc` 이라, 산출물을 만들 때마다 `/register-doc` 을 손으로 쳐야 한다(재발 구조)
+## Issue770: Windows 네이티브(jpc1) 재생목록 행 16건 선재 실패 + release-gate-r2 partial — Issue766 --gate 가 처음 드러낸 Windows 재생목록 결손(Git Bash 가정 불일치) (등록: 2026-11-17, 출처: Issue766 jpc1 실기 검증(fbot-developer-issue589) · 2026-11-17) ✅
+* 목적: 출고 게이트(Issue766 `run-remote.sh --gate`)가 Windows 원격에 싣는 재생목록 행의 Windows 네이티브 결손을 해소한다 — 안 고치면 출고 6행 `native-windows` 가 `--gate` 도입 뒤 영구 fail
 * 구현 명세:
-    - ① `/md-doc` 판정 순서: registry 적중 → (신규) **등록 prj 루트 하위 `_doc_work/**.md`** → 기존 autoregister → 403. 신규 분기는 `/sched-result` 처럼 **registry·tombstone 무기록**(카드 목록·prune·탭 push 부작용 0)
-    - ② 신규 분기 판정(서버 재검증): `realpath` 가 `_registered_project_dirs()` 의 어느 루트 하위 · 그 아래 `_doc_work/` 경로 요소 포함 · 실존 일반 파일 · 확장자 `.md` · `path_is_sensitive()` 아님 · symlink 가 루트 밖으로 새지 않음(realpath 후 재판정). 판정은 단일 함수 1곳(htm-doc 와 중복 금지)
-    - ③ 제외 폴더 목록(상수 1곳): 개인 기록 `_doc_work/report/_dailyBriefing/` 등 — 목록은 구현 시 `_doc_work` 하위 실측으로 확정하고 문서에 적는다. 제외 폴더 안 파일은 종전대로 registry 등록분만
-    - ④ prj0(= `~`, home)은 정확 일치만 등록으로 보는 기존 규칙(`unregistered_render` 설명) 그대로 — 홈 직하 `_doc_work/` 만, 하위 폴더 미등록 취급
-    - ⑤ 네트워크 반경 불변(2단 게이트 `_ip_allowed`·`_host_allowed` 뒤) — 점검 결과를 `hub_htm.md` 에 «공개 노출 경계 점검» 형식으로 적고, 2026-10-03 판정 표의 «경로 규칙 확장» 행을 «등록 prj 한정 + registry 무기록 형태로 개정(Issue649)» 로 고친다
-    - ⑥ 같은 갈림 방지: `/htm-doc` 의 `.md → /md-doc` 302 와 `/htm-res`(상대 이미지)가 신규 분기를 같은 판정 함수로 타게 한다 — 보고서 안 상대 이미지가 403 으로 깨지지 않게
-    - ⑦ 테스트(red 먼저): `test_md_doc.py` 에 ⓐ등록 prj `_doc_work/report/x.md` → 200 + registry 불변 ⓑ미등록 경로(`/tmp`·타 홈 폴더) → 403 ⓒ제외 폴더 → 403 ⓓ`_doc_work` 밖 등록 prj md(`Issue.md`) → 403 ⓔsymlink 탈출 → 403 ⓕsensitive → 403 ⓖ`.htm` 은 범위 밖 → 종전 동작
-    - 검증: 위 7케이스 green · 기존 `test_md_doc.py`·`test_htm_*` 회귀 0 · 실서버에서 prj7 보고서 URL 이 tailnet 호스트(`<tailnet-host>:9876`)로 200 · registry 건수 불변
+    - 행별 원인 실측 → Windows 가정 수정 또는 «저작 머신 전용» 표기. 검증: 같은 명령 재실행 playlist 전부 pass
+    - TDD: win-pc 실패 = red(행별 실측 — 아래 표). 수정 뒤 같은 행 green. 호스트 무관 로직(`_issue_map_within`·`_htm_resolve_moved`·`_vscode_file_uri`)은 macOS 에서도 회귀 확인
+    - 원인 분류(고침): ① MSYS 경로 변환(`/tmp`→`C:/…`·«/x/y»→«X:/y») — 비교 전 정규화·`MSYS2_ENV_CONV_EXCL` ② `os.sep`/`altsep` 혼용(`_issue_map_within`·`_htm_resolve_moved`) ③ Windows `expanduser` 는 `USERPROFILE` ④ `os.killpg` 부재(`IsolatedHub._kill` 폴백) ⑤ Git Bash ko_KR grep 의 4바이트 이모지 불일치(`LC_ALL=C`) ⑥ `cygpath -m` 픽스처 ⑦ 존재하지 않는 경로는 변환 안 됨(`/dev/null` 하위)
+    - 표지(정당한 제외 — «저작 머신 전용»): 번들 사본 3행(`board-supervisor-judge`·`board-runner-pid-guard`·`board-policy-precedence` — prj3 `~/.claude/agents/` 원본의 복제라 여기서 고치면 번들 drift(통합테스트 T7)·재동기 덮어쓰기. 보정 패치는 `_doc_work/issue770/board-tests-windows.patch` 로 보존) · mmdc 2행(`hub-issue-map-bootstrap`·`hub-badge-issue-map-count`) · fcntl 1행(`ledger-close-approve`) · `release-gate-r2`(Issue769 기존 표지)
 
-## Issue638: host zero-base 구현 테스트 — macOS 노트북에서 빈 `~/.claude` 부터 v0.8.3 설치·동작 검증 (해결: 2026-10-18) ✅
-* 목적: 사용자 지시(2026-10-16) — jpc1·host 검증(Issue637) 성공 후 host 는 따로 작업. 이번에는 이슈만 등록
-* depends: Issue637
-* 구현 명세: Issue637 의 637_2 절차를 macOS 로 · 결과 `_doc_work/_release/v0.8.3/os-test/macos/<YYYY.MM.DD_HHMM>/` · 검증: 판정 md + 결함 수정분 테스트 green
+## Issue775: pm-new 스캐폴드에 프로젝트 검증 스킬(Launch·Doctor·Drive·Evidence·Cleanup) 생성 단계 검토
+* 목적: «고쳤을 겁니다» 식 추측 완료 보고를 줄이려고, 신규 프로젝트 초기화(`fpm-pm-new`) 때 그 저장소의 실행·점검·조작·증적·정리 5요소를 담은 프로젝트 검증 스킬을 만들어 두는 단계가 값어치가 있는지 판정한다
 
-## Issue644: `~/.claude` zero-base 재구성 절차에 «`~/.claude` 를 런타임으로 쓰는 외부 서비스 정지 → 설치 → 재기동·probe» 단계 추가 (해결: 2026-10-18) ✅
-* 목적: Issue637_3 이 host `~/.claude` 를 비운 동안 OpenClaw gateway 재시작이 `plugin path not found`(`~/.claude/openclaw-plugins/jev-model`)로 약 2분 실패했고, jev-model 판정기(`~/.claude/hooks/lib/selection.py`) 부재로 shadow 판정이 조용히 끊겼다(prj55 <commit> 복구). 재구성 절차가 외부 의존을 모르고 진행한 것이 원인이다
+## Issue778: hub 문서 헤더 세션 버튼이 레지스트리에서 빠진 Orca 채팅 세션 문서에서 VSCode 로 표시 — 트랜스크립트 entrypoint 로 Orca 판정 (Issue771 후속) (등록: 2026-11-22, 출처: 사용자 지시 2026-11-22 (캡처: Orca 브라우저 칸 prj6 문서 «열기» 버튼이 VSCode)) ✅
+* 목적: Orca 세션이 만든 hub 문서를 Orca 브라우저에서 열면 헤더 세션 버튼이 VSCode 가 아니라 Orca 로 안내되게 한다 — 세션이 끝나 hub 레지스트리에서 빠진 뒤에도
+* depends: Issue771
 * 구현 명세:
-    - zero-base 정리·설치 절차(Issue637 계열 문서·스크립트)에 단계 추가: ① 정리 전 `openclaw gateway` 등 `~/.claude` 런타임 소비 서비스 정지 ② clean clone 설치 ③ 재기동 후 probe(@claw 응답 + `~/.openclaw/logs/jev-model.jsonl` 에 `judge_missing` 이 없고 `judged` 기록 1건)
-    - 검증: host 재구성 실기에서 gateway 무중단(정지 → 재기동 사이 외에는) + 위 probe 통과
+    - `_session_host(sid)`: 레지스트리에 없으면 트랜스크립트 머리 기록(`_transcript_head` — 기록된 값)의 `entrypoint == "orca"` 일 때 `"orca"`. 그 외 entrypoint 는 종전(빈 문자열) — VSCode·Zed 미등록 판정 불변
+    - 효과: 헤더 표시(`_session_face`)와 `/open-session` Orca 분기가 같은 판정을 본다(표시·동작 단일 지점)
+    - red: 미등록 + transcript entrypoint orca → `_session_face` = orca · 미등록 + claude-vscode/sdk-cli → 종전값 · 등록 caps 가 transcript 보다 우선
+    - 검증: 회귀 `test_session_face_issue771`·`test_session_button_issue542`·`test_host_caps_issue762_3`·`test_open_host_issue762_4` · hub 재기동 뒤 실기(<commit> 문서 헤더 Orca 아이콘)
 
-## Issue646: Python 인터프리터 해석 단일 지점 통일 — prj1 fbot-python.sh ↔ prj3 py-resolve.sh 후보 순서 불일치 (등록: 2026-10-18, 출처: 이슈후보 승격 (Issue642 결과 2차)) ✅
-* 목적: 같은 호스트에서 해석기가 둘로 갈린다 — prj3 `hooks/lib/py-resolve.sh`(Issue1117)는 `FBOT_PYTHON` 다음에 `~/.local/bin/python3.14` 절대경로를 두는데 prj1 `sh/fbot-python.sh` 는 PATH 후보만 봤다. PATH 앞에 3.10 `python3` 가 끼면 prj3 는 3.14 를, prj1 은 3.10(미달 경고)을 고른다
+## Issue769: Linux 네이티브(host) 재생목록 행 3건 선재 실패 — tagcheck-block-touched·hub-issue-map-bootstrap·hub-badge-issue-map-count + release-gate-r2 partial(소비자에 R2 도구 없음): Issue766 --gate 가 처음 드러낸 3 OS 재생목록 결손 (등록: 2026-11-17, 출처: Issue766 host 실기 검증(fbot-developer-issue589) · 2026-11-17) ✅
+* 목적: 출고 게이트(Issue766 `run-remote.sh --gate`)가 원격 3 OS 에 재생목록 행을 싣게 되면서 드러난 Linux 네이티브 결손을 해소해, 출고 «3 OS 통과» 가 재생목록 포함으로도 green 이 되게 한다 — 안 고치면 `--gate` 도입 뒤 출고 4~6행이 영구 fail/partial
 * 구현 명세:
-    - `sh/fbot-python.sh` `fbot_resolve_python` 후보에 `FBOT_PYTHON` 바로 뒤 `~/.local/bin/python3.14`(pinned)·`~/.local/bin/python3`(check)를 더한다 — 실행 파일일 때만(없는 후보로 탈락 소음을 내지 않는다), HOME 에 공백이 있으면 뺀다(후보 문자열을 공백으로 편다)
-    - 검증: red 먼저 — 케이스 `core:python-baseline-local-bin-abs`(PATH 에 3.10 `python3` 만, HOME 의 `.local/bin/python3.14` 가 이긴다) FAIL → PASS. 기존 `python-resolver-rejects-stub`·`python-baseline-zsh-pinned` 는 이 머신의 실물 `~/.local/bin/python3.14` 에 오염돼 FAIL 로 바뀌어 HOME 을 격리했다. 전체 `tdd/run-tdd.sh` 53 PASS / 1 FAIL(`bundle-in-sync` — 이 변경 전 HEAD 에서도 FAIL, prj3 가 번들보다 앞선 표류 5건. 번들 동기는 핀 이동을 동반해 사람 승인 대상이라 건드리지 않았다). 재생목록 90 · `_doc_arch/windows-port.md` W4 에 1문장
+    - 행별 원인 실측(왜 Linux 에서만 안 되나) → 플랫폼 가정 수정 또는 저작 머신 전용 표기 → 재실행 `bash tdd/run-remote.sh --machine gpu-server --gate --changed-base HEAD~1` 의 playlist 가 전부 pass
+    - **실측 원인(행별)**: ① `tagcheck-block-touched` — 테스트가 `~/.claude/sh/issue-tx.py`(prj3 소유)를 하드코딩, 소비자 머신엔 없음 → 번들 `plugins/fpm-core/sh/issue-tx.py` 폴백. ② `hub-issue-map-bootstrap`·③ `hub-badge-issue-map-count` — 같은 뿌리: `project_maps._ISSUE_MAP_BUILDER_CANDS` 에 **플러그인 설치 루트 배치**(`HUB_REPO_ROOT/skills/fpm-issue-map/build_issue_map.py`) 후보가 없어 글로벌 SCAR 없는 머신에서 생성기를 못 찾음(소비자에서 이슈맵 생성 실패는 실제 결함) + `[원본] 생성기 존재` 단언이 `~/.claude/skills/issue-map` 폴더 부재를 FAIL 처리 → 폴더 부재 시 skip. ④ `release-gate-r2` — R2 도구(`~/.claude/sh/release-test-audit.py`)가 저작 머신 전용 → playlist 행에 «저작 머신 전용» 표지 + `playlist-run.py --authoring-only` · `run-remote.sh` 가 원격 선택에서 제외·사실 출력.
+    - **TDD(red→green)**: `test_issue_map.py` 신규 2 check(글로벌 SCAR 없이 저작 repo 루트·플러그인 설치 루트 배치에서 생성기 탐색) red 확인 후 `project_maps.py` 수정 → green; `test_run_remote.sh` 케이스 ㉚㉛㉜ 추가 82/82; `test_tagcheck_block_touched_issue584.py` 35/35. 무결성 매니페스트 재생성(내 번들 2파일).
+    - **회귀 메모**: `run-playlist.sh --changed`(러너 변경이라 전건) pass 189 · fail 3 → 매니페스트 재생성 후 `release-gate` 해소. 잔여 `deploy-chain-integrity`·`market-integrity-post-sanitize` 는 `bundle-in-sync` 1건(prj3 라이브 훅 `host-detect.sh`·`orca-adapter.sh`·`fpm-hub-session-register.sh` 의 번들 미동기 — 타 세션 Orca 호스트 작업 기인 선재, 내 변경 무관. 동기는 타 세션 미커밋분을 끌어오므로 이 이슈 범위 밖).
+    - **추가 결함(실측)**: `run-remote.sh` 원격 페이로드가 `bash -s` 로 stdin 에서 읽히는 동안 자식(run-tdd·run-playlist)이 stdin 을 소비해 뒤쪽 샌드박스 단계가 `SBX: unbound variable` 로 잘림 → `sandbox_fail=?`·`result=fail`(행이 전부 pass 여도). 자식에 `</dev/null`(커밋 <commit>) + 회귀 ㉝(수정 제거 시 red, 복원 시 84/84).
+    - **host 재검증**: ① `--only tagcheck-block-touched,hub-issue-map-bootstrap,hub-badge-issue-map-count` → `result=pass playlist=3/3 sandbox_fail=0`. ② `--gate --changed-base <commit>~1` → `playlist=6/6 result=pass`. ③ release-gate-r2 는 `저작 머신 전용` 으로 게이트 선택에서 제외(출력에 사실 남김). ④ 러너 변경 범위 전건(192행)은 173 pass — 나머지 18행은 이번 4행과 무관한 별개 결손이라 Issue776 으로 분리.
+    - **TDD(종결)**: 해당 항목 · host(local)+host(gpu-server) — red(㉝ 수정 제거 시 FAIL·`test_issue_map` 신규 2 check red·대상 3행 host fail) → green(`test_run_remote.sh` 84/84 · host `--only` 3행 pass · `--gate` 6/6 pass · 로컬 `run-playlist.sh --changed` 전건 pass 190/192 — release-gate 는 매니페스트 재생성으로 해소). 기존 실패: `deploy-chain-integrity`·`market-integrity-post-sanitize`(bundle-in-sync, Issue776)
+    - 외부 엔진 미사용 — 소규모 직접 수정(outer-exempt 기록).
 
-## Issue645: deploy --with-marketplace 가 prj20 현재 브랜치에만 push — main 반영을 확인하지 않고 «publish 완료» 보고 (등록: 2026-10-18, 출처: 이슈후보 승격 (Issue637_1 실측 2026-10-17)) ✅
-* 목적: deploy `--with-marketplace` 가 prj20 의 «현재 브랜치»에만 push 하고 «publish 완료» 를 보고한다 — prj20 이 `release/*` 에 앉아 있으면 소비자 install.sh 가 받는 기본 브랜치 `main` 은 갱신되지 않은 채 남는다
+## Issue773: prj2 신규 문서 4건(pstack·BestPractices_Rethinking·CodeMode·gStack 갱신분) 기반 prj1 개선 — 후보 도출 → 기준선 → 반영 → 재측정 → 성과 없으면 revert (등록: 2026-11-22, 출처: prj6 야간 의뢰 2026-11-22 (fbotreq-<commit>-<commit>)) ✅
+* 목적: 사용자 지시 «오늘 prj2에 추가된 문서 기반으로 prj3과 prj1이 업데이트 되어야 하는데 이를 반영하고 테스트하고, 성과 없으면 롤백» 의 prj1 몫
 * 구현 명세:
-    - `scripts/fpm-sync.sh` 에 `publish_default_branch_check <repo>` 신설 — `origin/HEAD`(없으면 main) 를 fetch 해 HEAD 가 그 안에 들어 있는지 `merge-base --is-ancestor` 로 판정. rc 0 반영 · 1 미반영 · 2 확인 불가(origin 불통 — 거짓 «반영됨» 금지)
-    - `do_publish` 가 push 성공 직후 호출: 미반영이면 `🚨` + 사람이 칠 명령(`git -C <prj20> push origin HEAD:<기본>`) 을 내고 «publish 완료» 앞에서 중단(exit 1). 의도한 브랜치 게시는 `FPM_MKT_BRANCH_ONLY=1`. `fpm-sync.sh` 가 `set -e` 라 rc 는 `&& rc=0 || rc=$?` 로 받는다
-    - 검증: red 먼저 — `bash scripts/test_publish_default_branch_issue645.sh` 9 FAIL → 10/10 (main push·release 만 push·FF 뒤·origin/HEAD 없음·origin 불통·배선 순서·set -e 안전). 인접 `test_publish_gates`(18)·`test_deploy_line_close_issue601`(18)·`test_deploy_lockstep_issue607`(22) 무회귀. 재생목록 89
+    1. 후보 표(`_doc_work/report/2026.11.22_Issue773_prj2-docs-candidates_report.md`) — 후보마다 무엇을·왜·기대 성과·측정 방법·소유(prj1/prj3)
+    2. prj1 후보별 서브 이슈(`Issue773_<k>`) 등록 → 기준선 측정 → 반영 → 시험 → 재측정
+    3. 성과 없음·회귀 → 자기 커밋 `git revert` + 서브 이슈에 «반영 → 측정 → 롤백» 수치. 성과 있음 → 유지·종결
+    - 안전(야간): 원장·인박스·배분·hub·hook 의 가동 중 동작을 바꾸는 변경은 shadow·설계+시험까지만 하고 «아침 승인 대기» · 번들 재동기·`fpm-projects-sync` 금지 · push·태그·rm·reset --hard 금지 · `Identity.md`·`_doc_work/metrics/s0g/m10a_snapshots.jsonl`·`data/releases/release-gates.yml` 등 타 세션 미커밋분 커밋 금지 · Issue769·708·709 와 파일 겹침 금지
+    - 기한: 2026-11-22 09:30. 못 끝내면 끝난 데까지 커밋 + «어디까지·다음 한 걸음» 을 이 이슈에 기록
+    - 후보 표(전수 14건) → [`_doc_work/report/2026.11.22_Issue773_prj2-docs-candidates_report.md`](_doc_work/report/2026.11.22_Issue773_prj2-docs-candidates_report.md) — prj1 채택 3건(아래 서브)·승인 대기 1건(P4 `permissions.deny`)·prj3 이관 8건·기각 2건
+    - 측정기: `scripts/measure_context_load_issue773.py` — prj1 몫 상시 로드 바이트(`CLAUDE.md`+`.claude/rules`+모델 노출 로컬 SCAR 목록). **기준선(반영 전) 14,404 B ≈ 4,365 토큰** (CLAUDE.md 9,342 · rules 1,399 · SCAR 목록 3,663)
 
-## Issue643: 📙 [tdd] `pm-group-contract` ④ 실 그룹 회귀가 원격 러너(run-remote)에서 상시 FAIL — skip 가드가 `groups.yml` 만 보고 `Projects.md`(gitignore)를 안 봄 ✅
-* 목적: `tdd/run-remote.sh --machine laptop`(host)이 후보 <commit> 에서 PASS 49 / FAIL 1 — 유일한 FAIL 이 이 케이스라 «4대 tdd 통과» 판정(prj5#Issue131)을 막는다. 거짓 FAIL 이 진짜 실패를 묻는 Issue637 ④ 와 같은 패턴
+## Issue773_1: prj1 CLAUDE.md 다이어트 — `ls`·파일 헤더로 복원되는 서술 제거 (BestPractices ①, 후보 P1) (해결: 2026-11-22, commit: <commit>) ✅
+* 목적: 코드를 읽으면 아는 내용은 상시 로드 비용만 낸다 — 매 세션 로드되는 `CLAUDE.md` 를 줄인다
 * 구현 명세:
-    - red: `Projects.md` 없는 트리(groups.yml 은 있음)에서 test_pm_group.py 가 FAIL 대신 `skip ④` 를 내야 한다 — `pm-group-contract-consumer` 와 같은 방식의 케이스 추가
-    - 수정: ④ 가드를 «`data/groups.yml` **또는** `Projects.md` 부재 → skip» 으로 (사유 문구에 어느 파일이 없는지)
-    - 검증: `bash tdd/run-remote.sh --machine laptop` FAIL 0 · host `bash tdd/run-tdd.sh` 52/0 유지
+    1. 기준선: `CLAUDE.md` 9,342 B · 105줄 · 굵게 17
+    2. 반영: `sh/` 파일별 설명 중 `ls sh/`·파일 헤더로 복원되는 것을 줄이되 **제약·함정·SSOT 링크는 남긴다**(정보 손실 0 기준)
+    3. 성과 기준: `CLAUDE.md` −20 % 이상 + `bash tdd/run-tdd.sh --only deploy`·`--only core` 가 반영 전과 동일 결과. 미달·회귀 → `git revert`
+    - TDD 해당 없음: 문서(상시 로드 문서) 편집 — 회귀 판정은 측정기 수치 + 배포·core 재생목록으로 대체
 
-## Issue637: v0.8.3 GitHub 재출고 + jpc1(Windows)·host(Linux) 구현 테스트 — OS별 결과를 prj1 에 분리 누적 ✅
-* 목적: 사용자 지시(2026-10-16 10:30, 나래 세션 <commit>) *"0.8.3 github deploy 하고, jpc·host 에서 테스트 진행 … window 와 linux 의 구현 테스트 결과는 따로 관리되고 prj1 에 쌓여야 함"* — 아직 고객이 없으므로 같은 번호 0.8.3 으로 다시 내보내고, Windows·Linux 실기에서 처음부터 설치·동작을 검증한다
-* depends: Issue642, Issue639
+## Issue773_2: 사용자 전용 `fapp-*`·`cdf-fapp*` 13개 커맨드 `disable-model-invocation: true` (pstack 명시 호출 전용, 후보 P2) (해결: 2026-11-22, commit: <commit>) ✅
+* 목적: 모델이 부르지 않는 커맨드의 설명이 세션 시작 스킬 목록에서 빠지게 한다 — 사용자 `/fapp-build` 호출은 그대로
 * 구현 명세:
-    - 637_1 출고: `FPM_SKIP_RELEASE_GATE=1 FPM_SKIP_REASON="아직 고객 없음 — 0.8.3 재출고(사용자 결정 2026-10-16)" bash scripts/fpm-sync.sh deploy 0.8.3 --with-marketplace` (미러 단독 커밋 `<commit>`(.gitignore — 공개 제외 대상)가 F5-1 에 걸리면 `FPM_FORCE_FORWARD=1`). 검증: 미러·GitHub 태그 v0.8.3·prj20 fpm-core 0.8.3·ahead 0
-    - 637_2 jpc1(Windows 10, Git Bash): `~/.claude` 로그인 정보 외 정리 → GitHub 태그 clean clone 설치 → hub·MCP·check.sh·네이티브 TDD → 실패는 TDD red 먼저 수정
-    - 637_3 host(Linux): 637_2 와 같은 절차
-    - 결과 누적: OS별 분리 — 예 `_doc_work/_release/v0.8.3/os-test/{windows,linux}/<YYYY.MM.DD_HHMM>/`(증거·로그·판정 md) + 종합 리포트 `_doc_work/report/`. 회차가 쌓여도 덮어쓰지 않는다
-    - 검증: 637_1 외부 상태 실측 · 637_2·637_3 각 OS 판정 md 존재·PASS/FAIL 근거 · 결함 수정분 테스트 green
+    1. 기준선: 모델 노출 로컬 SCAR 목록 3,663 B · 32개
+    2. 반영: `.claude/commands/fapp-*.md`(11)·`cdf-fapp*.md`(2) frontmatter 에 `disable-model-invocation: true` — `issue-*`·`peacock-sync`·`vscode-projects-update` 는 타 SCAR 가 모델 호출 가능성이 있어 제외
+    3. 시험: 측정기 노출 수 32 → 19, 바이트 감소. 모델이 부른다는 흔적 grep 0건 확인. 성과 미달·회귀 → `git revert`
+    - TDD: frontmatter 가시 계약을 `tdd/cases/test_context_load_issue773.py` 로 고정(red 먼저)
 
-## Issue642: 📙 Python 3.14 전환 — 인터프리터 해석 단일 지점·하한 검사·Windows W4 ✅
-* 목적: Issue641 로 하한이 3.14 가 됐다. 문서만 바뀌고 실행 경로는 여전히 `python3` 이름에 기대므로 호스트마다 다른 minor(맥 CLT 3.9·Ubuntu 22.04 3.10·Windows 스텁)가 잡힌다 — prj3#Issue1109 의 OpenClaw 3.9.6 사고가 그 예
-* depends: Issue641, prj3#Issue1109, prj3#Issue1117
+## Issue773_3: 등록 훅 «차단 의도 exit 1» 정적 점검 시험 (BestPractices ⑤ hook `exit 2` 계약, 후보 P3) (해결: 2026-11-22, commit: <commit>) ✅
+* 목적: `exit 1` 은 Claude 가 실패를 그냥 통과로 읽는다 — 훅 종료코드 계약을 층위 2(정적 분석)로 고정한다. 번들 훅 수정이 아니라 시험 추가라 가동 중 동작은 불변
 * 구현 명세:
-    1. tdd red 먼저 — `python3` 가 3.9 인 PATH 에서 hook 진입 시 원인 문구로 정지(침묵 TypeError 아님)
-    2. 해석 함수 1곳 + 호출처 치환 · `tdd/run-tdd.sh` 에 하한 검사 케이스
-    3. 3.14 로 전 파일 import 통과 확인(prj55 보고서 §4 방법)
+    1. 기준선: `plugins/fpm-core/hooks/hooks.json` 등록 훅 12종의 문장 수준 `exit 1`·`sys.exit(1)` 위반 수 (사전 측정 0 — `exit 1` 은 모두 지시문 문자열 안)
+    2. 반영: `tdd/cases/test_hook_exit_contract_issue773.py` + 재생목록 행 1건. 변이 주입(`exit 1` 을 넣은 훅 사본)을 100 % 검출해야 한다
+    3. 성과 기준: 위반 0 유지 + 변이 검출 100 %. 시험이 거짓 양성(지시문 문자열)을 내면 회귀 → `git revert`
+    - TDD: red = 변이 주입 검출 시험이 구현 전 실패
 
-## Issue634: hub `/md-doc` 문서 상단에 그 프로젝트의 이슈맵 패널 — 맵을 열 수 있으면 화면 위에서 바로 보이게 ✅
-* 목적: 사용자 요청(2026-10-15, prj3 세션 — prj7 연계 협업 결과 hub 문서 `/md-doc?path=~/_git/___cg/_doc_work/htm/hub_htm_20261014_234855_a_collab-done.md` 를 보다가 «해당 프로젝트의 이슈 맵이 있으면 화면 위에서 보여줘야함»). 그 문서는 이슈 상태·의존·막힘을 표로 풀어 쓰는데 맵은 따로 🗺️ 탭(`/issue-map?cwd=`)을 열어야 보인다 — 문서를 읽는 자리에서 맵이 같이 보여야 표와 그래프를 대조할 수 있다
+## Issue774: fpm-projects-sync 에 Orca 단계만 도는 진입(--orca-only · --orca-only --check) — prj6#Issue52 의 마지막 선행 (등록: 2026-11-22, 출처: prj6 의뢰 fbotreq-<commit>-<commit> (사용자 야간 지시 2026-11-22)) ✅
+* 목적: 새로 등록한 repo 에 Orca 표장(색·이모지·순서)만 바로 입힐 공개 진입을 만든다 — 지금은 `fpm-projects-sync` 통째(역방향 동기·projects/ 재생성·에디터·iTerm·Identity.md·attr)뿐이라 prj6 이 부를 수 없고, 모듈 직접 import 는 prj1 내부 의존이라 금지
+* depends: Issue762_5, Issue772
 * 구현 명세:
-    - A (`md_shell.py`) `render_issue_map_panel(cwd)` — `<details open class="im-panel"><summary>🗺️ {프로젝트} 이슈맵</summary><iframe src="/issue-map?cwd={urlencode}" loading="lazy"></iframe></details>`. 헤더 아래·본문(`#md-root`) 위. 높이 ~45vh(375px 폭에서는 ~35vh), 접으면 문서가 바로 올라온다. 접힘 상태 영속은 Issue632(projects-map 접기)의 방식을 따른다. 마크업을 함수로 분리 — 라이브 셸(`render_live_shell`)이 같은 패널을 재사용할 수 있게
-    - B (`render_md_shell` · `server.py`) 인자 `issue_map_cwd: str = ""` 추가 — `_handle_md_doc` 이 `_issue_map_openable(proj_cwd)` 결과(프로젝트 루트)를 넘기고, 빈 값(`system/___pm-tmp`·등록 트리 밖·`Issue.md` 없음)이면 패널을 그리지 않는다. 같은 `_send_md_html` 을 쓰는 `/mq-doc`·`/sched-log`·`/sched-result` 는 기본값 빈 값 — 영향 없음
-    - C (`md_shell.csp_header`) `frame-src 'self'` 추가
-    - D 범위 밖(별도 판단): `/htm-doc`(`_send_htm_html`) 문서·라이브 셸에도 같은 패널 — A 의 함수 분리로 후속 이슈에서 붙인다
-    - 검증(TDD red 먼저): `test_md_doc.py` 확장 — ① `_issue_map_openable` 이 루트를 내는 cwd → 셸에 `<iframe … src="/issue-map?cwd=` + 헤더 `frame-src 'self'` ② 빈 값·열 수 없는 cwd → iframe 없음 ③ cwd 의 HTML 특수문자 이스케이프 ④ `/mq-doc`·`/sched-log` 회귀 green. 라이브: hub 재기동 후 ego-browser 로 위 prj7 문서를 열어 맵이 문서 위에 보이는지·접기·375px 캡처
-    - 구현 위치: prj1 단독(`plugins/fpm-core/services/hub/`). prj3 변경 없음
+    - `sh/fpm-projects-sync --orca-only` = Orca 단계만 쓰기(apply=True) · `--orca-only --check` = 대조만(apply=False), 미등록·불일치가 있으면 rc 2, 없으면 rc 0. 다른 단계는 일절 돌지 않는다
+    - `enabled_editors` 에 orca 가 없으면 사유 1줄 + rc 0. `--check` 단독(--orca-only 없이)은 모르는 인자로 rc 2 유지
+    - 출력은 기존 `[orca] …` 요약 줄 그대로 — 미등록·불일치 건수가 기계로 읽혀야 한다
+    - 검증: 테스트(가짜 rows · `--check` 에서 쓰기 0 · 다른 단계 미호출 · orca 비활성 rc 0 · `--help` 부작용 0 회귀) · USAGE 갱신 · [host-contract.md](_doc_arch/host-contract.md) «표장 투영» 절에 진입 1줄 · tdd 재생목록 행 등록
+    - 완료 회신: 플래그 이름·rc 규약·커밋 해시를 prj6(요청 fbotreq-<commit>-<commit>)에 회신
+    - 구현 결과(2026-11-22): 플래그 `--orca-only`(쓰기) · `--orca-only --check`(대조만, 플래그 순서 무관) · `--check` 단독은 모르는 인자 rc 2. rc 규약 — 0 일치·쓰기 완료·orca 비활성(사유 1줄)·앱 없음(skip) / 2 어긋남(색·이모지·순서·worktree)이 남음(`--check` 또는 미확인 판) / 1 Orca 호출 실패. `[orca] …` 요약 줄 그대로, 대조만 줄에 `미등록 N` 추가
+    - 판단: 명세의 «미등록» 은 Orca 에는 있고 Projects.md 에 없는 repo(scratch 등) — 항상 존재할 수 있어 rc 2 에 넣으면 `--check` 가 영구 실패하므로 건수만 표기하고 rc 에서 제외(어긋남 = 불일치·순서·worktree). 실 Orca 1.4.266 대조 실측: 불일치 0·미등록 0·순서 같음 · rc 0
+    - 변경: `sh/fpm-projects-sync`(parse_args·run_orca apply·orca_only_rc·USAGE) · `sh/fpm_orca_sync.py`(대조만 줄에 미등록) · `scripts/test_projects_sync_orca_only_issue774.py`(신규) · [host-contract.md](_doc_arch/host-contract.md) «표장 투영» 1줄 · tdd/playlist.md 행 193
+    - TDD(종결): 해당 항목 · host(local) — red 13 FAIL(2026.11.22, 구현 전) → green 25/25 · 회귀 `test_projects_sync_orca_issue762_5.py` 58/58 (`--help` 부작용 0 회귀 포함)
 
-## Issue633: fbot-map 전체뷰 스코프 정렬 TypeError — 영숫자 prj id(9t) int/str 혼재 (해결: 2026-10-12, commit: <commit>, <commit>) ✅
-* 목적: hub `/fbot-map.json` 전체뷰(보드) 스코프 정렬이 int·str prj id 혼재(prj9t `9t`)로 TypeError 를 내며 빈 payload 로 떨어져 보드 조직 트리가 비어 보이는 회귀를 고친다 (Issue628 ③ 후속)
+## Issue772: Orca 1.4.266 회귀 — fpm-projects-sync Orca 단계가 runtime 모듈 경로 이동으로 MODULE_NOT_FOUND · --help 가 실제 동기를 돈다 (등록: 2026-11-22, 출처: prj6 oracle 야간 의뢰 2026-11-21 (fbotreq-<commit>-<commit>)) ✅
+* 목적: Orca 자동 갱신(1.4.258 → 1.4.266, 2026-11-20 08:05)으로 죽은 `fpm-projects-sync` 의 Orca 표장 투영 단계를 되살리고, 판이 오를 때마다 같은 방식으로 조용히 깨지지 않게 한다. 덤으로 `--help` 가 도움말 대신 실제 동기를 도는 결함을 없앤다
+* depends: Issue762_5
 * 구현 명세:
-    - 정렬 키를 legacy `tab=org` 가 쓰던 `_org_scope_key` 로 통일(server.py:8376) — 본사(None) → 숫자 → 접미(9t → 9t1) 자연 정렬. 조직 원천 prj3 `_org_files()` 의 파일명 정렬이 아닌 hub 렌더 측 소유 정렬(기존 설계 그대로)
-    - 회귀 테스트 `test_fbot_map_issue402.py` 에 scope_prj None·2·9·"9t"·"9t1" 혼재 케이스 추가
-    - TDD(종결): 해당 항목 · local — red(`TypeError: '<' not supported ...` @ <commit>^) → green(326/326)
+    - red 먼저: `test_projects_sync_orca_issue762_5.py` 에 «새 경로(`out/cli/runtime/client.js`)만 있는 앱 번들» 사례 · `fpm-projects-sync --help`(·`-h`) 가 동기를 돌지 않고 usage 만 출력하는 사례
+    - ① `sh/orca-badge-rpc.js` 30행 경로 고정 → 신·구 두 경로 중 존재하는 것을 고른다(둘 다 없으면 시도한 경로·판 번호를 담은 실패 문구 — «판 번호를 보라»)
+    - ② `sh/fpm_orca_sync.py` `KNOWN_VERSIONS = ('1.4.258',)` 에 1.4.266 추가는 **실측(repo.list·repo.update·repo.reorder 응답 모양) 확인 뒤에만**. 확인이 안 되면 ①만 고치고 1.4.266 은 «대조만» 으로 두고 사유를 결과에 남긴다
+    - ③ `fpm-projects-sync` 인자 파싱: `--help`/`-h` 는 부작용 0 으로 usage 출력 후 종료
+    - 실기: 수정 뒤 대조 결과가 prj6 `orca-open --check`(현재 일치 23 · 불일치 1 = prj10 finfraHome 표장 미투영)와 같은 답인지 · 1.4.266 이 확인된 판이면 prj10 표장 투영까지
+    - 검증: 해당 테스트 + 기존 Orca·projects-sync 회귀 전건. 번들 사본(`plugins/fpm-core/`)에 같은 파일이 있으면 재동기 · drift 0
+    - 금지(야간 무인 조건): push·배포·태그·rm·reset --hard. 커밋은 `issue-tx.py commit --issues Issue772` 로 내 변경 경로만 — `Identity.md`·`Identity_map.htm` 제외
 
-## Issue484: prj1 MCP 서버 2종이 2026-07-28 무상태 스펙 미반영 — aoa-mq 는 `initialize` 를 세션 마커로 쓰고 있어 그대로 전환하면 깨진다 ✅ 완료 (<commit>, <commit>, prj3 <commit>)
-* 목적: prj20 f-claude-plugins 의 6개 MCP 서버는 무상태 스펙을 반영했으나(<commit>), prj1 이 소유한 [aoa-memory](mcp/aoa-memory/server.py)·[aoa-mq](mcp/aoa-mq/server.py) 는 미반영 상태다. 표준을 맞추되, aoa-mq 는 `initialize` 에 기능이 얹혀 있어 단순 복사가 회귀를 만든다 — 그 지점을 함께 처리한다.
+## Issue707: S4-c ⑤ Graph 주장 — M9a·M9b·M9c 표지 기반 재측정(P3-d·e 착지분)·v2 부칙 고정 (해결: 2026-11-22, commit: <commit>) ✅
+* 목적: plan S4-c — ⑤ Graph 주장의 근거 M9a·M9b·M9c 를 P3-d·e 착지 뒤 **표지 기반**으로 재측정하고, 미고정 지표(M9b·M9c)를 «v2 부칙» 으로 측정 전 고정한다
+* depends: Issue706
 * 구현 명세:
-    - 로직:
-        1. 두 `server.py` 의 `main()` 디스패처 맨 앞에 `server/discover` 분기 추가 — `supportedVersions: ["2026-07-28"]` · `ttlMs` · `cacheScope: "private"` · `capabilities` 반환
-        2. `tools/list` 결과에 `ttlMs`·`cacheScope` 추가
-        3. `tools/call` 결과에 `resultType: "complete"` 추가
-        4. `initialize` 분기는 **삭제하지 않는다** — 구 클라이언트 하위호환
-        5. **aoa-mq 전용**: `if method in ("initialize", "tools/call")` 를 `("server/discover", "initialize", "tools/call")` 로 확장. 이 항목이 빠지면 위 회귀가 그대로 발생한다
-    - 검증:
-        - 신 클라이언트 경로 — `server/discover` → `tools/list` 만으로 도구 목록 수신(`initialize` 미발생)
-        - 구 클라이언트 경로 — `initialize` → `notifications/initialized` → `tools/list` 정상 동작
-        - aoa-mq 마커 — `server/discover` 단독 수신 후 세션 활성 마커 파일의 mtime 이 갱신되는지 실측
-        - 두 서버의 기존 도구 호출 각 1건 이상이 `resultType` 추가 후에도 정상 응답하는지 확인
-    - 참조: prj20 f-claude-plugins `<commit>` (동일 변경의 선행 사례, 서버당 +19줄)
+    - 측정값·판정을 보고서와 벤치 문서 M9 행에 기록. 표지 부족이면 «⑤ 고유 능력» 문구 미사용 + H7 상신 항목
+    - TDD(종결): 해당 없음(코드 변경 없는 측정·문서 이슈) · local(host) — 측정기 회귀 `test_graph_bot_metrics_issue707.sh` 33/33 · `bash tdd/run-playlist.sh --changed` pass 33·fail 0 (2026-11-22)
 
-## Issue477: `_doc_base` gitignore 판정이 public/private 을 구분하지 않는다 — 백업 0 을 만든다 ✅ 완료 (<commit>, prj3 <commit>)
-* 목적: 규칙의 **근거는 유출 방지**인데 **판정은 origin 유무**다. private repo 는 유출 경로가 없는데도 ignore 되어, 원천자료가 **버전이력·원격백업 둘 다 없는** 상태로 남는다. 실피해 1건 실측
+## Issue771: hub 문서 헤더 세션 버튼이 Orca 세션에서도 VSCode 아이콘 — Orca 아이콘으로 표시하고 클릭하면 그 Orca 세션(채팅)으로 이동 (등록: 2026-11-20, 출처: 사용자 지시 2026-11-20 (캡처: Orca 브라우저 칸의 hub 문서 «열기» 버튼 → 해당 Orca 채팅 세션)) ✅ — 헤더 표시 완료 · 채팅 탭 포커스는 prj3#Issue1382 로 이관
+* 목적: Orca 세션이 만든 hub 문서의 헤더 세션 버튼이 VSCode 아이콘이 아니라 Orca 아이콘으로 보이고, 누르면 그 문서를 만든 Orca 세션(채팅 탭)이 열리게 한다
+* depends: Issue762_4
 * 구현 명세:
-    - **판정 축을 `origin 유무` → `origin 의 공개성`으로 좁힌다**: public/미확인 → ignore(현행 유지) · **private → 추적 허용**
-    - ⚠️ **반론을 함께 검토할 것 — 채택 전 결정 필요**:
-        - private → public 전환 시 이력에 원천자료가 남는다. 전환은 클릭 한 번이고 **되돌려도 이미 노출된 것은 회수 불가**다. 현행 보수적 판정은 이 시나리오를 막는다
-        - private 도 collaborator·조직 멤버에게는 열려 있다 — *"유출 0"* 이 아니라 *"유출면이 좁다"* 가 정확하다
-        - 따라서 **자동 판정보다 프로젝트별 명시 선언**(`.claude/` 에 `doc_base_tracking: allow|deny`)이 나을 수 있다. 판정을 코드가 추측하지 않고 사람이 적는다
-    - 어느 안이든 **백업 부재 자체는 별도 문제**다 — 정책을 안 고치더라도 원천자료의 백업 경로(별도 private repo·외부 백업)는 있어야 한다. aoa-mq 컨펌 항목이 그 결정을 묻고 있다
-    - 전 프로젝트 영향 조사 선행: `_doc_base/` 를 실사용하면서 origin 이 private 인 repo 가 몇 개인지 — prj9a 외에도 같은 상태가 있을 수 있다
+    - 원인 확정: md 셸 serve 경로가 `render_header` 에 넘기는 `editor`·`can_open` 이 세션 host(Issue762_2 의 host 칸)를 반영하는지 · Orca 세션 sid 의 `/open-session` 이 어디로 가는지(가짜 `orca` 로 인자 기록)
+    - red: Orca host 세션 sid → 헤더가 Orca 아이콘(`/editor-icon/orca.png`, 404 면 `HOST_FACE` 배지 폴백) + «Orca 에서 이 세션 열기» · 능력표 `open_session` 칸이 native 가 아니면 종전 규칙(아이콘만·앱 포커스) · VSCode/Zed 세션 헤더 불변(`test_session_button_issue542.py`·`test_host_caps_issue762_3.py` 유지)
+    - 표시는 `HOST_FACE` 단일 출처에서 — 에디터 한정 필터를 «세션 버튼 대상 호스트» 로 넓히되 `terminal` 처리 규칙을 정해 기록
+    - Orca 채팅 세션 열기: 어댑터가 채팅 세션(Orca native chat)을 지목해 여는지 확인 · 못 하면 사유를 서버 로그에 남기고 Orca 앱 포커스로 폴백 — 어댑터(`hooks/lib/orca-adapter.sh`)가 prj3 소유 번들 사본이면 고치지 말고 prj3 이슈로 넘긴다
+    - 검증: 회귀 전건 · 실기 — 이 세션(<commit>, Orca 채팅)의 hub 문서에서 버튼을 눌러 해당 채팅 탭이 앞으로 오는지
 
-## Issue481: prj3 tagcheck 게이트가 재현되지 않는다 — 설치 스크립트 부재 ✅ 완료 (<commit>, prj3 <commit>)
-* 목적: Issue478_3 이 prj3 에 이식한 `pre-commit` tagcheck 은 **그 머신에만 있다**. `.git/hooks/` 는 git 추적 밖이라, 다른 머신에서 clone 하면 게이트가 통째로 사라지고 아무 신호도 없다
-* depends: Issue478_3
+## Issue768: mq 판정 테스트 test_mq_judge_issue738_1 3건 선재 실패 — mq-judge-human-waiting(#177)·release-gate(#6, release-check 스테이지1) 연쇄: auto-closed JSON·_auto_closed 근거 note·판정 요약(human_waiting·auto_closed_count) (등록: 2026-11-17, 출처: Issue766 착수 재현(fbot-developer-issue589) · 2026-11-17) ✅
+* 목적: hub 의 «결정 대기» 집계 테스트(`plugins/fpm-core/services/hub/test_mq_judge_issue738_1.py`)가 3건 실패하는 원인을 확정해 고친다 — 같은 테스트가 재생목록 #177 `mq-judge-human-waiting` 과 release-check 스테이지1(→ #6 `release-gate`, `tdd/run-tdd.sh --only release`)에 물려 있어 둘이 함께 빨갛다
 * 구현 명세:
-    - prj3 에 `sh/install-precommit-tagcheck.sh` 신설 — prj1 원본의 마커 공존·멱등·shebang 뒤 삽입 방식을 그대로 따른다(바퀴를 다시 만들지 않는다)
-    - ⚠️ **타 repo 편집·커밋이라 사용자 승인 필수**([`~/.claude/rules/input-interpretation-rules.md`](.claude/rules/input-interpretation-rules.md)). prj3 세션에서 처리하는 편이 규칙상 자연스럽다
-    - 종결 조건: prj3 에서 hook 을 지운 뒤 설치 스크립트로 복원 → `python3 sh/precommit-tagcheck.py` rc=0 재현
+    - 원인 실측(왜 전에는 통과했나) → 판정·계약 단일 지점 통일. 검증: `bash tdd/run-playlist.sh --only mq-judge-human-waiting,release-gate` green
+    - [v] 원인 확정: 판정기 `auto-closed` 의 실시간 `--days 7` 창 vs 픽스처 `ack_ts=2026-11-08` 고정(9일 경과) — 시한폭탄. 격리·계약 변경 아님(prj3 무관)
+    - [v] red: 수정 전 `28 passed, 3 failed` · green: 픽스처 `ack_ts` 를 실행 시각 −1h 상대값으로 → `31 passed` · `tdd/run-playlist.sh --only mq-judge-human-waiting,release-gate` pass 2 · `--changed` pass 6
+    - [v] #6 release-gate 는 스테이지1 이 아니라 스테이지3(설치후 check) 일시 FAIL 1회 관찰 → 재실행 4회 green(재현 안 됨, 동시 세션 영향 추정)
+    - 커밋: <commit> · 진단 기록 `_doc_work/debug_TECH.md`
 
-## Issue480: sanitize 가 문서 속 마커 *예시* 를 실제 redaction 마커로 센다 — forward 통째 중단 ✅ 완료 (<commit>)
-* 목적: [`fpm-sanitize.sh`](scripts/fpm-sanitize.sh) 가 `grep -cF` 로 `<!-- fpm_private -->` 개수를 세는데, **그 마커를 설명하는 문서**의 백틱 인라인 코드까지 실제 마커로 센다. 불균형 판정 → fail-loud `exit 2` → `set -euo pipefail` 인 `do_forward` 가 그 자리에서 죽는다. **지금 미러 반출이 통째로 막혀 있다**
+## Issue767: hub 분해 도구 hub-patch-check 위반 2건 — hub-extract-tools(재생목록 #140) 선재 실패: open_handlers·ask 모듈 분리 뒤 테스트 재바인딩 패치(_open_cmd·load_registry)가 읽기에 닿지 않음 (등록: 2026-11-17, 출처: Issue766 착수 재현(fbot-developer-issue589) · 2026-11-17) ✅
+* 목적: 재생목록 #140 `hub-extract-tools`(`bash scripts/test_hub_extract_tools_issue696.sh`)의 마지막 단언 «실제 hub 테스트의 패치 지점 위반 0» 이 깨진 원인을 해소한다
 * 구현 명세:
-    - 후보 ① 마커 카운터가 백틱 인라인 코드(`` `<!-- fpm_private -->` ``)를 제외 ② sanitize 를 exclude 적용 **뒤**로 이동 ③ 문서에서 마커 예시를 백틱이 아닌 다른 표기로
-    - ⚠️ ②는 P3 가드(*"exclude 밖 파일에 private 블록"*)의 의미를 바꾼다 — 그 가드는 exclude 밖을 보는 것이 목적이라 순서를 옮기면 대상이 사라진다. ①이 가장 좁은 수정으로 보이나 **보안 게이트를 느슨하게 만드는 방향**이라 실측 후 확정
-    - 종결 조건: `bash scripts/test_mirror_install.sh` 11건 전건 PASS (현재 10 PASS / 1 FAIL)
+    - 위반 2건이 진짜 회귀(패치가 헛돎)인지 도구 기준선 문제인지 실측 → 수정. 검증: `bash scripts/test_hub_extract_tools_issue696.sh` ok · `bash tdd/run-playlist.sh --only hub-extract-tools` green
+    - 실측(원인): 위반 2건은 Issue762_4 가 추가한 `test_open_host_issue762_4.py` 의 재바인딩(`server._open_cmd`·`server.load_registry`). 진짜 회귀 아님 — `_open_cmd` 의 open_handlers 읽기 5곳(`_open_target`·`_open_editor_then_uri`/`_later`·`_file_manager_cmd`·`_focus_editor_cmd`)은 같은 테스트가 호출자(`_open_target`·`_open_editor_then_uri`·`_reveal_in_file_manager`·`_focus_editor_cmd`)를 패치해 가려지고, 패치가 닿아야 하는 server 핸들러 읽기는 server 안이라 유효. `load_registry` 는 `/open-simple-browser` 의 server 안 문서 레지스트리 조회용이고 ask 모듈 읽기는 단언 밖. 도구가 «다른 모듈의 읽기 존재» 만으로 위반 처리해 호출자 패치로 가려지는 경우를 표현할 수 없었음
+    - 수정: 도구에 `# hub-patch-ok: <이름> — <사유>` 면제 주석 도입(`scripts/hub-patch-check.py` — 사유 필수·선언 파일의 재바인딩에만·이름 단위·server 에 없는 이름은 면제 불가) + 762_4 테스트에 면제 2건(근거 주석 포함). 번들 `.fpm-integrity.json` 갱신(그 안의 `test_mq_judge_issue738_1.py` 해시는 동시 세션 Issue768 의 작업트리 변경분)
+    - TDD(종결): 해당 항목 · host(local) — red `scripts/test_hub_extract_tools_issue696.sh` 면제 단언 1 FAIL + «실제 hub 테스트 위반 0» FAIL(ok=28 fail=2) → green 30/30 · `hub-patch-check.py` 위반 0건(76종) · `tdd/run-playlist.sh --only hub-extract-tools` pass · `--changed` pass 3 · `test_open_host_issue762_4.py` 38/0
 
-## Issue482: 게이트 판정이 공허하다 — `expect: nonempty` 는 절대 실패하지 않는다 ✅ 완료 (<commit>)
-* 목적: `bundle-in-sync`·`i18n-parity` 는 `echo ok || echo DRIFT` 라 **양쪽 분기 모두** 비지 않은 값을 낸다. `nonempty` 판정에서 **원리적으로 상시 PASS** 다. 상시 통과는 진짜 실패를 묻는다
+## Issue766: 출고 3 OS 게이트가 run-remote.sh 재생목록 행을 포함하도록 배선 — 현재는 --changed/--only 를 줘야만 돌아 «3 OS 통과» 가 재생목록 테스트를 빼고 성립 (등록: 2026-11-17, 출처: Issue764 qa 판정 후속(fbotdisp-<commit>-<commit>) · 2026-11-17) ✅
+* 목적: 출고 때 «3 OS 통과» 주장이 재생목록(playlist.md) 행까지 포함하게 한다 — Issue764 는 원격 실행 경로만 열었고, 플래그 없는 기본 실행은 여전히 재생목록을 뺀다(테스트 ㉒ 가 그 계약을 고정)
 * 구현 명세:
-    - 지목된 2건만 `contains:ok` 로. 나머지 `nonempty` 는 **환경 사실 보고**형(플랫폼명·date 구현·case sensitivity)이라 판정이 아니라 기록이 목적 — 유지한다. `windows.yml` 주석이 이미 *"FAIL 대상이 아니라 기록 대상"* 이라 적고 있다
-    - ⚠️ **선행: 러너의 skip 인식**. `contains:ok` 로 좁히면 `skip(저작 머신 전용)` 출력이 FAIL 이 된다
+    - 출고 게이트가 원격 3 OS 실행에 재생목록 행을 싣는 방식을 정한다(`--changed --changed-range <직전 출고 태그>..<후보>` 기본 부착 또는 출고 전용 행 묶음 `--only`) — 결정은 `_doc_arch/fpm-release-test.md` 에 기록
+    - red: 출고 게이트 실행 경로가 재생목록 행을 원격에 넘기지 않음을 잡는 테스트 → 배선 → green
+    - 검증: jpc1 · host 결과의 `playlist-rows.tsv` 에 재생목록 행이 찍히는지 확인 · 플래그 없는 일반 `run-remote.sh` 계약(㉒)은 유지
 
-## Issue483: `release-check.sh` 샌드박스가 실 저장소를 오염시킨다 ✅ 완료 (<commit>)
-* 목적: 스테이지3 의 `uninstall.sh` 가 `HOME=$SBX` 로 돌아도 백업은 `${FPM_BACKUP_DIR:-<repo>/_doc_work/z_done}` 기본값을 타고 **실 저장소**로 나간다. 격리 HOME 인데 산출물은 밖에 쌓인다
-* 구현 명세: `sb()` 에 `FPM_BACKUP_DIR="$SBX/backup"` 을 얹는다. uninstall 호출은 전부 `sb()` 경유라 지점이 하나다
-
-## Issue478: release 라인 검수 게이트가 없다 — 안정화 브랜치가 그대로 미러로 나간다 ✅ 완료 (<commit>, <commit>, <commit>, prj3 <commit>)
-* 목적: `release/{X.Y}` 라인을 실운용(0.8.0·0.8.1·0.8.3)하면서도 **검수가 언제 도는가**가 정의되지 않았다. 그 결과 ① 안정화 중인 코드가 매 커밋 공개 미러로 반출되고 ② 만들어 둔 통합 검증 게이트는 한 번도 돌지 않는다. 게이트를 **전이(커밋·반출·병합·출고) 4지점**에 배선한다
+## Issue762: 호스트 계약 — fpm 을 Orca 와 함께 쓰는 장기 설계 (호스트 판정 단일 지점 · 능력표 · Orca 어댑터 · 위임 계약 분리 · 핀봇 경계) (해결: 2026-11-17, commit: <commit>, <commit>, <commit>, <commit>, <commit>, <commit>, <commit>) ✅
+* 목적: Orca 를 경쟁 상대가 아니라 **호스트**(사람이 세션을 보는 장소)로 재분류하고, fpm 의 고유 축(원장 · 완료 계약 · 이슈 · mq · 프로젝트 명부)이 어느 호스트에서든 같게 돌도록 호스트 계약을 짓는다 — Orca 세션에서 누른 버튼이 VSCode 를 띄우고, Orca 창으로 맡긴 일에서 완료 계약이 빠지는 것을 없앤다
 * 구현 명세:
-    - **판정 한 줄**: *"게이트는 브랜치가 아니라 전이에 붙는다."* 브랜치가 늘어도 게이트 수는 늘지 않는다
-    - **신설 자산은 `tdd/cases/release.yml` 하나** — `run-tdd.sh`·`release-check.sh`·브랜치 가드 셋은 이미 있다. 나머지는 전부 배선 문제다
-    - 사용자 결정(2026-09-05): ① `release` 를 **정식 브랜치로 승격** ② G3 는 **enforce + 수동 사인오프 분리**
-    - 서브 이슈 4건으로 분리. **478_1 이 최우선** — 유출이 진행 중이다
+    - 서브 이슈 9개(Issue762_1 ~ _9)로 진행 — _9 는 _7 의 Windows 검증에서 나왔다(2026-11-16). 순서 · 검증은 plan «절차», 진행 상태는 task
+    - _9 는 2026-11-16 사용자 지시로 본 이슈 범위에서 뺐다 — 향후 Orca 업데이트 뒤 host 와 한 번에 처리(⏸️ 보류). 762 종결 조건에 들지 않는다
+    - 번들 편입(매니페스트 선언 · 재동기)은 그 부품을 처음 쓰는 서브 이슈의 첫 걸음이다(_2 판정기 · _3 능력표 · _4 어댑터 · _8 계약 명령). Issue762_7 은 마지막 drift 0 확인만 한다
+    - 완료 조건: 환경 신호를 직접 읽는 파일이 판정기 · Orca 어댑터 둘뿐(재현 grep) · Orca 세션에서 열기 4항이 Orca 로 감(실기) · Orca 창 위임 1건이 완료 hash 로 회수됨 · 판정기 · 능력표 · 계약 명령 3 OS PASS · Orca 없는 기기에서 기존 회귀 전건 통과
+    - 출고 라인 배정 · 출고는 사람 결정
 
-## Issue479: 무결성 매니페스트가 번들 변경을 따라가지 못한다 — 저작 머신 `check.sh` 상시 FAIL ✅ 완료 (<commit>, <commit>)
-* 목적: `plugins/fpm-core/.fpm-integrity.json` 재생성이 `deploy`·`forward` 경로에만 배선돼 있어, **번들만 고치고 커밋하는 경로**가 매니페스트를 stale 로 남긴다. 그 결과 `sh/check.sh` 가 상시 FAIL 이고, **상시 FAIL 은 진짜 변조를 묻는다**
-* depends: Issue478_2
+## Issue762_1: 방침 개정 — Orca 를 «경쟁» 에서 «호스트» 로 (결정 기록 · 정체성 · 경쟁 비교 · 출고 게이트의 접점 감시 · 에디터 추상화 문서 rename · 방향 메모) (해결: 2026-11-16, commit: <commit>, <commit>) ✅
+* 목적: 2026-11-15 사용자 결정(경쟁 → 장소 재분류)을 방침 문서에 반영해 설계 · 출고 판단이 옛 전제(Orca 추월 감시)로 돌아가지 않게 한다
 * 구현 명세:
-    - **선행 조건**: 번들 표류 먼저 해소해야 한다 — `bash scripts/fpm-bundle-sync.sh --check` 가 현재 `plugins/fpm-core/commands/fpm-hub.md` 1건 DRIFT(prj3 Issue529 in-flight). 표류 상태에서 매니페스트를 재생성하면 **표류를 그대로 봉인**한다. 순서는 `bundle-sync → gen-integrity-manifest → 커밋` 이다
-    - 근본 원인 제거: 재생성 시점을 배포 경로에만 두지 말고 **번들이 바뀌는 지점**에 붙인다. 후보 ① `fpm-bundle-sync.sh` 말미에서 재생성 ② `pre-commit` 에 매니페스트 drift 검사 추가(prj1 은 이미 scar-manifest drift hook 보유 — 같은 계열)
-    - ②는 G1 게이트 강화이자 **커밋 시점 차단**이라 재발 자체를 없앤다. ①만 하면 손으로 번들을 고치는 경로가 남는다. 실측 후 선택
-    - ⚠️ 이 이슈를 닫기 전에는 `bash tdd/run-tdd.sh --only release` 가 FAIL 이므로 **출고(G4)가 막힌다**. 우회는 `FPM_SKIP_RELEASE_GATE=1` 이지만 그것은 무결성 결손을 안고 나가는 것이다
+    - `_doc_arch/decisions.md` 새 절 «Orca 는 경쟁 상대가 아니라 호스트다 (2026-11-15)»(근거 · 적용 · 되돌릴 조건) + 옛 절 «Orca 는 실측 비교 대상에서 뺀다» 대체됨 표시 · 본 파일 🤔 결정사항 표의 Orca 행 교체
+    - `fpm-identity.md`(계보 평가 틀에서 Orca 제외 · «호스트» 문단) · `fpm-competitive-benchmark.md`(«실행 계층 경쟁» Orca 행 → 호스트 표) · `fpm-release-gate.md`(추월 감시는 Claude Code 네이티브에만, Orca 는 **접점 감시** — 출고를 막지 않는 사인오프 기록)
+    - `editor-abstraction-design.md` 머리에 «호스트 계약의 열기 면» + `-design` 접미사 제거(rename 절차 5단계 · 참조 갱신) · 방향 메모(세션 기억) 문구 교체
+    - 검증: 링크 실재 대조 죽은 링크 0 · 표 정렬 검사 · `selection.py verify-need --kind design` 판정에 따라 `codex-arch-checker`
+
+## Issue762_2: hub 서버가 세션 기록의 host 칸을 읽는다 — 옛 hook 세션과 혼재 허용 · Orca 출처 표시 (해결: 2026-11-16, commit: <commit>) ✅
+* 목적: 서버가 호스트를 스스로 판정하지 않고 등록 때 정해진 값을 조회만 하게 한다 — hub 가 Orca 세션을 Orca 로 표시한다
+* depends: prj3#Issue1372_1
+* 구현 명세:
+    - 첫 걸음: 판정기 · 바뀐 세션 등록 hook 을 `data/scar-manifest.yml` 에 선언하고 `scripts/fpm-bundle-sync.sh` 재동기(매니페스트는 hook 을 파일 단위로 나열한다)
+    - red: `host` 칸이 있는 세션 · 없는 세션 · 둘이 섞인 목록에서 출처가 맞게 갈린다 — `plugins/fpm-core/services/hub/` 에 테스트 신설. «서버 코드에 Orca 환경 변수 직접 읽기 0» 은 지금도 참이라 red 가 아니라 회귀 가드로 둔다
+    - 세션 기록 읽기를 함수 하나로 모은다 · 세션 출처 표시에 `orca`(이름 · 배지) 추가
+    - 검증: 기존 hub 회귀 전건 통과 · 운영 hub 재기동 뒤 Orca 세션 표시 화면 확인
+
+## Issue762_3: hub 서버가 호스트 능력표를 읽는다 — 에디터별 상수를 능력표의 열기 면으로 이관 (해결: 2026-11-16, commit: <commit>, <commit>) ✅
+* 목적: 호스트마다 «할 수 있는 것 · 대신하는 것 · 못 하는 것» 을 서버 코드의 흩어진 상수가 아니라 능력표 한 곳에서 읽게 한다
+* depends: prj3#Issue1372_2
+* 구현 명세:
+    - 첫 걸음: 능력표 파일 · 읽기 함수를 `data/scar-manifest.yml` 에 선언하고 재동기
+    - red: 능력표 값과 화면의 버튼 유무가 일치한다 · 능력표가 없을 때 기존 화면과 같다
+    - 능력표 읽기 함수 하나(부재 시 지금 상수로 폴백 + 사유 기록) · `md_shell.py` `_EDITOR_META` 등 에디터별 상수(앱 이름 · 실행 파일 · 세션 열기 가능 여부 · 배지)를 «열기 면» 으로 이관
+    - 에디터 어댑터 문서(`_doc_arch/editor-abstraction-design.md`)의 «에디터 능력 매트릭스»(지원 · 대체 · 미지원)를 능력표로 옮기고 어휘를 `native` · `fallback` · `none` 으로 맞춘다
+    - 검증: 기존 hub 회귀 전건 통과
+
+## Issue762_4: 열기 분기 네 자리를 세션 호스트로 가른다 — 문서 주소 열기의 Orca 분기 이관 · 파일 열기 주소에 세션 식별자 싣기 (해결: 2026-11-16, commit: <commit>, <commit>, <commit>) ✅
+* 목적: Orca 세션에서 누른 세션 버튼 · 파일 링크 · 프로젝트 열기 · 문서 주소가 VSCode 가 아니라 Orca 로 가게 한다 — 메모리 부담을 되돌리는 «VSCode 로 열림» 을 없앤다
+* depends: Issue762_2, Issue762_3, prj3#Issue1372_3
+* 구현 명세:
+    - 첫 걸음: Orca 어댑터 lib 를 `data/scar-manifest.yml` 에 선언하고 재동기
+    - red: 호스트별 열기 경로 표(인자를 받아 적는 가짜 `orca` 로 확인) · Orca 실패 시 대체 경로 · `sid` 없는 문서는 기본 에디터 · Issue758 회귀 14건 유지
+    - `server.py` 열기 핸들러(`_handle_open_session` · `_handle_open_local` · `_handle_open_project` · `_handle_open_prj` · `_handle_open_simple_browser`)를 세션 호스트 + 능력표 칸(`native` → 어댑터, `fallback` → 적힌 경로)으로 분기. `open_handlers.py` 는 에디터 어댑터 헬퍼
+    - 기존 `/open-local` 주소에 문서의 `sid` 를 실어 세션의 호스트로 연다(이미 써 둔 문서는 고치지 않는다)
+    - `fpm-browser-open.sh` 의 Orca 분기를 어댑터 호출로 교체(동작 불변) · 환경 변수 직접 읽기를 **판정기 호출**(세션별 캐시)로 교체 — hub 가 꺼져 있으면 세션 기록이 없다
+    - 원격 열람은 엔드포인트마다 다르다 — `/open-local` 은 `_client_is_self` 게이트라 원격이면 403, `/open-prj` · `/open-session` 은 `_ip_allowed` 게이트 + 원격이면 클라이언트 쪽 URI 를 돌려준다. 원격 클라이언트가 Orca 세션을 열 때의 동작은 착수 때 정한다(plan Q8 · Q10)
+    - 검증: Orca 세션 실기 확인 4항 · VSCode/Zed 세션 기존 동작 불변
+
+## Issue762_5: 표장 투영 — Projects.md 의 색 · 이모지 · 순서를 Orca 사이드바로 (fpm-projects-sync 의 쓰는 대상 추가 · 판 가드) (해결: 2026-11-16, commit: <commit>, <commit>) ✅
+* 목적: prj6 로컬 스킬이 손으로 하던 Orca 표장 맞추기를 프로젝트 동기 도구의 대상 하나로 옮겨 VSCode · Zed · iTerm 과 같이 저절로 맞게 한다
+* depends: prj3#Issue1372_2
+* 구현 명세:
+    - red: 확인된 Orca 판에서의 호출 문장 · 미확인 판에서는 쓰지 않고 대조 결과만 보고 · Orca 실패가 다른 대상의 동기를 막지 않음 · 실패가 동기 결과에 적힘 — 지금 `scripts/test_projects_sync_*` 는 JSONC 하나뿐이라 Orca 테스트를 신설한다
+    - `sh/fpm-projects-sync` 에 쓰는 대상 «Orca» 를 모듈로 분리해 추가 · 판 가드. 대상 선택은 기존 `data/editor.yml` `enabled_editors` 모델을 따르고, `--index-only` 에서는 Orca 를 건너뛴다
+    - 검증: host 에서 색 · 이모지 · 순서 실기 확인
+
+## Issue762_6: worktree 경계 양방향 — fpm 격리 worktree 를 Orca 사이드바에 보이기 · worktree 폴더의 세션을 본 프로젝트로 묶기 (해결: 2026-11-16, commit: <commit>, <commit>, <commit>) ✅
+* 목적: worktree 를 만드는 쪽은 fpm 으로 두되, Orca 에서 보이고 hub 가 알아보게 한다
+* depends: Issue762_2
+* 구현 명세:
+    - red: worktree 폴더의 세션이 본 프로젝트에 묶인다 · worktree 가 아닌 미등록 폴더는 지금처럼 미등록 · git 이 없는 폴더에서 오류 없이 넘어간다
+    - 세션 작업 폴더가 등록 프로젝트의 git worktree 인지 `git worktree list` 로 판정해 묶는다(Orca 가 만든 것 · Claude Code 가 만든 것 구분 없음) · 보이기 설정 키 하나
+    - 검증: 실기 확인 결과를 `_doc_arch/host-contract.md` «worktree 경계» 에 반영(검증 필요 마커 해소)
+
+## Issue762_7: 번들 drift 0 · 3 OS 통과 · 실기 확인 · 접점 감시 첫 사인오프 (해결: 2026-11-17, commit: <commit>, <commit>, <commit>, <commit>, <commit>) ✅
+* 목적: prj3 · `~/.bin` 에서 지은 부품이 번들에 빠짐없이 실려 번들 사용자도 같은 동작을 받는지, 호스트 무관 부품이 세 OS 에서 도는지 마지막으로 확인한다
+* depends: Issue762_1, Issue762_4, Issue762_5, Issue762_6, Issue762_8, prj3#Issue1372_5, prj3#Issue1372_7
+* 구현 명세:
+    - `scripts/fpm-bundle-sync.sh` 로 drift 0 확인(신규 파일 판정기 · 능력표 · Orca 어댑터 · 표식 hook · 계약 명령이 모두 선언돼 있음)
+    - 판정기 · 능력표 · 계약 명령 테스트를 재생목록(`tdd/playlist.md`)에 올리고 macOS · Linux · Windows PASS(원격은 `tdd/run-remote.sh` 증거 경로) · 재현 grep 으로 환경 신호 직접 읽는 파일이 판정기 · 어댑터 둘뿐임을 확인
+    - 출고 점검표에 실기 확인 항목(Orca 탭 · 창 전환 · 위임 1건 회수) 추가 · 접점 감시 첫 사인오프(기준 판 Orca 1.4.258 의 명령 · 환경 변수 · 표장 내부 호출 목록)
+    - 설계 문서의 미해결 마커를 구현 파일 링크로 교체 · `codex-completion-auditor`
+
+## Issue762_8: 위임 계약의 prj1 접점 — 기동자 handoff · 지시문 표식 hook 등록 · 계약 명령 번들 편입 (해결: 2026-11-16, commit: <commit>) ✅
+* 목적: Orca 창으로 맡긴 몸체를 hub 가 «위임받은 몸체» 로 알아보게 하고, prj3 에서 지은 계약 명령 · 표식 hook 이 번들 사용자에게도 실리게 한다
+* depends: prj3#Issue1372_4
+* 구현 명세:
+    - 첫 걸음: 계약 명령 · 표식 hook 을 `data/scar-manifest.yml` 에 선언하고 재동기
+    - red: 표식이 있는 첫 지시 → 기동자 `handoff` · 표식이 없는 첫 지시 → 지금 값 그대로 · 옛 세션(기동자 칸 없음)에서 오류 없음
+    - `_CANONICAL_LAUNCHERS` 에 `handoff` 추가 · hub 화면의 기동자 표시 · `hooks.json` 에 표식 hook 등록
+    - 검증: 기존 hub 회귀 전건 통과 · Orca 창으로 맡긴 몸체가 hub 에 `handoff` 로 표시되는지 실기 확인
+
+## Issue764: tdd/run-remote.sh 가 재생목록 행(playlist.md)을 원격에서 돌리지 않음 — 3 OS 검증 누락 (등록: 2026-11-16, 출처: Issue762_7 jpc1 재확인(qa fbotdisp-<commit>-<commit>)) ✅
+* 목적: 원격 3 OS 검증이 재생목록에만 있는 테스트까지 돌게 해, «3 OS 통과» 주장이 실제로 그 테스트를 포함하게 한다
+* 구현 명세:
+    - red: 재생목록 전용 행 1개를 원격 실행 결과에서 찾는 테스트 — 지금은 빠져 실패
+    - `run-remote.sh` 에 재생목록 행(`--only`/`--changed` 대응)을 원격에서 돌리는 경로 추가 · 결과를 `tdd/results/remote-*` 에 같은 형식으로
+    - 검증: jpc1 · host 에서 189 행이 원격 결과에 잡힘
+
+## Issue763: Windows(jpc1) 에서 scn-topics-ui · scn-job-subscribe 가 빈 출력으로 rc=1 (등록: 2026-11-16, 출처: Issue762_7 jpc1 재확인(qa fbotdisp-<commit>-<commit>)) ✅
+* 목적: Windows 에서만 실패하는 두 시나리오의 원인을 밝혀 원격 러너 결과를 green 으로 되돌린다
+* 구현 명세:
+    - 진단: jpc1 에서 두 테스트를 출력 포착(stderr 포함)으로 재실행 — 원격 임시 폴더는 만들기 전 경로 보고 · 끝나면 삭제
+    - 원인별 red → 수정 → jpc1 재실행 green · host 회귀 통과
+
+## Issue757: hub ⏳ 응답 대기 칩 오발화 — 묻는 것 없는 idle_prompt Notification(터미널·Orca)을 R2 가 응답 정체로 판정 (해결: 2026-11-15, commit: <commit>, ~/.bin <commit>) ✅
+* 목적: hub 헤더 ⏳ «응답 N분 대기, 요청 필요» 칩이 ask 가 없는 터미널·Orca 세션에 뜨는 오알림 제거 (사용자 신고 2026-11-14 — common 316분·fBoard·fGoogleSheet·fSnippet 101분, 전부 origin=terminal)
+* 구현 명세:
+    - 서버: `_feed_is_response_wait()` 판정 단일 지점 — AskUserQuestion 은 대기, Notification 은 `IMPORTANT_WAIT_NOTIFICATION_TYPES`(permission_prompt·elicitation_dialog·elicitation_url_dialog·agent_needs_input)만 대기, 타입 없음·idle_prompt 는 유휴. `/hook-event` 가 `notification_type` 을 피드 항목에 보존
+    - 생산 짝(`~/.bin` 별도 repo, 2026-11-15 사용자 승인): `feed()` 에 `notification_type` 동봉(있을 때만) — 없으면 permission_prompt 대기도 칩이 안 뜬다(오알림보다 안전한 쪽으로 기움)
+    - 검증: `test_important_wait_type_issue757.py` red 6 → 11/11 · Issue486 테스트 9/9 · 운영 hub 재기동 후 `/boards` important_events 0건
+    - 결과(2026-11-15): 서버 <commit> · 생산 짝 ~/.bin <commit>(push 안 함)
+    - 실측: Issue757 11/11 · Issue486 9/9 재실행 통과 · 운영 hub 기동(21:27:04)이 server.py 최종 수정(21:27:01) 이후 → 수정본 가동, `/boards` important_events 0 · 생산 짝 jq 추출 검사 red 3 → 5/5 · 실 hook E2E(idle_prompt) → `data/hub/hook-feed.json` 항목에 notification_type 보존
+
+## Issue758: hub 문서를 Orca 세션에서는 프로젝트별 오른쪽 브라우저 칸의 탭으로 연다 — fpm-browser-open.sh Orca 분기 (해결: 2026-11-15, commit: <commit>) ✅
+* 목적: Orca 터미널 세션에서 hub 문서·질문 폼이 외부 Firefox 로 따로 뜨는 대신, 그 프로젝트(Orca worktree)의 오른쪽 브라우저 칸에 탭으로 열리게 한다
+* 구현 명세:
+    - 판정 `ORCA_WORKTREE_ID` 존재 + `orca`·`python3` 있음 + `FPM_OPEN_NO_ORCA≠1` (`TERM_PROGRAM` 은 tmux 가 덮어써 판정에 안 씀)
+    - 같은 URL 탭 → `tab switch --page` · 브라우저 탭 있음 → `tab create --url` · 없음 → `tab create --url --split right` · 실패는 종전 경로 폴백(fail-open)
+    - `/live-route`(Issue532) 판정 뒤·`-a none` 종료 뒤에 둬서 기존 규칙을 그대로 따른다
+    - 검증: `scripts/test_browser_open_orca_issue758.sh` red 5 → 14/14 · 실 Orca E2E(첫 호출 칸 신설, 재호출 같은 탭 재사용 — 탭 1개 유지) · `.fpm-integrity.json` 재생성 --check OK · playlist #184
+
+## Issue760: howTo 결과 폴더 이관 — _howTo/ → _doc_base/howto/ 한 커밋(폴더 이동·공개 정책 _howTo 제거·INSTALL 링크 14건·옛 참조 정합) (prj6 howTo 통일 Q1·Q11) (등록: 2026-11-15, 출처: prj7#Issue133 Q1·Q11 — 사용자 결정 2026-11-15(prj6 세션), prj1#Issue759 후속) ✅
+* 목적: 전 prj howTo 결과 폴더를 `_doc_base/howto/{이름}/` 로 통일하는 결정(prj7#Issue133 Q1)에 따라 prj1 `_howTo/`(fpm-install-mac·win 2건)를 옮기고, 공개 미러에서 설치 이미지가 깨지지 않게 정책·설치 문서를 **한 커밋**으로 맞춘다
+* 구현 명세:
+    - 이동: `python3 ~/.claude/skills/howto/scripts/migrate-howto.py`(prj3 <commit>) — 사본 `/tmp/howto-backup-1-<commit>/`(156파일·100908KB·diff -r 동일) 확보 뒤 `--apply` · 구조 변환 `img/NN_x-annot.png` → `out/v1_{날짜}/NN_x-annot_v1.png`, `_work/{steps,readme}.yml` → `design/`
+    - 정책: `mirror_dir_allow` `_howTo` 제거 · `mirror_path_allow` 주석 갱신 · `scripts/test_mirror_path_allow_issue759.sh` E절 단언을 «이관 후 상태» 로 교체
+    - 문서: `INSTALL_mac_ko.md`·`INSTALL_win_ko.md` 링크 14곳을 새 경로(`_doc_base/howto/…/out/v1_…/…_v1.png`·`README.md`)로
+    - 검증: 테스트 3종(mirror_path_allow·publish_gates·policy_crlf) · 실 정책 dry-run 미러에서 `_doc_base/howto/` 만 열림·설치 문서 링크 14곳 해석
+    - 범위 밖: push·공개 미러 게시·배포 · 빈 `_howTo/` 루트 삭제(rm 금지 — 보고만)
+
+## Issue759: 공개 정책 하위 경로 허용(mirror_path_allow) — _doc_base/howto 만 공개 미러에 여는 가산 변경 (prj6 howTo 통일 Q11) (등록: 2026-11-15, 출처: prj6 세션 사용자 결정 2026-11-15 (cg-howto-unify_plan Q11)) ✅
+* 목적: 전 prj 의 howTo 결과 폴더가 `_doc_base/howto/{이름}/` 로 통일되는 결정(prj6, 2026-11-15 Q1)에 맞춰, 공개 미러가 `_doc_base/` 전체는 계속 닫고 `_doc_base/howto/` 하나만 열 수 있게 한다 — prj1 `_howTo/` 이관(별도 커밋) 전에 «정책·도구» 를 가산으로 먼저 깐다
+* 구현 명세:
+    - 정책 신규 선택 키 `mirror_path_allow[]`(슬래시 구분 상대 경로) — 실 정책에 `_doc_base/howto` 1건
+    - `fpm-policy-lib.sh` `_path_allow_filters`: 허용 경로의 조상을 anchored `--include`(`/_doc_base/` `/_doc_base/howto/`)로 열고 조상의 나머지 직계 자식을 anchored `--exclude`(`/_doc_base/*`)로 닫아 EXCLUDES **맨 앞**에 붙인다(rsync 첫 일치 우선). 허용 경로 안쪽은 일반 exclude 가 그대로 적용. 선행 `/`·`..`·글롭·빈 항목은 fail-loud
+    - `fpm-dir-gate.sh`: 허용 경로의 최상위 디렉토리는 «부분 허용» — 허용 경로(와 조상) 밖 항목(파일 포함)이 섞이면 차단(exclude 가 깨져도 내부 분석자료가 새지 않는 2중 방어). `mirror_path_allow` 가 없으면 종전 동작
+    - 설계 SSOT `_doc_arch/publishable-policy.md` 스키마·게이트 표·이력 갱신
+    - 검증: `scripts/test_mirror_path_allow_issue759.sh` red 6 → 29/29(fixture 정책 + 실 정책 · yq 경로·python3 fallback 둘 다) · 기존 `test_publish_gates.sh` 18/18·`test_policy_crlf_issue692.sh` 14/14 무회귀 · 실 정책 dry-run(작업 복사본에 `_doc_base` 실물 + 가짜 howto 주입): `_doc_base` 파일 14 → 미러 3(howto 만), dir-gate rc=0, 분석자료 혼입 시 rc=1 · playlist #185
+    - 범위 밖(별도 커밋 — 이관 커밋에 묶는다): `_howTo/` → `_doc_base/howto/` 이동 · 정책 `mirror_dir_allow` `_howTo` 제거 · INSTALL_mac_ko·INSTALL_win_ko 링크 14건 갱신 · 공개 미러 push 는 하지 않는다
+
+## Issue756: 상시 룰 개명 동기 — opus-4-8-execution-rules → execution-rules (prj3#Issue1354) (등록: 2026-11-14, 출처: prj3#Issue1354 (prj3 rename 커밋 <commit>, 사용자 승인 «prj1 까지»)) ✅
+* 목적: prj3 가 상시 룰 파일명에서 모델 버전을 뺐으므로(`rules/opus-4-8-execution-rules.md` → `rules/execution-rules.md`) prj1 의 배포 매니페스트·평면 사본·fpm-core 번들·살아 있는 문서 참조를 새 이름으로 맞춘다
+* depends: prj3#Issue1354
+
+## Issue755: fbot-bootstrap 재설치 후 머신 총괄 핀봇 0명 — 머신 매핑 기반 멱등 등재 (해결: 2026-11-14, commit: <commit>) ✅
+* 목적: 2026-11-14 실측 — host·host 은 재설치 때마다 `~/.claude/data/aoa/registry.db` 가 빈 스키마로 다시 생겨 `bot` 0행(총괄 없음). `sh/fbot-bootstrap.sh` 는 스키마·정책만 만들고 총괄을 등재하지 않으며, 머신→개체명 대응은 문서 표(prj3 `fbot-arch/01-terms-org.md`)에만 있어 기계가 읽을 곳이 없다. 총괄 조회(`resolve_bot_id`)는 0건 fail-loud
+* 구현 명세:
+    - `sh/fbot-bootstrap.sh` 5단계 «총괄 개체 seed»: 매핑 `${FBOT_MACHINES_FILE:-~/.config/fpm/fbot-machines.txt}` 의 `<host> <bot_id> <호칭>` 행(호스트 = `FBOT_MACHINE` 또는 `hostname -s`, fbot-outbox `this_machine()` 과 같은 판정)
+    - 원장에 상비 총괄(role=chief·parent NULL) 0명 + 매핑 있음 → `fbot-state.py register --role chief --state checkout` · 같은 id 이미 있음 → no-op · 다른 id 가 있음 → 경고만(갈림, 무변경) · 매핑 없음 → 경고(설치는 rc 0 유지)
+    - 검증: `scripts/test_bootstrap_chief_seed_issue755.sh`(TDD red 먼저) + 기존 `test_bootstrap_policy_shadow_issue576.sh` 회귀 · `tdd/playlist.md` 등재
+
+## Issue754: hub /mq 묶음 보기 — 묶음 안 항목 행 들여쓰기 (등록: 2026-11-14, 출처: 사용자 지시 2026-11-14 (캡처: 리마인드·예약·대기·오래됨 행이 머리와 같은 열)) ✅
+* 목적: /mq «할 일 묶음» 보기에서 박스 그루핑은 됐지만 항목 행 체크박스(좌측 .7rem)가 묶음 머리 ▾ 와 같은 열이라 머리·항목 위계가 안 읽힌다 — 항목 행을 한 단계 들여쓴다
+* 구현 명세:
+    - 검증: `node plugins/fpm-core/services/hub/test_mq_group_indent_issue754.js` — 2026.11.14 red(3/3 실패: margin 부재) → 3/3 · 재생목록 181 `mq-group-indent` · 회귀 702(49/49)·703(19/19) 통과
+    - 실측: hub 재기동(launchd kickstart, PID 1028→46159, healthz·/mq·/hub 200) 후 ego-browser — 머리 체크박스 x 53.8px · 행 체크박스 x 74.6px
+
+## Issue753: Projects.csv 프로젝트 운영 속성 장부 신설 — 선언 속성 9종·정렬 포매터·선언↔실태 대조 + 프로젝트 추가·삭제·속성 변경 전 경로 배선 (등록: 2026-11-12, 출처: 사용자 지시 2026-11-12 (세션 <commit> 속성 설계 논의)) ✅
+* 목적: 프로젝트별 운영 속성을 `Projects.md` 각주 산문에서 꺼내 기계가 읽는 장부 `Projects.csv`(폭 정렬·텍스트로도 읽힘)로 모으고, **프로젝트 추가·삭제·운영 중 속성 변경** 세 경로가 전부 이 장부를 거치게 한다
+* 구현 명세:
+    - **장부** — 루트 `Projects.csv`. 컬럼 `id, name, kind, life, request, tdd, index, remote, release, license, parent`. 값은 **ASCII enum 만**(한글·이모지는 2칸 폭이라 정렬이 깨진다) · 미정은 `?` · 해당 없음은 `-`. `name` 은 읽기용 사본이며 정본은 `Projects.md`
+    - **스키마** — `data/projects-attr-schema.yml`: 컬럼별 enum·기본값·`kind` 별 기본값(ex) `content` → `tdd=na`)·파생 대조 규칙. enum 을 코드에 박지 않는다(prj6 기준 문서가 이 파일을 가리킨다)
+    - **도구 `sh/projects-attr`**(단일 진입점, `$FPM_BASE` 기반) — `get <id> [col]` · `set <id> <col>=<val>…`(스키마 검증·잠금·재정렬) · `add <id>`(kind 기본값으로 행 생성) · `rm <id>` · `list --where col=val`(fanout·`/git-status` 필터용) · `fmt`(폭 재정렬, 멱등) · `check`. 파서는 셀 양끝 trim. 직접 편집해도 `fmt`+`check` 로 수렴
+    - **선언↔실태 대조 `check`**(`doc-base-check.sh` 방식, 읽기 전용) — `request=Y`↔`Request.md` 유무 · `tdd=have|new`↔`tdd/` · `index=graphify`↔`graphify-out/` · `remote=-`↔`git remote` · `parent`↔경로 포함 관계·id 접미 · `Projects.md` 행 집합과 id·name 일치(고아 행·누락 행). `?` 잔존은 WARN
+    - **3경로 배선** — ① 추가: `fpm-pm-new`(pm 스킬)가 스캐폴드 뒤 `projects-attr add`, `request=Y` 일 때만 `Request.md` 생성 ② 삭제: `pm-del` 이 `rm` 또는 `life=archive`(판정은 prj6#Issue50) ③ 변경: `pm-update` 와 번호 교환·rename 절차(Issue303·528 선례)가 `set`/id 갱신. `fpm-projects-sync` 끝에 `check` 를 [4/4] 로 추가 → **확정**(2026-11-12): 삭제는 3모드 모두 `rm`(prj6 §3 폐기 — 명부에 남길 땐 `pm-del` 없이 `set life=archived --approved`) · rename 은 `fmt`(name 사본 갱신) · 번호 변경·교환은 신설 `mv <old> <new>`(parent 참조 동반) · sync 는 `[attr]` 단계(rc 무영향). 절차 정본 pm 스킬 «운영 속성 장부 배선»
+    - **이관** — `Projects.md` 의 `tdd`·`license` 컬럼과 각주 3종(llm wiki 2줄·포함 관계 블록)을 csv 로 옮기고 원문 삭제. 착수 전 소비처 전수 조사(`Projects.md` 를 읽는 SCAR·스크립트 22개 중 해당 컬럼 파싱처)·`Projects_map` 생성기 영향 확인
+    - **공개 정책** — `data/publishable-policy.yml` 에 `Projects.csv` 를 `Projects.md` 와 같은 비공개 분류로 등재, 공개 미러(prj3a)에는 예제 csv 만. `sh/projects-attr`·스키마는 공개 대상
+    - **설계 문서** — `_doc_arch/projects-attr.md` 신규(채택 기준·제외 목록·컬럼 추가 절차), `CLAUDE.md` «프로젝트 추가/변경» 절에 1줄
+    - **짝 문서 포인터**(2026-11-12 사용자 지적) — `tdd`·`license` 를 빼면 `Projects.md` 독자가 속성을 어디서 찾을지 잃는다. ① `Projects.md` «# Info» 와 «📋 프로젝트» 표 바로 위에 «운영 속성 정본 = [Projects.csv](Projects.csv)» 1줄(역으로 csv 는 이름·경로 정본이 `Projects.md` 임을 스키마 주석에) ② 공개 템플릿 `Projects_org.md` 에도 같은 1줄 — 가리키는 대상은 예제 `Projects_org.csv` ③ 설치 짝 등재: `data/install_manifest.sh` `FPM_ORG_FILES` 와 `data/scar-manifest.yml` `org_files` 에 `Projects.csv:Projects_org.csv` 추가(부재 시 복사 — `Projects.md` 와 같은 패턴) ④ 포인터는 csv 를 실제로 만드는 커밋에 같이 넣는다(먼저 넣으면 죽은 링크) → **③ 변경**(2026-11-12 구현 중): 예제 복사는 설치본에서 예제 id 가 전부 고아 행 FAIL 이 되므로 버리고, `projects-attr init`(첫 `add`·sync 첫 실행 포함)이 사용자 `Projects.md` 에서 장부를 파생한다. `Projects_org.csv` 는 형식 예시 문서로만 공개, manifest 무변경 — 근거 `_doc_arch/projects-attr.md` «공개·설치본»
+    - 검증(TDD red 먼저): `fmt` 멱등 · `set` 이 enum 밖 값 거부 · `add`→`rm` 왕복 · `check` 가 위 실측 불일치 4건을 실제로 검출 · `fpm-pm-new` 로 만든 샌드박스 프로젝트에 행이 생기고 `pm-del` 로 사라짐 · 이관 뒤 `fpm-projects-sync` 3단계 산출물 무변화
+
+## Issue749: hub fbot-map 결정 카드·받은 일 표시 보정 — 결정 카드 title 우선·접기·상한, 레거시 anchor 버튼 «종결만» 라벨, «받은 일» 최근 창 + «인박스» 와 같은 술어 (prj3#Issue1341·1342 의 prj1 몫) (등록: 2026-11-11, 출처: prj3 세션(나래) — hub_htm_20261111_010026_a_fbot-map-retention.htm 원인 3겹 진단, prj3#Issue1341·1342) ✅
+* 목적: hub /fbot-map 의 나래 «사람 결정대기»·«받은 일» 카드가 길고 줄줄이 늘어서 «링크만 나와 거기 가서 해결» 하게 만드는 표시 문제를 고친다. 데이터 쪽 원인(레거시 anchor·accepted 적체)은 prj3#Issue1341·1342 가 고치고, 이 이슈는 hub 화면 몫만 맡는다
+* depends: prj3#Issue1341, prj3#Issue1342
+* 구현 명세:
+    - 결정 카드: `title` 이 있으면 제목 우선 표시, 본문은 접기(기본 접힘)·표시 상한(ex. 200자 + «더보기»). title 이 없으면 message 첫 줄을 제목으로
+    - 레거시 anchor(Req 아님) 항목의 버튼 라벨을 «종결만» 임을 분명히(결정 버튼과 혼동 금지) — 결정 Req 소급(Issue1341) 뒤에는 자동으로 결정 버튼이 뜨는지 확인
+    - «받은 일» 요청 목록에 최근 창(ex. 14일) 추가, «인박스» 와 같은 술어를 쓰도록 판정을 한 곳으로 모은다(prj3 판정 JSON 이 있으면 재구현 금지 — Issue738 원칙)
+    - 검증: 픽스처 `queue/`·요청 원장 사본만(실데이터 무접촉) · `tdd/playlist.md` 행 추가 · 화면 캡처 전후 비교
+    - 번들: fpm-core 번들 재동기는 정례 재동기 이슈로(prj3 단계 종결마다)
+    - 선행: prj3#Issue1341·1342 가 결정 Req 소급·accepted→done 연동을 마친 뒤 실데이터로 화면 확인(픽스처 단계는 선행 없이 착수 가능)
+
+## Issue746: 릴리스 게이트 잔여 FAIL 2건 — issue-tx.py:608 sanitize 누락(`~/_git/___pm/projects`) · 미러 dir-gate 미등록 `_howTo/` (등록: 2026-11-10, 출처: Issue745 종결 시 playlist --changed 잔여 (깨끗한 HEAD 에서도 재현)) ✅
+* 목적: Issue745 재동기 뒤 `tdd/run-playlist.sh --changed` 에 남은 FAIL 2건(#6 `release-gate`·#33 `mirror-ledger-tools`)을 푼다. 둘 다 번들 표류와 무관하고 **커밋 전 깨끗한 HEAD worktree 에서도 재현**되는 별개 원인이다
+
+## Issue738: hub fbot-map·/mq 를 mq 이벤트 수명에 맞춤 — 결정 집계 공통 판정(due 만) · 대기 사유(anchor·wait_on) 표시 · [컨펌] 결정 버튼 → decide helper (등록: 2026-11-07, 출처: prj1 세션 <commit> mq 적체 진단(v1)·이벤트 설계(v2) + 사용자 결정 2026-11-07 «1a 2a 3a 4a,b · 각각 프로젝트에 nPTiR») ✅
+* 목적: prj3#Issue1322 가 mq 항목에 anchor·wait_on 을 넣고 «사람 결정 대기» 판정을 하나로 모은다. hub 는 그 판정을 소비하는 화면이라 함께 맞춘다 — fbot-map 결정 수가 waiting 까지 세고(나래 17), /mq `[컨펌]` 의 [진행] 이 결정으로 기록되지 않는 문제
+* depends: prj3#Issue1322
+* 구현 명세:
+    - 부모: fpm-core 번들 재동기는 정례 재동기 이슈로(prj3 단계 종결마다)
+    - 검증: 픽스처 `queue/` 만(실큐 무접촉) · `tdd/playlist.md` 재생목록 행 · 화면 캡처
+
+## Issue738_1: /fbot-map 결정 집계를 prj3 판정 JSON 으로 교체(due 만 «결정», waiting 은 «대기») · /mq 카드에 anchor·wait_on·자동 정리 이력 표시 (해결: 2026-11-08, commit: <commit>) ✅
+* 목적: 사람 차례인 결정만 «결정 N» 으로 세고, 무엇을 기다리는지·왜 자동으로 닫혔는지 화면에서 보이게 한다
+* depends: prj3#Issue1322_2
+* 구현 명세:
+    - red: 픽스처 `queue/`(due `[컨펌]` 2 · `waiting:event` 1 · `waiting:time` 1 · 다른 봇 1) → `/fbot-map` 결정 2 · 대기 2 — `plugins/fpm-core/services/hub/test_fbot_decisions_issue570.py` 확장
+    - `server.py` `_fbot_mq_decision_owner`·board payload → prj3 판정 JSON 소비 · `/mq` 카드에 anchor 링크·`wait_on`·`auto:source-closed` 이력
+
+## Issue738_2: /mq [컨펌] 의 [진행] 을 결정 버튼(승인·거부·선택지)으로 — decide helper 호출 · 결정 기록 뒤에만 launch (해결: 2026-11-08, commit: <commit>) ✅
+* 목적: hub 에서 누른 결정이 Req ✅ · fbotreq 회신 · mq close 로 한 번에 이어지게 한다 — [진행] 을 결정으로 착각해 몸체가 다시 묻는 낭비를 없앤다
+* depends: prj3#Issue1322_3
+* 구현 명세:
+    - red: `[컨펌]` 카드에 [진행] 없음 · 결정 버튼 클릭 → `decide` 스텁 호출 인자(anchor·result) 단언 + 실제 helper(격리 큐)로 «승인 후 실행 성공·거부 후 무실행» — `launch` 는 종결 항목을 거부하므로 순서 검증 필수
+    - 구현 후 화면 확인(ego-browser 캡처)
+
+## Issue738_3: 결정 묶음 폼 계약 — ..ask 폼 경로로 due 결정 묶음 폼을 만드는 입력·회수·decide 연결 확정 (선행 없음) (해결: 2026-11-08, commit: <commit>) ✅
+* 목적: prj3#Issue1322_5(`human.awake` → 깨어날 때 묶음 폼 1회)가 쓸 폼 계약을 먼저 정한다 — 폼은 hub 몫이라 여기서 확정하고 prj3 가 이것을 depends 로 건다
+* 구현 명세:
+    - 계약: 입력(due 결정 목록 JSON — anchor·title·ask·선택지) · 회수 경로(`/answer`) · 결정 1건마다 `decide` 호출
+    - `..ask` 폼 생성기가 여러 결정을 한 폼에 담을 수 있는지 확인, 필요 시 보강 · 10분 폴링 만료 뒤 회수(지난 v1 폼이 만료로 끝난 사례)도 계약에 포함
+
+## Issue738_4: 결정 묶음 폼 렌더러 — POST /mq-decision-form + (선택) /answer?sid=aoa-mq 즉시 consume (등록: 2026-11-08, 출처: Issue738_3 계약 «다중 결정 판정» 보강 B1·B3) (해결: 2026-11-08, commit: <commit>) ✅
+* 목적: prj3#Issue1322_5 의 `human.awake` 구독자가 JSON 만 보내면 hub 가 `..ask` 폼 경로(카드·템플릿 JS·`/answer`·ask-pending)로 결정 묶음 폼을 만든다 — 현행 생성기 `fpm-ask-intercept.sh` 는 Claude 손 렌더·질문 4개 상한·세션 10분 폴링 회수라 headless 생산자가 쓸 수 없다
+* 구현 명세:
+    - red: 계약 «검증 계약» B1 2행 — 픽스처 `queue/`(`AOA_MQ_DIR`)·`?dry=1`·`ask.ASK_PENDING` 임시 경로, 실큐 무접촉 · `tdd/playlist.md` 행
+    - `mq.py` 렌더 함수 + `server.py` 라우트(localhost only) · 템플릿 JS 는 정본 → 번들 사본 순 해석
+    - (선택 B3) `ask.py` `handle_answer` 가 `sid == aoa-mq` 일 때 `AskHooks` 경유로 `--consume-only` — 하면 계약 문서 🚧 B3 해소
+    - `sid == aoa-mq` 일 때 `/answer` 의 `claude-htm-ask-*` answered 표시를 건너뛰는 가드(계약 «회수 경로» 부수효과) · 큐 소유 cwd 공통 해석 규칙(prj3 와 합의)
+    - 종결 시 계약 문서 🚧 [TODO] «엔드포인트» 제거
+    - TDD(종결): 해당 항목 · local(host) — red `AttributeError: mq.queue_owner_cwd` → green `test_mq_decision_form_issue738_4.py` 전건 통과(playlist 175 `mq-decision-form`). 회귀: ask 452·701·673 / mq 703·700 전건 · `hub-patch-check` 위반 0 · 매니페스트 `--check` 일치. `run-playlist.sh --changed` pass 84 · fail 2 — `deploy-chain-integrity`(번들 표류 30건, prj3 HEAD 선행 기존 상태·`services/hub` 파일 없음 → Issue739 몫) · `hub-extract-tools`(내 테스트의 `server.X =` 패치가 원인이던 위반 1건 → `mq.AOA_MQ_TICK` 스텁으로 고쳐 0)
+
+## Issue742: cdf 첫 실행은 예제 Projects.md 를 동기화하지 않는다 — stamp 부재 시 projects/0 대비 판정 (등록: 2026-11-08, 출처: 사용자 결정(2026-11-08, Issue737 후속 '1. ok')) ✅
+* 목적: 설치 직후 첫 `cdf` 목록에 예제 `Projects.md` 항목(`11 ~/_git/myproj-web` 등)이 끼지 않게 한다 — 신규 사용자에게 0·1 만 보인다
+* 구현 명세: `sh/fpm_function.sh` `_pm_manager` lazy sync · INSTALL_mac_ko·INSTALL_win_ko 의 첫 `cdf` 문구(win 05 스크린샷은 0.8.3 실측이라 유지하고 버전 차이를 명시)
+
+## Issue740: cdf lazy sync 첫 실행 판정이 셸마다 갈림 — zsh 는 stamp 없을 때 -nt 가 거짓이라 동기화가 영영 안 돈다 (등록: 2026-11-08, 출처: Issue737 설치 안내 촬영 실측 2026-11-08 (host zsh vs jpc1 Git Bash)) ✅
+* 목적: 새로 설치한 뒤 첫 `cdf` 가 macOS(zsh)와 Linux·Windows(bash)에서 같은 목록을 내게 한다 — 판정을 한 지점으로 통일
+* 구현 명세:
+    - 판정을 `[[ ! -e "$_stamp" || "$_ssot" -nt "$_stamp" ]]` 처럼 셸 무관하게 쓴다(또는 «첫 실행은 동기화 안 함» 으로 정하고 bash 쪽을 맞춘다 — 위 «함께 정할 것» 결정 뒤)
+    - 검증: tdd 케이스 — stamp 없는 상태에서 zsh·bash 각각 `_pm_manager list` 뒤 `projects/` 결과가 같다(red 먼저)
+    - 설치 안내([INSTALL_mac_ko.md](INSTALL_mac_ko.md)·[INSTALL_win_ko.md](INSTALL_win_ko.md))의 `cdf` 기대 출력 문구를 함께 고친다
+
+## Issue736: hub 라이브 뷰 채팅 텍스트의 상대 링크가 /s/{h}/{sid}/<경로> 로 풀려 401 invalid token — 세션 cwd 기준 링크 정규화 + 세션 라우트 모르는 하위 경로 404 (등록: 2026-11-07, 출처: 사용자 실측 2026-11-07 (prj6 oracle 세션 라이브 뷰의 `Request.md` 링크 클릭)) ✅
+* 목적: 라이브 뷰(`/s/{h}/{sid}/live`)에서 세션 응답의 워크스페이스 상대 링크(ex) `[Request.md](Request.md)`)를 누르면 md-doc 과 같은 대상(`/open-local`)으로 열리게 하고, 세션 라우트의 모르는 하위 경로가 «토큰 오류» 로 위장되지 않게 한다
+* 구현 명세:
+    - TDD red 먼저: `test_live_links_issue736.py` — ① `localHref` 가 `opts.base`(디렉토리)로 상대 링크를 정규화 ② 라이브 셸 cfg 에 `base`(프로젝트 cwd)·`home` ③ LIVE_JS 텍스트 블록이 `hubRenderMd` 에 base·home 을 넘김 ④ `/s/{h}/{sid}/<모르는 하위 경로>` → 토큰 유무 무관 404 · 알려진 `/data` 의 잘못된 토큰은 401 유지
+    - 수정: `localHref` 에 `opts.base` — `docAbs` 가 없을 때만 기준 디렉토리로 쓴다(판정 단일 지점 유지, base 도 없으면 종전대로 원형 유지) · `render_live_shell` cfg 에 `base`·`home` · `applyBlock` 텍스트 블록이 cfg 를 넘김 · `_handle_session_get` 하위 경로 화이트리스트(``·`data`·`mail`·`live`) 밖은 404 `unknown session subpath`
+    - 기준 = 세션 프로젝트 cwd — VSCode 채팅 링크 규약이 «워크스페이스 루트 상대» 라서. 라이브 블록엔 서버의 `mdOpen` 판정 목록이 없으므로 `.md` 도 `/open-local`(VSCode 에서 열기 — VSCode 채팅과 같은 동작)로 간다. 이미지(`rewriteImgs`)는 범위 밖
+    - 검증: 신규 테스트 green · `test_md_links_issue721.js`·`test_single_window_issue532.py`·`test_session_ended_transcript_issue737.py` 무회귀 · `bash tdd/run-playlist.sh --changed` · hub 재기동 후 원 신고 URL 이 404, 라이브 뷰의 `Request.md` 링크 href 가 `/open-local?path=…___oracle/Request.md`
+
+## Issue735: hub md 셸 mermaid 밝은 배경 테마 neutral → default — 색 미지정 다이어그램(pie 등) 흑백 렌더 해소 + fpm-hub.md 번들 재동기 (등록: 2026-11-07, 출처: prj3#Issue1314 · 사용자 지시 2026-11-07 «prj1에도 등록하고 나래로 해결까지» (prj3 세션 <commit>, C 등급 접수)) ✅
+* 목적: hub md-doc·htm 의 색 미지정 mermaid 다이어그램(pie 등)이 흑백으로 렌더되는 원인을 제거한다 — 밝은 배경 테마를 `neutral`(mermaid 공식 정의상 인쇄용 흑백) 대신 `default` 로
+* depends: prj3#Issue1314
+* 구현 명세:
+    - TDD red 먼저: md 셸 `MERMAID_JS` 의 밝은 배경 테마가 `'default'` 이고 `'neutral'` 이 없음을 단언하는 테스트 → red 확인 후 수정
+    - 수정: `md_shell.py:381` `'neutral'` → `'default'` (어두운 배경 `dark` 판정 Issue245 는 유지) · `html_text.py:126` 주석의 `neutral(밝음)` 문구 정합
+    - 번들 재동기: prj3 HEAD(`<commit>` 이후) 대비 `plugins/fpm-core/commands/fpm-hub.md` 표류를 `fpm-bundle-sync.sh` 로 반영 — 사본 직접 편집 금지. bundle-in-sync green
+    - 검증: hub 서버 재기동 후 md-doc 에 테마 미지정 pie·flowchart 를 렌더해 컬러 확인(스크린샷) · 기존 mermaid 관련 재생목록 무회귀
+    - 종결 시 prj3#Issue1314 에 완료 hash 통지(그쪽 종결 트리거)
+
+## Issue732: 0.8.4 이벤트 기반·발행·채널·구독·회의 체계 TDD 누락 점검·반영 + 3 OS 시나리오 갱신 + 종합 리포트 (해결: 2026-11-07, commit: <commit>, <commit>, <commit>, <commit>, <commit>) ✅
+* 목적: 0.8.4 라인에 들어온 이벤트 발행·구독 층(prj3#Issue1287 4등급 채널·1292 보류 재개 토픽·1293 잡·루틴 결과 발행·1297·1299)·회의 원장(prj3#Issue1290·1298)과 prj1 화면(Issue704·725·726·728·729)이 **출고 후보·소비자 머신·재생목록**에서 TDD 로 지켜지는지 점검하고, 빠진 곳을 red 먼저로 메운 뒤 3 OS 시나리오와 종합 리포트를 남긴다
+* 구현 명세:
+    - ① `bash scripts/fpm-bundle-sync.sh` → 커밋 → `--check` rc 0 · `sh/gen-integrity-manifest.sh --check --bundle plugins/fpm-core` OK · `run-tdd.sh --only deploy` FAIL 0
+    - ② red 먼저 — `test_topics_ui_issue726.py` 에 «홈 엔진 없음 + 동거본 있음 → 동거본» · «엔진 호출 env 에 hub `MQ_DIR` 가 `AOA_MQ_DIR` 로 실림» 단언 → `engine_path()` 후보 순서 env → `$CLAUDE_DIR`(정본) → repo 동거본, `_cli` 가 `AOA_MQ_DIR` 미설정 시 hub 큐 폴더를 넘김
+    - ③ red 먼저 — 새 `scripts/test_issue_trigger_tokens_issue732.sh`: 이 repo `Issue.md` 의 토큰이 평가기 오류 0 · 망가진 토큰 픽스처는 rc 1 · 평가기 부재는 fail-loud → 재생목록 행 등재
+    - ④ `cases/scenario.yml` scn-* 래퍼 + `os-matrix.yml` 기능 행 → `run-tdd.sh --only scenario`·`os-matrix.py` 검증·`test_tdd_registry` 통과
+    - 종합 리포트 `_doc_work/report/` 1편 — 기능 × TDD 행 × 출고 후보 × OS 매트릭스
+
+## Issue731: hub 인페이지 질문 모달 — iframe 폼 상단 잘림 (해결: 2026-11-06, commit: <commit>) ✅
+* 목적: 대시보드 인페이지 질문 모달(Issue673)에서 긴 질문 폼의 위쪽이 잘려 보이지 않는 문제 해결
+* 구현 명세:
+    - 덮어쓰기 선택자 특이도를 올려(`html body` 접두) 순서와 무관하게 이기도록 한다
+    - 검증: `test_ask_inpage_modal_issue673.py` 에 회귀 단언 추가(red 먼저) + headless Chrome 으로 긴 질문 렌더 확인
+    - 추가: 여러 줄 legend 가 fieldset 위 테두리에 걸쳐 글자를 가르던 것 — `ASK_MODAL_CSS` 에서 legend 를 float 로 상자 안 첫 줄로(a 문서 우하단 모달에도 적용)
+
+## Issue726: 토픽 구독 화면 — hub 구독 편집·issue-map 구독 표시·Project Map 구독 오버레이 (prj3#Issue1287 S5) (해결: 2026-11-05, commit: <commit>) ✅
+* 목적: prj3#Issue1287 의 토픽 발행·구독 층(엔진 `~/.claude/mcp/aoa-mq/aoa-topic.py`·등록부 `~/.claude/data/aoa/mq/topics.yml`)을 사람이 보고 고칠 수 있게 hub 화면을 붙인다 — 지금은 CLI 뿐이다
+* depends: prj3#Issue1287
+* 구현 명세: nPTiR — 착수 시 plan·task 작성
+    - ① hub 구독 편집: `aoa-topic.py list --json`·`check --json` 표시, subscribe·unsubscribe 는 엔진 CLI 를 부른다(등록부 직접 쓰기 금지 — 검증이 엔진 한 곳)
+    - ② issue-map 구독 표시: `* on-unlock:` 후행과 그 허가 여부(`subscribers --json` 의 grade·body «미승인»)를 엣지에 표시
+    - ③ Project Map 오버레이: prj 간 구독(채널 prj ↔ 토픽 소유 prj)을 선으로
+    - 검증: hub 회귀 test — 등록부 有·無·check 오류 3경우
+
+## Issue729: hub fbot-map 에 회의(fbot_event type=meeting) 표시·필터 — v2 EVENT_TYPES 닫힌 목록에 meeting 부재 (prj3#Issue1290 후속) (해결: 2026-11-05, commit: <commit>) ✅
+* 목적: prj3#Issue1290 으로 핀봇 간 협의(SendMessage)가 원장에 `fbot_event type=meeting` 으로 남게 됐다(지시는 배분, 회의는 이벤트). hub `/fbot-map` 이 그것을 «회의» 로 읽히게 보여 주고, 회의만 골라 볼 수 있게 한다
+* 구현 명세:
+    1. `EVENT_TYPES` 에 `meeting` 추가 · `LABELS_EXTRA.event_type` `"meeting": "회의"` · form 라벨(협의·보고·지시(미기록)) — 화면에 상수 두지 않음(R2)
+    2. 활동 스트림·봇 카드 events 에서 회의 표시(상대 bot_id → 호칭 치환은 기존 `clean`) · 회의만 보기 필터(칩 1개)
+    3. `isolation-resolved`·`isolation-conflict` 도 목록·라벨 등재
+    4. 검증: 회의 이벤트가 든 픽스처로 `validate`·`validate_sub("bot")` == [] · 라벨 «회의» · 필터 on 시 회의만 — red→green
+* depends: prj3#Issue1290
+
+## Issue728: Issue707·708 trigger 를 기계 판정형으로 전환 — prj3#Issue1292 이후 mq 리마인드 대체 (해결: 2026-11-05, commit: <commit>) ✅
+* 목적: ⏸️ 보류 Issue707·708 의 재개 조건(«Issue706 완료 그리고 2026-11-17 이후 + 표본 판정 가능»)은 지금 자유 문장이라 aoa-mq `pre` 리마인드 `<commit>-233158-001`(사람 ACK)만 재개 신호다. prj3#Issue1292 가 trigger 토큰 평가기·`issue.unhold-ready` 를 내면 그 형식으로 바꿔 기계가 재개 시점을 알리게 한다
+* depends: prj3#Issue1292
+* 구현 명세:
+    - trigger 2줄 수정 + 평가기 dry-run 으로 707·708 이 «미충족(after)» 로 읽히는지 확인 · 완료: dry-run 출력 보고
+    - 결과: 707·708 `* trigger:` 앞에 `[after=2026-11-17; done=Issue706]` — 표본 조건은 자유 문장으로 남김(사람 판정 · `metric=` 은 prj3#Issue1292 에서 예약만)
+    - mq 리마인드 `<commit>-233158-001` dismissed(사유 기록) — 그 안의 재개 절차 ①②③ 은 707·708 블록 «재개 절차» 줄로 이관(정보 손실 없음)
+    - dry-run: `issue-trigger.py eval --prj 1` → 2건 ⏳(✗ after=2026-11-17 · ✓ done=Issue706) · 실원장 `run --prj 1` 발행 0·상태 ok=false 기록 · `AOA_TOPIC_TODAY=2026.11.17 eval` → 2건 ✅. 11-17 07:03 잡이 act 1건씩 낸다
+    * TDD(종결): 해당 없음 — Issue.md 필드·mq 항목만 바뀜(코드 변경 없음). 대신 실데이터 dry-run 판정 확인 · 기계 판정 동작 자체는 prj3#Issue1292 회귀(707·708 모의 시계 act 1건씩)
+
+## Issue727: scripts/test_hub_extract_tools_issue696.sh 패치 지점 위반 1건(_default_editor) — HEAD 에서도 fail (hub-extract-tools 행) (해결: 2026-11-04, commit: <commit>) ✅
+* 목적: `tdd/playlist.md` 139행 `hub-extract-tools`(`bash scripts/test_hub_extract_tools_issue696.sh`)가 «실제 hub 테스트의 패치 지점 위반 0» 단언에서 fail(위반 1건: `_default_editor` 재바인딩 패치가 `open_handlers` 의 읽기 `_editor_app_name` 에 닿지 않음). 원인 후보 = `test_md_doc.py`(Issue721) 등이 `_default_editor` 를 server 쪽에서 패치. 패치 대상을 소유 모듈로 옮기거나 도구 예외를 정당화해 행을 green 으로 되돌린다
+* 구현 명세: 원인 = Issue722 가 `test_md_doc.py` 에서 `server._default_editor = lambda: "vscode"` 로 재바인딩 — 읽기는 server(`_handle_open_local`) 뿐 아니라 open_handlers(`_editor_app_name` 기본 인자)에도 있어 hub-patch-check 가 위반으로 봄(Issue699 U4 이동 뒤 구조). 해결(단언 약화 없음·도구 무변경): 재바인딩 대신 소유 모듈의 설정 경로 `open_handlers.EDITOR_SETTING_FILE` 를 부재 파일로 패치(→ 기본 vscode, 양쪽 읽기에 모두 닿음, Issue699 test F 와 같은 방식)하고 finally 에서 복원
+    - TDD: red = `bash scripts/test_hub_extract_tools_issue696.sh` ok=25 fail=1(위반 1건) → green ok=26 fail=0. 회귀: `test_md_doc.py` 116/0 · `test_open_handlers_issue699.py` 74/0 · `test_session_button_issue542.py` 14/0 · `tdd/run-playlist.sh --changed` 6/0
+
+## Issue725: hub 스케줄 탭에 Cloud 루틴(/schedule) 읽기 전용 구획 — 로컬 잡과 한 화면 (흡수 아님 · nPTiR) ✅ (등록: 2026-11-04, 출처: 사용자 지시 2026-11-04 «/schedule 결과까지 같이 보게 · nPTiR 로 구현 · 세션 <commit> 검토 후 진행» · 검토 문서 _doc_work/htm/hub_htm_20261104_003400_a_routine-vs-schedule.md)
+* 목적: Claude Code Cloud 루틴(구 routines → «Cloud scheduled tasks», `/schedule`)을 hub 스케줄 탭에서 로컬 잡(prj3 `schedule.sh`)과 **함께 본다**. 지금 계정에 루틴이 있어도 hub 에 안 보여 스케줄이 두 벌로 갈려 있다. hub 스케줄 엔진을 루틴으로 **흡수하지 않는다** — 결정 근거는 아래
+* 구현 명세: nPTiR — 착수 시 plan·task 를 쓴 뒤 구현(`_doc_work/plan/`·`_doc_work/task/`, 이 블록에 `* plan:`·`* task:` 기재)
+    - 단계 0 (먼저 실측): hub(Python 서버)가 루틴 목록·최근 run 을 얻는 경로. 관리 API `/v1/code/triggers` 는 claude.ai OAuth 라 hub 가 직접 못 부를 수 있다 — 불가면 차선 «Claude 세션이 `RemoteTrigger list`·`list_runs` 스냅샷을 파일로 떠 두고 hub 는 렌더만»(스냅샷 시각 표시). 결과를 plan 에 기록
+    - 단계 1: 스케줄 탭 «☁️ Cloud 루틴» 구획 — 이름·트리거(schedule/api/github)·enabled·다음 실행·최근 run 상태·claude.ai 세션 링크. 읽기 전용(생성·편집·발화 버튼 없음 — 정본은 claude.ai)
+    - 실패는 숨기지 않는다 — 수집 실패·스냅샷 없음·낡음은 구획에 사유 표시(`_schedule_collect` 와 같은 원칙)
+    - 검증: hub 회귀 test(스냅샷 有·無·손상 3경우) · 실계정 루틴 2건(m2slide-deck PR 재확인, 종료 상태)이 구획에 보임 · 기존 스케줄 탭 회귀 PASS
+    - **구현 결과 (2026-11-04, commit <commit>)**
+        - 단계 0 실측: hub(Python)는 `/v1/code/triggers` 직접 호출 불가(OAuth 가 Claude 프로세스 안에서만 붙음) → 스냅샷 방식 채택. 근거·응답 형태는 plan 기록
+        - `hub_schedule.py` — `_cloud_routines_{path,normalize,ingest,collect}` + CLI `python3 services/hub/hub_schedule.py ingest [파일]`(RemoteTrigger list 원본 → `hub_data_dir()/cloud-routines.json`, 계정 uuid·프롬프트 전문 제외, 원자적 저장, 거부 시 기존 스냅샷 보존) · `server.py` GET `/cloud-routines` · `hub_page_mq.py` «☁️ Cloud 루틴» 구획(버튼·onclick 0, 스냅샷 시각 표시, 없음/손상/낡음 사유 배너). 꺼진 루틴의 잔여 `next_run_at` 은 숨김
+        - 실계정 루틴은 지시서의 «2건» 이 아니라 10건(m2slide-deck PR #1~#10 재확인, 전부 run_once 종료·enabled=false) — 운영 `data/hub/cloud-routines.json` 에 ingest 완료(gitignore). 운영 hub 는 재시작 후 반영(재시작은 이 세션에서 하지 않음)
+        - 정렬 3항 준수: `/fire`·`run` 호출 0 · mq 항목/알림 0 · `project_maps.py`·issue-map·schedule.sh 무접촉
+        - 번들 `.fpm-integrity.json` 재생성(신규 테스트 파일 포함) 동반
+    - TDD(종결): 해당 항목 · host(local) — red(`_cloud_routines_ingest` 부재 AttributeError → 화면 5항 FAIL) → green `test_cloud_routines_issue725.py` 43/43 · 재생목록 167행 등재 · `run-playlist.sh --changed` pass 77 / fail 2 · hub `test_*.py` 전건 rc0 · deploy 29/29
+    - 기존 실패: `hub-extract-tools`(`scripts/test_hub_extract_tools_issue696.sh` — `_default_editor` 패치 지점 위반, test_md_doc.py/Issue721 계열) — HEAD 클린 worktree 에서도 동일 ok=25 fail=1 로 재현, 본 변경 무관. 추적 이슈 Issue727
+    - 외부 엔진: 미사용(`outer-exempt` 기록 — 소규모 읽기전용 구획·판단 비중)
+
+## Issue722: hub md-doc 로컬 링크를 소속 프로젝트 VSCode 창에서 열기 — 폴더·파일 클릭 시 새 창 방지 (해결: 2026-11-04, commit: <commit>, <commit>) ✅
+* 목적: Issue721 이 로컬 링크를 `vscode://file<abs>` 로 바꾼 결과 폴더 링크는 VSCode 가 **항상 새 창**으로 연다(URL 로 «현재 창» 지정 불가). 링크 대상이 속한 등록 프로젝트 창을 먼저 보장·전면화한 뒤 그 창에서 파일을 연다(사용자 제안)
+
+## Issue724: bundle-in-sync 케이스 미러 가드 누락 — 미러 clone 에서 상시 DRIFT (저작 트리 판별자 fpm-sync.sh 추가) (해결: 2026-11-04, commit: <commit>) ✅
+* 목적: 미러(prj3a fpm)에서 deploy 재생목록 `bundle-in-sync` 가 구조적으로 상시 FAIL 한다 — 케이스가 «저작 트리» 를 `scripts/fpm-bundle-sync.sh` 존재(`-x`)로만 가르는데 미러에도 그 스크립트가 반출되기 때문. 판별자를 같은 파일 `hub-single-source`(Issue604)와 같은 `scripts/fpm-sync.sh` 로 통일해 미러에서 skip 한다
+* 구현 명세:
+    - 수정(`tdd/cases/deploy.yml` `bundle-in-sync.run` — `[ -x "$s" ]` 줄 바로 아래 1줄):
+        ```
+        [ -f "$REPO_DIR/scripts/fpm-sync.sh" ] || { echo "skip(저작 머신 전용 — 미러는 번들 동기 대상 아님)"; exit 0; }
+        ```
+    - TDD(red 먼저): `scripts/test_run_remote.sh` ⑭ 처럼 실 repo 의 케이스를 그대로 돌리는 회귀 1건 추가 — `scripts/fpm-sync.sh` 가 없는 임시 트리(`REPO_DIR`)에서 케이스 `run` 이 `skip*` 으로 시작하는가. 현재 코드에서 red(DRIFT 출력) → 수정 후 green
+    - 시뮬레이션 증적(2026-11-04): 수정안 적용 시 미러 → `skip(...)`, prj1 → `DRIFT`(표류 해소 전) 유지
+    - 검증: 위 회귀 green · `bash tdd/run-tdd.sh --only deploy` prj1 에서 회귀 없음 · forward 후 미러 `--only deploy` FAIL 0(prj3a#Issue6 종결 조건)
+    - TDD(종결): 해당 항목 · local(host) — red `test_run_remote.sh` ⑮ 미러 → 'DRIFT'(34/1) → green 35/35. `--only deploy` PASS 28·FAIL 1(`bundle-in-sync` = prj1 번들 표류, Issue723 몫 — 의도된 잔존, 가드가 가리지 않음을 ⑮ 대조군이 증명) · `run-playlist.sh --changed` 38 pass·2 fail(행 5 `deploy-chain-integrity`·행 22→77 `market-integrity-post-sanitize` — 둘 다 `--only deploy` 를 부르므로 동일 원인, 기존 실패: bundle-in-sync (Issue723)). 외부 엔진: 기계적 소규모 수정이라 직접 수행
+    - 구현: `tdd/cases/deploy.yml` bundle-in-sync.run 에 `scripts/fpm-sync.sh` 부재 시 skip 1줄 · `scripts/test_run_remote.sh` ⑮(미러 skip + 저작 트리 표류 DRIFT 대조군) 추가(재생목록 43행 소관). 미러 도달은 다음 forward
+
+## Issue706: S1-c 공용 과제 v2 실측 — CC 네이티브·Orca·fpm 세 도구 구간1(A·B)·구간2(C1→C2) 각 3회, M1·M2·M3a·M3b·M6·M7·M8 (해결: 2026-11-04, commit: <commit>) ✅
+* 목적: plan S1-c — 공용 과제 v2(Issue694 고정본)를 세 도구(CC 네이티브·Orca·fpm)로 **새로** 측정해 비교 지표 M1·M2·M3a·M6·M7 과 고유 능력 M3b·M8 실측값을 낸다(B6)
+* depends: Issue697
+* 구현 명세:
+    - 회차별 기록 양식(단계 ①~⑥·오케스트레이션) 보고서 `_doc_work/report/2026.11.01_S1-c_v2-measure_report.md`
+    - 완료: 세 칸 동일 조건 실측(미측정 칸은 사유 명시) + M3b·M8 fpm 실측
+
+## Issue721: hub md-doc 로컬 파일 링크 오동작 — 상대 링크·file://·vscode://file/~ 미변환, 프로젝트 밖 상대 이미지 403 (해결: 2026-11-03, commit: <commit>, <commit>, <commit>) ✅
+* 목적: md 에 적은 로컬 파일 링크가 VSCode 프리뷰에서는 열리는데 hub `/md-doc` 에서는 깨진다 — 같은 md 가 두 표면에서 갈리지 않게 hub 렌더 단계에서 로컬 링크를 정규화한다
+* 구현 명세:
+    - `RENDER_JS` 에 `rewriteLinks(frag, docAbs)` 추가 (`rewriteImgs` 와 같은 자리·같은 판정 규칙) — sanitize **전** 원문 href 기준으로 변환해야 D 가 살아난다(sanitize 뒤에는 이미 제거됨)
+        - 상대 href(스킴·`/`·`//`·`#` 아님) → `docAbs` 디렉토리 기준 절대경로 → `.md` 이고 serve root 안이면 `/md-doc?path=<abs>`, 그 외 `vscode://file<abs>`
+        - `file:///abs` → `vscode://file/abs` · `vscode://file/~/…`·`~/…` → 홈 확장 (홈 경로는 서버가 셸 cfg 로 주입 — JS 하드코딩 금지)
+        - `ALLOWED_URI_REGEXP` 에 `file:` 은 **추가하지 않는다** — 브라우저가 http→file 이동을 막아 어차피 무반응
+    - F: `/htm-res` rel 모드도 `abs` 모드와 같은 `$HOME` jail 로 판정하거나, 클라 `rewriteImgs` 가 프로젝트 밖 rel 을 `abs=` 로 넘긴다 — 둘 중 택1, 민감 경로 게이트(`path_is_sensitive`)는 유지
+    - TDD: [test_md_doc.py](plugins/fpm-core/services/hub/test_md_doc.py) 에 A·C·D·F 4건 red 먼저 — 변환 결과 href/src 문자열 단언 + `javascript:` href 는 여전히 제거됨(회귀 가드)
+
+## Issue673: hub 대시보드 인페이지 질문 모달 — ..ask 를 새 탭 대신 떠 있는 /hub 위 iframe 모달로 (fpm-intro-hybrid 영상 18~25초 연출의 실구현) (등록: 2026-10-31, 출처: 사용자 지시 2026-10-31 — 세션 <commit> 복잡도 검토(hub_htm_20261031_213041_a_ask-inpage-modal)) ✅
+* 목적: `..ask` 질문이 새 탭을 열지 않고 **이미 떠 있는 `/hub` 대시보드 위**에 모달로 얹히고, 제출 → 응답 회수 → 세션 전달 → 활동 피드 반영까지 한 화면에서 끝나게 함 (`___cg/tdd/_mg/motion-direct/evidence/2026.10.28_fpm-intro-hybrid/fpm-intro-hybrid.mp4` 18~25초 개념 연출의 실구현)
+
+## Issue717: 0.8.4 전체 재생목록 red 잔여 4건 — 번들 표류 28건·prj102·103 팀장 미배치·release-check 인페이지 모달/locales (Issue715 전체 실행 실측) (등록: 2026-11-02, 출처: Issue715 전체 재생목록 실행 2026-11-02 (HEAD worktree 150/9 → 메인 작업트리 재실행 잔여)) ✅
+* 목적: Issue715 종결 검증으로 돈 전체 재생목록(159행)에서 이 변경과 무관한 red 가 남았다 — 출고 R1(`dev-playlist-green`) 전에 해소한다
+* 구현 명세:
+    - ① 재동기 후 `--check` 표류 0 · #5·#78·#137 green ② 102·103 팀장 배치(또는 샌드박스 prj 를 staffing 대상에서 제외하는 근거 결정) 후 #119 green ③ release-check 실패 스테이지 특정 → 원인 수정 후 #6 green
+    - 끝에 전체 재생목록 1회 green(`bash tdd/run-playlist.sh`)
+
+## Issue718: 전체 재생목록 부하 시 타임아웃 flaky 3행 — release-gate·fbot-map-sub-endpoints·fbot-map-ui2-screen (단독 green) (등록: 2026-11-03, 출처: Issue717 전체 재생목록 1회 실행 2026-11-03 (load average 47~49)) ✅
+* 목적: 전체 재생목록 1회(163행 직렬 ~13분)에서 단독으론 green 인 3행이 부하 구간에 fail 한다 — 출고 R1(`dev-playlist-green`)이 «전체 1회 green» 을 요구하므로 타임아웃 여유 또는 부하 격리를 정한다
+* 구현 명세:
+    - 실패 재현: 부하(CPU 포화) 아래에서 3행 반복 실행해 타임아웃 지점 특정(어느 호출이 몇 초 걸리는지)
+    - 조치 후보: 서버 응답 대기 타임아웃을 부하 여유 있게 상향 · 또는 재생목록 러너가 fail 행을 1회 재실행(flaky 판정 기록) — 선택은 구현 시 근거로
+    - 종결 기준: 부하 하에서도 전체 재생목록 1회 green
+
+## Issue692: S1-0·S2-b 배송 구현 — fpm-do(~/.bin 원본 복사)·issue-tx·issue-closer-g 번들·공개 미러 편입 + fpm-do Windows 지원 (P1~P8) (등록: 2026-11-01, 출처: Issue690 설계 · 사용자 결정 2026-11-01 Q1(~/.bin 유지·복사 배송)·Q2(Windows 지원)) ✅
+* 목적: Issue690 설계를 사람 결정(Q1·Q2)대로 구현해 fpm-do·원장 도구를 fpm-core 번들과 공개 미러로 배송하고, fpm-do 를 3 OS(Windows 포함)에서 동작시킨다
+* depends: Issue690
+* 구현 명세:
+    - 순서: P2(prj3 의뢰)·P1 병렬 → P3 번들 선언·동기(`bin` 키, 원본 dirty 가드) → P4 설치 경로(a)+(c) → P5 tdd 4케이스·빈 HOME 진입점 → P6 → P8 Windows → P7 공개 미러 sanitize
+    - TDD: 각 단계 red 먼저(`scripts/test_*_issue692.sh`), `tdd/playlist.md` 등재
+    - 검증: `fpm-bundle-sync.sh --check` rc=0 · 빈 HOME 스모크 · `run-remote` macOS·Linux·win-pc PASS · 공개 사본 개인 경로 grep 0건
+
+## Issue705: S2-c 3 OS zero-base 실측 — 소비자 3대(host·host·jpc1) fPM 완전 제거·~/.claude 정리(로그인 보존) 후 0.8.4 후보 설치 → 첫 기능 → 세션 시작·질문·Stop, M4 기록 (해결: 2026-11-03, commit: <commit>, <commit>, <commit>, <commit>, <commit>) ✅
+* 목적: plan S2-c — 비저작 계정 zero-base 설치를 3 OS 에서 실측한다. H4(기존 머신 새 사용자)를 사용자 지시(2026-11-01)로 대체 — **소비자 3대(laptop=host macOS · gpu-server=host Linux · win-pc=jpc1 Windows)의 기존 계정에서 fPM 을 완전히 제거하고 `~/.claude` 를 로그인 정보만 남기고 정리**한 뒤 진행
+* depends: Issue692
+* 구현 명세:
+    - `scripts/os-test-payload.sh`·`os-test-ctl.sh` 에 후보 번들 설치 모드 + **세션 e2e 단계**(빈 프로젝트에서 `claude -p` 1회 — SessionStart·질문(AskUserQuestion 가로채기)·Stop hook 발화 판정) 추가, TDD(red 먼저)
+    - 3 OS 각 1회 PASS · `FPMT stage=…`/`total … interventions=` 로 M4(명령·초·개입) 기록 · hook 스모크 23/23
+    - 결과는 `_doc_work/report/` 보고서 + 벤치 문서 M4 칸
+
+## Issue710: fpm-pm-new 1-4a 신규 prj 초기화에서 Request.md 자동 생성 제거 — 사용자 허락 시만 (prj3#Issue1261 명세 5) (해결: 2026-11-03, commit: <commit>) ✅
+* 목적: 글로벌 장부 원칙이 «소스 수정은 Issue! 프로젝트 활용은 Request!» + «Request.md 가 없는 repo 에는 사용자 허락 없이 Request.md·Req 를 만들지 않는다» 로 바뀌었다(prj3#Issue1261 — issue-g·request-rules·input-interpretation·aoa-mq-handoff 개정 완료). 남은 자동 생성 지점은 fpm 번들 정본 `plugins/fpm-core/commands/fpm-pm-new.md` 1-4a «미존재 시만 생성» 하나다
+* depends: prj3#Issue1261
+* 구현 명세:
+    1. `plugins/fpm-core/commands/fpm-pm-new.md` 1-4a — 기본 생성에서 빼고 «사용자가 허락할 때만(활용 창구로 쓸 prj)» 으로 개정. 스캐폴드 스크립트(`fpm-scaffold-fill.py` 등)에 Request.md 생성이 있으면 같이 제거
+    2. 번들 동기로 `~/.claude/commands/fpm-pm-new.md` 반영
+    3. 검증: general·web·mac 스캐폴드 스모크에서 Request.md 0건
+
+## Issue714: 격리 hub(FPM_TMP_ROOT)가 htm-registry 를 번들 폴더 plugins/fpm-core/data/hub 에 기록 — 격리 누수 (해결: 2026-11-03, commit: <commit>) ✅
+* 목적: `FPM_TMP_ROOT` 로 격리 기동한 hub 가 문서 등록부를 임시 루트가 아니라 실행 위치 기준 `data/hub/` 에 쓴다. 번들 경로(`plugins/fpm-core/services/hub/server.py`)로 띄우면 `plugins/fpm-core/data/hub/htm-registry.json` 이 생겨 작업트리를 오염시키고 번들에 섞일 수 있다
+* 구현 명세:
+    - `FPM_TMP_ROOT` 가 있으면 `DATA_HUB_DIR`(htm-registry 등 hub 상태 파일)도 그 아래로 — 판정은 `_tmp_root()` 와 같은 단일 지점
+    - 검증: red — 격리 기동 후 md-doc 열람 시 `REPO_ROOT/data/hub` 무변화 테스트(`hub-state-isolation` 확장 또는 신규 행)
+
+## Issue715: 핀봇 TDD 절차 prj별 회귀 명령 — prj1 재생목록 러너 --changed(영향 행만) + playlist.md regress_changed 선언 (등록: 2026-11-02, 출처: 사용자 지시 2026-11-01 «핀봇 TDD절차 업데이트 후 테스트 진행» · 폼 회수 Q1 «회귀 명령 prj별 해석» · v0.8.4 plan 열린 질문(prj1 에 tdd/run.sh --changed 없음)) ✅
+* 목적: 핀봇 배분 지시서의 기본 완료 조항(prj3 `hooks/fbot-lead.py` `BRIEF_DEFAULT_CLAUSE`)이 모든 prj 에 `bash tdd/run.sh --changed` 를 강제하는데 prj1 에는 그 러너가 없다 — prj1 워커가 «영향 행 회귀» 를 지킬 수단을 만들고, 대상 repo 가 자기 회귀 명령을 선언하는 계약(prj별 해석)의 prj1 몫을 놓는다
+* 구현 명세:
+    - TDD: `scripts/test_playlist_changed_issue715.sh` — 임시 git repo fixture(행 3개: A 는 a.sh 를 부름·B 는 b.sh·C 는 c.sh)에서 ① 변경 없음 → 0행 ② a.sh 수정 → A 만 ③ playlist.md 에 새 행 추가 → 그 행만(+닿는 행) ④ 러너 변경 → 전건 ⑤ `--changed --list` 는 대상 행만 나열. red 먼저
+    - 검증: 새 테스트 green · `bash tdd/run-playlist.sh --changed` 실작업트리 1회 · 재생목록 행 등록
+
+## Issue703: hub /mq 일괄 처리 UI — 체크박스·«오래됨» 필터·일괄 확인/취소/연기 (해결: 2026-11-02, commit: <commit>) ✅
+* 목적: 오래된 항목을 하나씩 눌러야만 비울 수 있다. 만료 정책(prj3#Issue1256)이 «오래됨» 을 분류하면 화면에서 한 번에 정리한다
+* depends: prj3#Issue1256
+* 구현 명세:
+    - 행 체크박스 + 묶음 머리 «전체 선택» → 일괄 [확인]·[취소]·[연기 +7d]
+    - 필터 칩 «오래됨»(prj3 `aoa_mq_expire_class` 결과) 1클릭
+    - 일괄 요청은 항목별 inbox 1파일(`aoa-mq-ack:<id>:<action>`) — tick 계약 변경 0
+    - `[컨펌]` 일괄 취소는 확인 대화상자 1회
+    - 검증: 다건 선택 → inbox 파일 N개 생성·tick 소비 후 종결 테스트
+
+## Issue713: md 문서 헤더 ✕ 닫기 버튼 무동작 — 인라인 onclick 이 nonce CSP 에 차단 (해결: 2026-11-02, commit: <commit>) ✅
+* 목적: md 문서(`/md-doc`) 헤더의 ✕ 닫기 버튼이 눌러도 아무 일도 하지 않는다. 클릭이 탭 닫기(단독 탭) 또는 hub 쉘 탭 닫기(iframe, Issue216)로 이어지게 한다
+* 구현 명세:
+    - `render_header` 의 닫기 버튼에서 `onclick` 제거, `HEADER_JS`(nonce)가 `.close-btn` 클릭에 `window.close()` 를 붙인다 — CLOSE_SHIM 이 override 한 close 를 그대로 탄다
+    - red: 542 테스트의 `window.close()` 예외 제거 + 닫기 바인딩 존재 검사 → 현행 FAIL 확인
+    - 검증: hub 재생목록 회귀 · 운영 hub 재기동(PID·healthz) · ego-browser 로 단독 탭 ✕ → 닫힘 또는 `/hub` 착지
+
+## Issue704: hub 잡 탭 구독 표시 — 🔕 구독 미선언 배지·subscribe 편집 (해결: 2026-11-02, commit: <commit>) ✅
+* 목적: 잡 탭에서 그 잡의 결과·실패를 누가 받는지 보이지 않는다. prj3 `subscribe:` 선언을 화면에 드러내 «구독 미선언» 을 즉시 구분한다
+* depends: prj3#Issue1258
+* 구현 명세:
+    - 잡 행에 받는 곳 요약(`schedule.sh subscribers <잡> --json` 결과) · 미선언이면 «🔕 구독 미선언» 배지
+    - ✎ 수정 폼에 subscribe 편집(이벤트 × 채널) — 쓰기는 `schedule.sh user` 경유(직접 yml 쓰기 금지)
+    - 큐 탭 행 펼침에 mq 항목의 «받는 곳»(prj3 `aoa_mq_subscribers`) 표시
+    - 검증: 배지·편집 왕복 테스트
+
+## Issue702: hub /mq 기본 뷰 단순화 — 할 일 묶음(결정·알림·리마인드·진행·예약/대기)·행 1줄·버튼 1+⋯·사람말 상태 (해결: 2026-11-02, commit: <commit>) ✅
+* 목적: hub `/mq` 가 내부 상태(`due`·`pending`·`done_unacked`)를 그대로 나열해 62행 × 버튼 319개 · 세로 약 7화면으로 «지금 내가 뭘 해야 하나» 를 읽기 어렵다(2026-11-01 실측). 상태별이 아니라 사람의 행동별로 보여준다
+* 구현 명세:
+    - 기본 뷰 묶음 5개 — 🙋 결정(`[컨펌]`·`[사람]`·`needs_human`) · 🔔 알림(alert, source+dedup 키로 접어 ×N) · ⏰ 리마인드(기한 지난 scheduled) · 🔨 진행 중(접힘) · 📅 예약·⏳ 대기(접힘). 분류는 prj3 lib 분류(`AOA_MQ_JQ_CLASS`/`_mq_class`)를 따른다 — hub 자체 판정 금지
+    - 행 1줄: 제목(구조 필드 `title` 우선, 없으면 «⚠️ 제목 없음 — 원 요청 보기») + 경과일 + 대상 prj 배지. 본문·진행·claim·ID 는 펼침
+    - 묶음별 주 버튼 1개 + ⋯ 메뉴(연기·취소·대기로)
+    - 상태 칩 사람말 — «기한 지남 N일»·«알림»·«MM-DD 예정»
+    - «질의 N» 열 제거
+    - 검증: 묶음 분류·접힘 기본값·주 버튼 매핑 테스트 + ego-browser 화면 확인
+
+## Issue701: S3-b 5단위 — hub U7 ask 군집(ask.py) 추출 (S3-c Issue673 재개 위치) (등록: 2026-11-01, 출처: Req8 plan 0.8.4 · 사용자 지시 2026-11-01 «claude agent team 으로 구현(핀봇 미사용)» 5차) ✅
+* 목적: ask 라우트 군집을 `ask.py` 로 떼어 Issue673(대시보드 인페이지 질문 모달)을 새 모듈 위에서 구현할 자리를 만든다
+* depends: Issue700
+* 구현 명세:
+    - Issue700 과 같은 검증(hub py 전부·인벤토리 diff 0·패치 점검 위반 0·추출 도구 26/26·core 스위트·격리 포트 GET/POST 해시·importtime) + 이동 전 보존 테스트 red
+    - 묶음 검증: hub 재기동·win-pc 원격
+
+## Issue700: S3-b 4단위 — hub U5 mq·mq_routes · U6 schedule 추출 (U7 ask·S3-c 재개 직전) (등록: 2026-11-01, 출처: Req8 plan 0.8.4 · 사용자 지시 2026-11-01 «claude agent team 으로 구현(핀봇 미사용)» 4차) ✅
+* 목적: hub server.py 분해(S3-b)를 U7 ask 군집(S3-c Issue673 재개 위치) 직전까지 진행한다 — 이번 묶음은 U5·U6
+* depends: Issue699
+* 구현 명세:
+    - 단위마다 Issue699 와 같은 검증(hub py 전부·인벤토리 diff 0·패치 점검 위반 0·추출 도구 26/26·격리 포트 GET 해시·importtime) + 이동 전 보존 테스트 red 기록
+    - tick·락 등 스레드 상태는 홀더화 선행 · `_resolve_aoa_mq_tick` 은 `tdd/cases/core.yml` 이 server.py 본문을 grep — 옮기면 같은 변경에서 대상 확장
+    - 묶음 검증: hub 재기동 PID·healthz·/mq · deploy · win-pc 원격
+
+## Issue699: S3-b 3단위 — hub U2 project_maps · U3 settings · U4 open_handlers 추출 (U7 ask·S3-c 재개 선행) (등록: 2026-11-01, 출처: Req8 plan 0.8.4 · 사용자 지시 2026-11-01 «claude agent team 으로 구현(핀봇 미사용)» 3차) ✅
+* 목적: hub server.py 분해(S3-b)를 U7 ask 군집(S3-c Issue673 재개 위치) 앞까지 진행한다 — 이번 묶음은 U2·U3·U4
+* depends: Issue698
+* 구현 명세:
+    - 단위마다: hub py 전부 · `hub-route-inventory` diff 0 · `hub-patch-check` 위반 0 · `test_hub_extract_tools_issue696.sh` 26/26 · 격리 포트 GET 해시 일치(`_doc_work/hub-u698/get_hash.py` 재사용) · importtime ±10%
+    - 재바인딩 전역·`main()` 재설정 이름은 홀더화를 해당 단위 앞에 분리. 테스트가 `server.X` 로 패치하는 이름은 읽는 쪽과 같은 모듈에 둔다
+    - 묶음 검증: hub 재기동 PID·healthz · deploy · win-pc 원격
+
+## Issue698: S3-b 2단위 — hub U0-b 인라인 라우트 함수화 + hub_core(상태·로그·SSE 재노출) + U1 html_text 추출 (등록: 2026-11-01, 출처: Req8 plan 0.8.4 · 사용자 지시 2026-11-01 «claude agent team 으로 구현(핀봇 미사용)» 2차) ✅
+* 목적: hub server.py 분해(S3-b)의 다음 단위를 U0-a 와 같은 3단 검증으로 진행한다
+* depends: Issue696
+* 구현 명세:
+    - 도구 `scripts/hub-route-inventory.py`·`hub-patch-check.py`(재생목록 #140) 로 단위마다 전후 비교
+    - 재노출 이름 유지 · 재바인딩 전역은 홀더 객체화를 해당 단위 앞에 분리
+
+## Issue697: S1-a main 승격 + D-R2 원장 종결 — approve 이후 main 승격 경로 연결·ledger_skipped 를 issue-tx 경유 완료 이동·hash 기록 (판정 fbot_review.finalize 단일 지점) (등록: 2026-11-01, 출처: Req8 plan 0.8.4 · 사용자 지시 2026-11-01 «claude agent team 으로 구현(핀봇 미사용)» 2차) ✅
+* 목적: 격리 배분 결과 승인(approve)이 작업 브랜치 반영에서 멈추지 않고 main 승격과 원장 종결(Issue.md 완료 이동·hash)까지 이어지게 한다 — M3a·M3b 측정의 전제
+* depends: Issue692
+* 구현 명세:
+    - TDD red 먼저: 승인 → main 도달 → Issue.md 블록 완료 이동·hash 기록, 타 세션 미커밋분 무접촉(issue-tx 회귀)
+    - 번들 `sh/issue-tx.py`(Issue692) 를 소비자에서도 해석
+
+## Issue696: S3-b 1단위 — hub server.py U0-a 상수 모듈 추출 + 3단 검증 도구(라우트 인벤토리·패치 해석 점검) (등록: 2026-11-01, 출처: Req8 plan 0.8.4 · 사용자 지시 2026-11-01 «claude agent team 으로 구현(핀봇 미사용)») ✅
+* 목적: hub server.py 분해(S3-b)의 첫 단위 U0-a(문자열 상수 약 6,000줄)를 동작 불변으로 떼어내고, 이후 단위가 재사용할 3단 검증 도구를 만든다
+* 구현 명세:
+    - 신규 상수 모듈 + server.py 재노출(이름 유지) · 바이트 동일성 검사
+    - 도구: 라우트 인벤토리 스냅샷·diff, 이동 함수 `self.` 잔존·패치 대상 해석 점검 — `tdd/` 케이스 등록
+    - 검증: playlist hub 행 green · `gen-integrity-manifest --check` 0 · hub 재기동 PID 변경 + `/healthz` 200 · 라우트 인벤토리 diff 0 · 주요 GET 응답 해시 일치
+
+## Issue695: S2-a 미배송 실행 자산 의존 집계·제거(prj1 몫) + 누출 가드 검사 추가 (등록: 2026-11-01, 출처: Req8 plan 0.8.4 · 사용자 지시 2026-11-01 «claude agent team 으로 구현(핀봇 미사용)») ✅
+* 목적: 공개 미러에서 «번들에 없는 실행 자산(~/.claude/hooks·sh·skills·commands·rules 의 .sh·.py·.js)» 을 실행·source 하는 의존을 0 으로 만들고, 누출 가드가 재발을 막게 한다
+* 구현 명세:
+    - 고정 집계 명령을 스크립트화(red 먼저) → 결과 0 · publishable 누출 가드에 같은 검사 · S0-e 스모크 green 유지
+
+## Issue685: S4-0 번들 재동기 2차 — prj3 <commit>(fbot-agent-map.sh·fbot-agent-done.sh 팀원 대응) + P3-b·d 산출물을 fpm-core 번들에 반영 (Req8 plan) ) (해결: 2026-11-01, commit: <commit>, <commit>, <commit>) ✅
+* 목적: prj3 이 바꾼 fbot 번들 구성원을 fpm-core 번들에 받아 원본과 사본을 다시 맞춘다 (Req8 plan S4-0 2차 — 1차는 Issue681)
+* depends: prj3#Issue1234, prj3#Issue1236, Issue691
+* 구현 명세:
+    - 대상: `hooks/fbot-agent-map.sh`·`hooks/fbot-agent-done.sh`·`hooks/fbot-org.py`·`hooks/fbot-writeguard.sh`·`hooks/lib/perm-relax-guard.py` + **신규 데이터 `data/fbot/body-settings/*.json`**(floor·bypass·bypass-wf — 빠지면 소비처에서 floor 수신·Workflow 정책이 조용히 꺼진다) + P3-b·d 산출물 중 번들 대상(`fbot-lead.py`·`fpm-issue-map` 사본 등) — 핀을 prj3 최신 종결 hash 로 갱신
+    - 데이터 동반 점검: 번들 사본에서 `fbot-org.py launch-flags` 를 봇 id 로 1회 실행해 `--settings …/body-settings/…json` 이 실제로 붙는지 확인(fail-open 이라 diff 일치만으로는 누락이 안 잡힌다)
+    - 검증: 번들 사본 `diff -q` 일치 · 무결성 매니페스트 갱신 · hub 테스트 fail 0 · **3 OS 각 1회** 관련 playlist·S0-e 스모크 green(plan S4-0 D4)
+    - TDD: red 먼저 — `scripts/test_bundle_sync_body_settings_issue685.sh`(동기 스크립트가 번들에 없는 신규 값 파일을 못 싣는 결함) 9 FAIL → `fpm-bundle-sync.sh` 에 라이브 기준 `*.json` 스윕 추가 후 13/13 · 기존 `test_bundle_sync_*` 11종 green · playlist #135 등재
+
+## Issue691: S0-e·S0-d·S0-g Windows 기존 결함 3건 — hook-smoke-empty-home(23 hook rc=1)·graph-bot-metrics-synthetic(2/13)·os-test-payload-issue688 win-pc FAIL 수정 (Req8 plan D4) (해결: 2026-11-01, commit: <commit>) ✅
+* 목적: 이미 종결된 S0-e(Issue682)·S0-g(Issue683)·S0-d(Issue688) 산출물이 Windows(win-pc)에서 실패한다 — plan D4 «3 OS PASS = 기능 완료» 기준으로는 세 이슈 모두 Windows 칸이 미달이다. 고쳐서 Issue685(S4-0 2차)의 3 OS 검증 조건을 연다
+* 구현 명세:
+    - 원인부터 실측으로 확정(왜 Windows 에서만 실패하는가) — 3건이 공통 원인을 공유하는지 먼저 판정
+    - TDD: 현재 win-pc red 가 곧 red 증거. 수정 후 `run-remote` win-pc 에서 3건 green, macOS·Linux 회귀 없음
+    - 범위 밖: Issue685 번들 재동기 자체·prj3 원본 hook 수정(원인이 prj3 원본이면 prj3 Issue.md 등록 + 인박스 의뢰로 넘긴다)
+    - 진단 기록 트리거(환경·플랫폼 원인)에 해당하면 `_doc_work/debug_TECH.md` 에 남긴다
+
+## Issue690: S1-0·S2-b 배송 설계 — 원장 도구(issue-tx.py·issue-closer-g)·fpm-do 공개 미러 편입 경로 (Req8 plan H3·H8 확정 후속) ✅
+* 목적: H3(fpm-do 미러 편입)·H8(원장 도구 미러 편입) 확정에 따라 세 실행 자산을 fpm-core 번들·공개 미러로 배송하는 경로를 설계한다 (구현은 별도 이슈)
+* 구현 명세: `_doc_arch/` 설계 문서 1건 — 원본 위치·소유(`~/.bin` repo·prj3)·의존 자산 목록, 번들 편입 방식(fpm-bundle-sync 매니페스트·lockstep), 설치 경로·PATH, 개인 경로·결합 제거 항목, 테스트(빈 HOME 스모크·3 OS). 타 repo 수정 없음
+
+## Issue689: S3-a hub server.py 모듈 경계 설계 — 라우트 테이블 단위 추출 순서·불변 조건 (Req8 plan A4·B10) ✅
+* 목적: 23k 줄 `services/hub/server.py` 를 라우트 테이블 단위로 나누는 순서와 불변 조건을 설계로 고정한다 (구현은 S3-b)
+* 구현 명세: `_doc_arch/` 설계 문서 1건 — 라우트·공유 상태·전역 의존 지도, 추출 단위와 순서(ask 라우트 단위는 Issue673 재개 위치 S3-c), 불변 조건(진입점·경로 유지, 3단 검증 B10), 위험. 코드 변경 없음
+
+## Issue688: S0-d os-test-payload.sh 확장 — zero-base 단계별 타임스탬프(M4) + 빈 HOME hook 스모크 편입 (Req8 plan B2) ✅
+* 목적: 3 OS zero-base 검증(S2-c, H4 = 기존 머신 새 사용자)이 쓸 페이로드에 단계별 타임스탬프(M4)와 빈 HOME hook 스모크(S0-e)를 넣는다
+* 구현 명세: `scripts/os-test-payload.sh` 확장(신설 아님) — 단계별 시작·끝 epoch 와 경과 초를 결과에 남김 · 검증 항목에 `scripts/hook-smoke-empty-home.py` 편입 · 3 OS(macOS·Linux·Git Bash) 이식성 유지 · 회귀 테스트 동반
+
+## Issue687: VERSION 3종 정합 가드 — version-guard 커밋 시 3종 일치 검사 + 단일 기록 진입점 fpm-version.sh + jq 부재 fail-loud + 0.8.4 정합 ✅
+* 목적: VERSION·plugin.json·marketplace.json 3종이 갈라진 채 커밋되는 재발(0.8.4 라인 개시 <commit> 이 VERSION 만 올림)을 커밋 시점에 막고, 3종을 함께 쓰는 단일 진입점을 둔다
+* 구현 명세:
+    - `scripts/version-guard.sh check-commit`: 버전 파일 하나라도 staged 면 인덱스 기준 3종 값 일치 검사, 불일치면 거부 + `fpm-version.sh set <V>` 안내 (기존 승인 계약 불변)
+    - `scripts/fpm-version.sh set <V> | check`: 3종 기록·일치 판정 단일 지점. `fpm-sync.sh` 의 `write_version_files` 는 이 스크립트를 부른다. jq 없으면 python3 json 으로 쓰고, 둘 다 없으면 중단(fail-loud)
+    - 검증: red 먼저 — «VERSION 만 바꾼 커밋 거부» · «3종 함께 통과» · «jq 없음 경로» 회귀. 마지막에 `fpm-version.sh set 0.8.4` 로 현 불일치 해소 → deploy tdd version-consistency PASS
+
+## Issue683: S0-g Graph·Bot 계측 사양 고정 — 1-5-0 재현 쿼리 측정 스크립트·층화 기준선 (Req8 plan G7·G9) ✅
+* 목적: Graph·Bot 지표(M9·M10)의 읽기 전용 측정 스크립트를 plan 1-5-0 사양으로 고정하고 층화 기준선을 기록한다 (plan S0-g ①②)
+* 구현 명세: python3 `sqlite3` 만 · 같은 고정 종료로 두 번 돌려 같은 값 · 층화(전체·`9t` 제외·총괄 제외·역할·형태)
+
+## Issue682: S0-e 빈 HOME 등록 hook 스모크 — red 먼저 (Req8 plan B1) (해결: 2026-10-31, commit: <commit>) ✅
+* 목적: 첫 설치 사용자(빈 `~/.claude`)에서 등록 hook 이 형제 자산 누락으로 조용히 실패하는 것을 rc+stderr 판정 회귀로 고정한다 (S2 «설치 성립» 의 거짓 PASS 차단)
+* 구현 명세: `scripts/hook-smoke-empty-home.py`(표준 라이브러리 · HOME/TMPDIR 임시 · hub 포트 닫힘 · say 억제) + `lib_refs` 보강(red 테스트 `scripts/test_bundle_sync_lib_bashsource_issue682.sh` 먼저) + `tdd/cases/deploy.yml` `hook-smoke-empty-home` 등재. 검증 = 정본 번들 23/23
+
+## Issue678: hub CliRunner 가 fbot-lead 자식 env 에 AOA_MEMORY_DIR 명시 — env 없이 뜬 hub 에서도 같은 원장 (해결: 2026-10-31, commit: <commit>) ✅
+* 목적: hub 는 `FBOT_AOA_DIR`(env 없으면 `~/.claude/data/aoa`)로 원장을 읽지만 `fbot_review_exec.CliRunner.run` 은 자식 env 에 `FBOT_REVIEW_DIR` 만 넣고 `AOA_MEMORY_DIR` 는 상속에 맡긴다. env 없이 뜬 hub(launchd 등)에서 prj3 `fbot-lead.py isolation …` 이 prj3#Issue1187 fail-loud 로 «AOA_MEMORY_DIR 지정할 것» 오류를 낸다 — hub 가 읽는 원장 경로를 자식에 명시해 hub·CLI 가 같은 원장을 보게 한다
+* 구현 명세: `CliRunner(cli, review_dir, python=None, aoa_dir=None)` — `aoa_dir` 가 있으면 자식 env `AOA_MEMORY_DIR` 로 명시(부모 env 값보다 우선). server.py 호출부가 `FBOT_AOA_DIR` 전달
+    - 검증: 회귀 `test_cli_runner_aoa_env_issue678.py` — 부모 env 에 AOA_MEMORY_DIR 없음/다른 값 두 경우 모두 자식이 `aoa_dir` 를 받음 · 신원 env 제거 유지
+
+## Issue679: bash-resolve.py argv_for 추가(prj3#Issue1225) 번들 재동기 (해결: 2026-10-31, commit: <commit>) ✅
+* 목적: prj3#Issue1225(`<commit>`)로 번들 구성원 `hooks/lib/bash-resolve.py` 에 `argv_for` 가 생기고 `hooks/fbot-inbox.py`·`hooks/fbot-chief-report.py`·`hooks/lib/fbot-cost-guard.py` 가 그 경유로 바뀌었다. 번들 사본이 옛 bash-resolve 와 섞이면 호출 시 AttributeError — 내용 재동기
+* 구현 명세: `scripts/fpm-bundle-sync.sh` 재동기 → `--check` rc 0 · 번들 사본에 `argv_for` 존재 확인
+
+## Issue676: hub 라이브 뷰: HTML 문서 턴의 펼침 아이콘을 로그(▸/▾)와 다른 문서 아이콘(📄/📖)으로 (해결: 2026-10-31, commit: <commit>) ✅
+* 목적: Issue674 에서 붙인 턴 머리 아이콘이 로그 단위의 ▸/▾ 와 같아 «HTML 본문 턴» 이 구별되지 않음 — 사용자 지적(스크린샷)
+* depends: Issue674
+* 구현 명세:
+    - `.turn.has-doc > .turn-head::before` 를 📖(펼침)·📄(접힘)으로 교체 — 로그 단위 삼각형과 겹치지 않게
+    - 검증: `test_single_window_issue532.py` G1·G2 를 새 아이콘 기준으로 바꿔 red → green, G3(삼각형 미사용) 추가
+
+## Issue674: hub 라이브 뷰: 접힌 턴 카드에 HTML 문서가 있으면 펼침 아이콘(▸/▾) 표시 (해결: 2026-10-31, commit: <commit>) ✅
+* 목적: 라이브 뷰(`/s/<prj>/<sid>/live`)에서 이전 턴은 자동으로 접히는데, 그 안에 로그뿐 아니라 hub 문서(HTML 렌더 본문)가 있어도 겉으로 구분이 안 돼 펼칠 가치가 있는지 알 수 없음 — 사용자 스크린샷 지적(첫 카드 좌측)
+* 구현 명세:
+    - `applyDoc` 가 문서를 받은 턴 카드에 `has-doc` 클래스 부여
+    - CSS `.turn.has-doc > .turn-head::before` 로 ▾(펼침)·▸(접힘) 표시 — DOM 자식 구조는 그대로(기존 테스트 F1 의 `children[0]` 가정 보존)
+    - 로그만 있는 턴은 아이콘 없음
+    - 검증: `test_single_window_issue532.py` F5(문서 턴만 `has-doc`)·G1·G2(CSS 규칙 존재) red → green
+
+## Issue762_9: 표장 투영 Windows 배치 — Orca Windows 판의 실행 파일 · 판 번호 · 내부 RPC 경로 해석
+* 목적: 표장 투영(Issue762_5)이 Windows 에서도 돌게 한다 — 지금은 macOS 배치(`<Orca.app>/Contents/MacOS/Orca` · `Contents/Info.plist`)만 알아 Windows 에서는 «Orca 앱 없음 → 건너뜀» 이다. Windows 에서 안 되면 그 기능은 성립하지 않는다
+* depends: Issue762_5
+* 구현 명세:
+    - 첫 걸음: Windows 11 기기에 Orca 를 설치해 배치 실측(설치 · 기기 선택은 사람 결정)
+    - red: `sh/fpm_orca_sync.py` 의 앱 해석을 OS 별 배치 표(실행 파일 · 판 번호 · 리소스 경로)로 — 가짜 Windows 배치로 해석 결과 확인. `scripts/test_projects_sync_orca_issue762_5.py` 의 Windows SKIP 절(B · C · D · D' · E 일부 · G 호출)을 Windows 에서 실행 가능한 가짜 실행 파일로 바꿔 SKIP 0
+    - 검증: Windows 11 실기에서 색 · 이모지 · 순서 대조만 모드 일치
+
+## Issue708: S4-d ⑥ Bot 주장 — M10a~d 표지 기반 실측·상한 대비 판정·홉 사유 분류·측정 스크립트 3 OS
+* 목적: plan S4-d — ⑥ Bot 주장의 M10a~d 를 P3-a·b·c 착지 뒤 표지 기반으로 실측하고 고정 상한(M10c ≤5.0%/6.0% · M10d 총괄 ≤7.0%/그 외 ≤1.5%) 대비 판정한다
+* depends: Issue706
+* 구현 명세:
+    - 측정값 4개 + 상한 판정 + 홉 사유 분류를 보고서·벤치 문서 M10 행에 기록
+    - TDD 해당 없음: 측정 산출물(JSON)·문서 기록뿐, 측정기 코드 무변경(기존 재생목록 #153 `graph-bot-metrics-marker` 가 계산 경로 보증 — 재실행 green)
 
 ## Issue604: v0.8.4 재출고 — prj1·prj3 동반 출고 + 3 OS(host·host·jpc1) 배포·hub 점검·네이티브 TDD·종합 리포트 (해결: 2026-10-05, commit: <commit>, <commit>, <commit>, <commit>, <commit>, <commit>, <commit>, prj3 <commit>) (철회: 2026-10-05) 🚫
 * 목적: 15:20 v0.8.4 출고가 prj1 단독으로 나가 prj3(release/0.8.4)와 라인이 갈라졌다. 사용자 결정(2026-10-05 *"0.8.5로 브랜치가 올라갔다 … prj3과 같이 가야 하고 0.8.4는 아직 deploy도 되지 않았음"* → «재출고» 선택)으로 v0.8.4 를 prj1·prj3 동반으로 다시 내보내고, 소비자 3 OS 를 실측 증거로 판정한다
 * depends: Issue605, Issue606
 * 구현 명세:
-    - Issue605·606 수정(TDD red 먼저) → R1(`tdd/run-release.sh --version 0.8.4`) → main merge → 원격 태그·GitHub Release 정리 → `deploy 0.8.4 --with-marketplace`
-    - prj3 동반: prj3 release/0.8.4 → main merge · 태그 v0.8.4 · 다음 라인은 prj1·prj3 동시 개시
-    - 소비자: host·host·jpc1 갱신 + hub 재기동 + ego-browser 점검 + 네이티브 TDD(run-remote laptop·gpu-server, GitHub 태그 clean clone 3 OS)
-    - 산출: 종합 판단 리포트 `_doc_work/report/` (증거 host·host·jpc1) · 재사용 plan · deploy 절차 갱신
+  - Issue605·606 수정(TDD red 먼저) → R1(`tdd/run-release.sh --version 0.8.4`) → main merge → 원격 태그·GitHub Release 정리 → `deploy 0.8.4 --with-marketplace`
+  - prj3 동반: prj3 release/0.8.4 → main merge · 태그 v0.8.4 · 다음 라인은 prj1·prj3 동시 개시
+  - 소비자: host·host·jpc1 갱신 + hub 재기동 + ego-browser 점검 + 네이티브 TDD(run-remote laptop·gpu-server, GitHub 태그 clean clone 3 OS)
+  - 산출: 종합 판단 리포트 `_doc_work/report/` (증거 host·host·jpc1) · 재사용 plan · deploy 절차 갱신
 
 ## Issue238: 원격 브라우저에서 Remote-SSH 연결된 VSCode 에디터 열기 (open-project/open-session 클라이언트측 URI 분기) 🚫
 * 목적: host 브라우저에서 host hub 에 접속(Remote-SSH 로 VSCode 는 이미 host 연결됨)한 상태에서, hub 의 `📁 open-project`·`🆚 open-session` 버튼을 눌러도 VSCode 에디터가 열리지 않는다. Issue167 이 헤더 endpoint URL 을 `advertise_host` 로 전파해 원격 브라우저 → host 서버 POST 자체는 도달하나, 서버가 `open -a "Visual Studio Code"` 를 **host(서버)에서** 실행 → 창은 host 화면에 뜨고 host 사용자 화면엔 안 뜸. 창을 띄우는 주체가 서버가 아니라 **브라우저 머신(host)** 이어야 한다.
 * 구현 명세:
-    - 분기: `_handle_open_project`/`_handle_open_session` 에서 `client_ip in LOOPBACK_IPS` → 기존 `open`(서버==클라이언트, 로컬 폴더) 유지 / 원격 IP → `open` 대신 `{status:"remote", uri:"vscode-remote://ssh-remote+<alias><cwd>"}` JSON 반환.
-    - alias 소스: `hub_setting.yml` 신규 키 `ssh_remote_alias`(예: `gl`) 또는 `Servers.md` self 행 `ssh alias` 컬럼 보존·노출. 미설정 시 원격 분기 비활성(기존 동작 폴백).
-    - onclick JS(canonical 헤더 + hub UI 카드 핸들러): fetch 응답에 `uri` 존재 시 `window.location.href = uri` 로 분기, 없으면 기존 무음 처리.
-    - 파일 단위 열기(선택): 경로가 파일이면 에디터 탭, 폴더면 워크스페이스. open-session 은 워크스페이스 보장 후 세션 URI — Remote 권한 창에서 동작 검증 필요(리스크 약간 ↑).
-    - 보안: URI 자체엔 권한 없음(접속권은 클라이언트 SSH 키). 기존 cwd 화이트리스트 유지 — 공격면 불변.
+  - 분기: `_handle_open_project`/`_handle_open_session` 에서 `client_ip in LOOPBACK_IPS` → 기존 `open`(서버==클라이언트, 로컬 폴더) 유지 / 원격 IP → `open` 대신 `{status:"remote", uri:"vscode-remote://ssh-remote+<alias><cwd>"}` JSON 반환.
+  - alias 소스: `hub_setting.yml` 신규 키 `ssh_remote_alias`(예: `gl`) 또는 `Servers.md` self 행 `ssh alias` 컬럼 보존·노출. 미설정 시 원격 분기 비활성(기존 동작 폴백).
+  - onclick JS(canonical 헤더 + hub UI 카드 핸들러): fetch 응답에 `uri` 존재 시 `window.location.href = uri` 로 분기, 없으면 기존 무음 처리.
+  - 파일 단위 열기(선택): 경로가 파일이면 에디터 탭, 폴더면 워크스페이스. open-session 은 워크스페이스 보장 후 세션 URI — Remote 권한 창에서 동작 검증 필요(리스크 약간 ↑).
+  - 보안: URI 자체엔 권한 없음(접속권은 클라이언트 SSH 키). 기존 cwd 화이트리스트 유지 — 공격면 불변.
 
 ## Issue115: Hub 자동 리프레쉬 (tmux 백그라운드 프로세스 제거)
 * 목적: dashboard 데이터 파일 변경 시 hub 페이지 자동 리프레쉬 (수동 새로고침 제거). tmux 환경에서는 별도 백그라운드 프로세스 대신 window 내부 폴링으로 구현.
 * 구현 명세:
-    - dashboard 데이터 파일 감시 (mtime 폴링)
-    - 변경 감지 시 페이지 reload (js: location.reload 또는 fetch + DOM 업데이트)
-    - 간격: 5초 (hub 페이지 로드 시 자동 시작)
-    - 중지: 탭 닫기 또는 명시적 중지 버튼
+  - dashboard 데이터 파일 감시 (mtime 폴링)
+  - 변경 감지 시 페이지 reload (js: location.reload 또는 fetch + DOM 업데이트)
+  - 간격: 5초 (hub 페이지 로드 시 자동 시작)
+  - 중지: 탭 닫기 또는 명시적 중지 버튼
 
 ## Issue632: projects-map 다이어그램 박스·미할당·숨김·텍스트 트리를 각각 접고 펼치며 상태를 유지 (해결: 2026-10-10, commit: 대기) ✅
 * 목적: 프로젝트 다이어그램과 그 아래 모든 절을 개별로 접을 수 있게 하고, 접힘·펼침 상태를 새로고침 뒤에도 유지한다
@@ -371,7 +924,7 @@ source_sha: 5f3c6265419866f3c70829e279aae0a2877d844976463e52d07296ba95dac4fc
 * 목적: `/fbot-map` 배너가 «스폰 대기 1건 — 나래 → pm 팀장핀봇 … 출근 대기 413초» 로 떴으나 팀장은 이미 3회 출근해 완료 보고(`defer --status done`)까지 하고 퇴근한 상태였다 — 진행 중 안내로 오독돼 종결 대기(원장 미종결)가 가려진다
 
 ## Issue616: (!) hub 회고 — 각 페이지 점검 → 이슈화 → «나만 쓰는» UI 를 처음 보는 사람도 쓰게 개선 → ego-browser 최종 검증 ✅
-* 목적: hub(`http://127.0.0.1:9876`) 화면이 «아직 나만 쓸 수 있는 수준» — 만든 사람의 맥락(내부 약어·이슈 번호·핀봇 고유어·숨은 클릭 동작)을 알아야 쓸 수 있다. prj3a 공개 미러로 나가는 제품 표면이므로 처음 보는 사용자가 안내 없이 쓸 수 있어야 한다 (사용자 지시 2026-10-09, 나래 접수)
+* 목적: hub(`http://127.0.0.1:9876`) 화면이 «아직 나만 쓸 수 있는 수준» — 만든 사람의 맥락(내부 약어·이슈 번호·핀봇 고유어·숨은 클릭 동작)을 알아야 쓸 수 있다. prj8 공개 미러로 나가는 제품 표면이므로 처음 보는 사용자가 안내 없이 쓸 수 있어야 한다 (사용자 지시 2026-10-09, 나래 접수)
 * 구현 명세:
     * 서버 `plugins/fpm-core/services/hub/server.py`(+ 정적 자원) — 화면 변경은 페이지별 테스트(`services/hub/test_*.py`) red→green 먼저(tdd-playlist-rules)
     * prj3 동반 수정이 생기면 2원 구조(번들 sync) 확인 — 커밋은 각 repo 에서
@@ -468,8 +1021,8 @@ source_sha: 5f3c6265419866f3c70829e279aae0a2877d844976463e52d07296ba95dac4fc
     - 소비자 전파 표준 명령에 hub 재기동 포함(systemd 유닛이면 `systemctl --user restart fpm-hub`, 아니면 pid 종료 후 절대경로 기동) + healthz 확인
     - 검증: 격리 클론에서 prj3 라인 불일치 fixture → deploy 선검사 rc≠0
 
-## Issue609: prj3a 출고본을 jpc1·host·host 에 배포해 테스트하는 상설 단계 — 출고마다 3대 재설치·hub 재기동·실기동 검증·증거 ✅
-* 목적: prj3a(fpm 공개 미러) 출고가 «미러 push» 로 끝나고 소비자 3대(jpc1 Windows·host Linux·host macOS)의 실제 동작은 출고 이슈마다 즉석으로 점검해 왔다. 그래서 공개 0.8.3 의 무결성 FAIL 3/3·jpc1 hub «Loading…» 이 출고 뒤에야 사람 눈으로 잡혔다. **출고 1건 = 3대 배포·테스트 1회** 를 정해진 단계와 증거로 고정한다
+## Issue609: prj8 출고본을 jpc1·host·host 에 배포해 테스트하는 상설 단계 — 출고마다 3대 재설치·hub 재기동·실기동 검증·증거 ✅
+* 목적: prj8(fpm 공개 미러) 출고가 «미러 push» 로 끝나고 소비자 3대(jpc1 Windows·host Linux·host macOS)의 실제 동작은 출고 이슈마다 즉석으로 점검해 왔다. 그래서 공개 0.8.3 의 무결성 FAIL 3/3·jpc1 hub «Loading…» 이 출고 뒤에야 사람 눈으로 잡혔다. **출고 1건 = 3대 배포·테스트 1회** 를 정해진 단계와 증거로 고정한다
 * depends: Issue608
 * 구현 명세:
     - 단계(머신별, host 에서 원격 실행): ① plugin **재설치**(같은 번호 재출고는 `plugin update` 무효) + 클론 갱신 ② 상주 hub 재기동(systemd 면 `systemctl --user restart fpm-hub`, 아니면 pid 종료 후 절대경로 기동) ③ `check.sh` 무결성 PASS ④ `/healthz`·`/boards` 200 ⑤ P1 TDD(FAIL 0, jpc1 symlink 환경 예외 명시) ⑥ hub 홈 화면 캡처(ego)
@@ -484,7 +1037,7 @@ source_sha: 5f3c6265419866f3c70829e279aae0a2877d844976463e52d07296ba95dac4fc
     - 번호 결정 뒤 런북 `_doc_work/plan/release-ship-3os_plan.md` S0~S9 (prj1·prj3 동반) — S6 소비자는 재설치·hub 재기동
     - 검증: 3대 `check.sh` 무결성 PASS · jpc1 `/boards` 200·홈 정상(ego) · P1 FAIL 0(jpc1 symlink 환경 제외)
 
-## Issue612: 버전 번호 변경 가드레일 — prj1·prj3·prj3a 의 VERSION 변경·번호 상향 출고는 사람이 터미널에서 남긴 승인 기록이 있어야만 (해결: 2026-10-05, commit: <commit>, prj3 <commit>) ✅
+## Issue612: 버전 번호 변경 가드레일 — prj1·prj3·prj8 의 VERSION 변경·번호 상향 출고는 사람이 터미널에서 남긴 승인 기록이 있어야만 (해결: 2026-10-05, commit: <commit>, prj3 <commit>) ✅
 * 목적: prj1·3·8 은 한 번호로 묶여 출고된다(lockstep). 세션이 «사용자 지시» 표기만으로 0.8.3 → 0.8.4 를 올리고 출고하고 0.8.5 라인까지 연 사고(prj3#Issue973)를 구조로 막는다. 다른 프로젝트의 무승인 minor 상향은 건드리지 않는다
 * depends: prj3#Issue973
 * 구현 명세:
@@ -535,7 +1088,7 @@ source_sha: 5f3c6265419866f3c70829e279aae0a2877d844976463e52d07296ba95dac4fc
     - 검증(TDD red 먼저): [mcp/tests](mcp/tests) 에 «협상 버전 2026-07-28 이면 모든 result 에 `resultType`» 단언 → red → green · 실측: 대화형 세션 `/mcp` 에서 두 서버 ✔ 도구 수 표시
     - prj3 사본 동기: aoa-mq 설정이 `~/.claude/mcp/aoa-mq/server.py` 를 가리키므로 prj1 → prj3 동기까지 해야 해소(prj3 커밋은 보고)
 
-## Issue598: prj3a v0.9.0 R1 재실패(2회차) 원인 제거 — 번들 표류 경합·release-run-remote 하네스 차이 (해결: 2026-10-05, commit: <commit>) ✅
+## Issue598: prj8 v0.9.0 R1 재실패(2회차) 원인 제거 — 번들 표류 경합·release-run-remote 하네스 차이 (해결: 2026-10-05, commit: <commit>) ✅
 * 목적: Issue597 로 닫은 R1 fail 2건이 후보 `<commit>` 에서 그대로 재발했다. 재동기·«일과성 추정»으로 닫지 말고 원인을 실측으로 확정해 제거한다
 * depends: Issue597
 * 구현 명세:
@@ -546,8 +1099,8 @@ source_sha: 5f3c6265419866f3c70829e279aae0a2877d844976463e52d07296ba95dac4fc
     - 결과: 격리 worktree(R1 하네스)에서 deploy 16/16·`test_run_remote.sh` 33/33·핀 테스트 5/5 PASS(반복 시 `--check` 10회 중 1회 표류 2건 일과성 관측 — 재현 못 함, 핀 기준 판정으로 갱신된 뒤 9/9 clean). 후속: 재출고 커밋에 `release-gates.yml` 포함
     - 진행: ② 원인 확정 = R1 하네스가 주입한 `FPM_RELEASE_CANDIDATE` 를 테스트가 상속(fixture 에 없는 SHA → rc 2, 20건) · 수리 = 테스트 env 격리. ① 수리 = 번들 동기 핀(`data/releases/bundle-live-ref`)·R1 핀 기준 판정 (`_doc_arch/fpm-release-gate.md` «번들 동기 핀»). 오진 경로 `_doc_work/debug_TECH.md` 2026-10-05
 
-## Issue597: prj3a v0.9.0 출고 R1 fail 2건 수리 — deploy-chain-integrity·release-run-remote ✅
-* 목적: prj3a 미러 출고(H:배포 승인 mq `<commit>-224248-001`)가 prj1 R1 게이트(dev-playlist-green)에서 차단됐다. 두 테스트를 원인 수리로 개별 green 으로 만든다
+## Issue597: prj8 v0.9.0 출고 R1 fail 2건 수리 — deploy-chain-integrity·release-run-remote ✅
+* 목적: prj8 미러 출고(H:배포 승인 mq `<commit>-224248-001`)가 prj1 R1 게이트(dev-playlist-green)에서 차단됐다. 두 테스트를 원인 수리로 개별 green 으로 만든다
 * 구현 명세:
     - 각 fail 의 원인을 환경 vs 코드로 실측 확정 → 원인 수리 (환경 원인이면 근거와 함께 `_doc_work/debug_TECH.md` 기록)
     - 검증: `bash tdd/run-tdd.sh --only deploy` 와 `bash scripts/test_run_remote.sh` 가 개별 전부 PASS
@@ -596,12 +1149,12 @@ source_sha: 5f3c6265419866f3c70829e279aae0a2877d844976463e52d07296ba95dac4fc
     - prj1 자기 몫: `data/template/CLAUDE.md:7`·`.claude/skills/pm/SKILL.md:141`·`plugins/fpm-core/skills/fpm-pm/SKILL.md`(+ fpm 미러 동기)·`data/claude_forNewServer/CLAUDE.md` 의 옛 경로 → `___oracle`. `Projects_map.md:206` click href 는 재렌더로. `~/.claude/.hub-projects-cache` 는 `hub-scope.sh` 재생성 확인
     - 팬아웃(승인 후): 각 repo CLAUDE.md/AGENTS.md 의 `# 스키마 정본` 1줄 + license 링크 — 대상 목록은 prj6 세션 도구 출력 `~/.claude/projects/-Users-user--git----architect/<commit>-1a01-4df1-9568-<commit>/tool-results/bysvvvud0.txt`(repo 별 건수). 과거 기록(Issue_OLD·report·z_done·htm)은 소급 치환하지 않는다
     - 검증: `rg --hidden --no-ignore -l "___architect" ~/_git ~/_doc -g '!**/htm/**' -g '!*.jsonl' -g '!**/_doc_work/report/**' -g '!**/z_done/**' -g '!**/*_OLD.md'` 가 prj6 자기 기록(구 이름 명시) 외 0건 → symlink 제거
-    - 승인 범위(총괄 C 결정 `fbotev-<commit>-<commit>`, 원 요청 `fbotreq-<commit>-<commit>` 사용자 지시): ① 타 repo 팬아웃 기계 치환·repo 별 커밋 **승인** ③ 호환 symlink 제거 **승인** — 위 검증 0건 + `old-path-gone` 통과 뒤에만 ② fpm 미러(prj3a) 동기는 **보류** — mq `[H:공개]` `<commit>-194056-001` 결정 전 손대지 않는다
+    - 승인 범위(총괄 C 결정 `fbotev-<commit>-<commit>`, 원 요청 `fbotreq-<commit>-<commit>` 사용자 지시): ① 타 repo 팬아웃 기계 치환·repo 별 커밋 **승인** ③ 호환 symlink 제거 **승인** — 위 검증 0건 + `old-path-gone` 통과 뒤에만 ② fpm 미러(prj8) 동기는 **보류** — mq `[H:공개]` `<commit>-194056-001` 결정 전 손대지 않는다
     - prj1 잔여(같은 배분에 묶음): `Projects_map.htm` 재렌더 · `~/.claude/.hub-projects-cache` 가 `hub-scope.sh` 로 `___oracle` 재생성되는지 확인. prj1 자기 몫은 `<commit>` 로 완료
     - **진행 결과 (2026-10-02, fbot-developer-issue588)**: ① 팬아웃 완료 — 타 repo 24곳 커밋(`<commit>` ___cg · `<commit>` _doc · `<commit>` claudeCloudSession · `<commit>` ___common · `<commit>` finfraHome · `<commit>`·`<commit>`·`<commit>` m2slide · `<commit>` videoStudio · `<commit>` fBoard · `<commit>` fSnippet · `<commit>` fSnippet/_public · `<commit>` fWarrange · `<commit>` fWarrange/_public · `<commit>` fGoogleSheet · `<commit>` fQRGen · `<commit>` social · `<commit>` dockers · `<commit>` fBanner · `<commit>` fSnippetWinv-basic · `<commit>` f-claude-plugins · `<commit>` fCapture · `<commit>` Karabiner/n2sh). 타 세션 미커밋분은 HEAD blob 치환 → 인덱스 직접 갱신으로 비혼입. 실측이 «35곳» 을 넘어 약 60 파일이었고 `~/_git` 밖 n2sh 1곳 추가 발견(tdd `old-path-gone` 이 검출)
     - ③ 완료 — `~/_git/___architect` symlink 제거, `tdd/run.sh old-path-gone` PASS. `Projects_map.htm`·`.hub-projects-cache` 는 이미 `___oracle`(재생성 불필요 확인)
-    - 치환 제외(의도): prj6 자기 기록 · 이력 서술(`___pm`·social Issue.md) · 생성물(`evolved_obs_*`·m2slide `Issue_map.htm`) · 테스트 fixture(`___cg/tdd`·`test_mq_doc_issue565.py`) · fpm 미러(prj3a) 전체
-    - **② fpm 미러(prj3a) 동기 (2026-10-02 19:5x, 사용자 세션 직접 승인 «편집+repo별 커밋»)**: fpm 6파일(`CLAUDE.md`·`sh/fpm-identity-collect`·`.claude/skills/pm/SKILL.md`·`services/hub/server.py`·`plugins/fpm-core/{services/hub/server.py,skills/fpm-pm/SKILL.md}`) 치환 + `.fpm-integrity.json` 재생성(선행 drift `commands/fpm-hub.md` 1건 흡수) → `<commit>` **로컬 커밋만, push 없음** — 공개(push·deploy)는 mq `<commit>-194056-001` 사용자 결정으로 남긴다
+    - 치환 제외(의도): prj6 자기 기록 · 이력 서술(`___pm`·social Issue.md) · 생성물(`evolved_obs_*`·m2slide `Issue_map.htm`) · 테스트 fixture(`___cg/tdd`·`test_mq_doc_issue565.py`) · fpm 미러(prj8) 전체
+    - **② fpm 미러(prj8) 동기 (2026-10-02 19:5x, 사용자 세션 직접 승인 «편집+repo별 커밋»)**: fpm 6파일(`CLAUDE.md`·`sh/fpm-identity-collect`·`.claude/skills/pm/SKILL.md`·`services/hub/server.py`·`plugins/fpm-core/{services/hub/server.py,skills/fpm-pm/SKILL.md}`) 치환 + `.fpm-integrity.json` 재생성(선행 drift `commands/fpm-hub.md` 1건 흡수) → `<commit>` **로컬 커밋만, push 없음** — 공개(push·deploy)는 mq `<commit>-194056-001` 사용자 결정으로 남긴다
     - 2차 보강(같은 세션): 테스트 fixture 도 치환 — `___cg/tdd/test_doc_arch.py`(`<commit>`, 19 tests OK)·`test_mq_doc_issue565.py`(56 passed) · `architect-identity` → `oracle-identity` 문서명 참조(hub `server.py`·`fpm-identity-collect`) · fBoard `tdd/playlist.md`(`<commit>`)·social `visual-scar-inventory.md`(`<commit>`) · hub 로컬 데이터 `data/hub/*.json` 101건(gitignored, 백업 후 치환) · prj1 2차 `<commit>`
     - 커밋 안 한 편집(디스크만): fSnippet `_doc_arch/fsnippet-identity.md`(타 세션 미커밋 변경과 혼재 — 그 세션이 커밋) · 미추적 4파일(m2slide `license-attribution.md`·`m2slide-identity.md` · videoStudio `CLAUDE.md` · social `AGENTS.md`)
     - 최종 검증: 생성물(graphify-out·Issue_map.htm)·이력(Issue*.md·evolved_obs)·prj6 자기 기록 제외 **0건** · symlink 부재 확인 · `Projects_map.htm` 재렌더 0건
@@ -737,19 +1290,19 @@ source_sha: 5f3c6265419866f3c70829e279aae0a2877d844976463e52d07296ba95dac4fc
     - 회귀 테스트(red 먼저): `test_mq_render_issue521.js` 계열로 3배지·버튼 조건, `test_mq_doc_issue565.py` 에 정보 행 추가 케이스, [진행]→launch 호출 목(mock) 테스트
     - 실례 2건으로 수용 확인: 113830 → ⏳(재확인 09-29 09:00) · 120452 → [진행] 시 prj16 cwd 에서 기동, 세션 몫 수행 후 🙋 (스크린샷 선정·Connect 제출·privacy 게시)
 
-## Issue543: 출고 TDD 강화 — 격리 worktree R1·G4→R2·네이티브 머신·출고 후 검증 (해결: 2026-09-28, commit: <commit>, <commit>, <commit>, <commit>, <commit> — 잔여 M4·M5 prj3a#Issue2 이관) ✅
-* 목적: G3 기록 12/12 `dirty: yes` 로 지금 deploy 하면 G4 가 항상 막힌다. prj3a 배포·push 절차와 mac(다른 머신)·linux·win 설치 검증이 출고 전 TDD 로 고정돼 있지 않다(사용자 지적 2·3, prj3#Issue715 정합)
+## Issue543: 출고 TDD 강화 — 격리 worktree R1·G4→R2·네이티브 머신·출고 후 검증 (해결: 2026-09-28, commit: <commit>, <commit>, <commit>, <commit>, <commit> — 잔여 M4·M5 prj8#Issue2 이관) ✅
+* 목적: G3 기록 12/12 `dirty: yes` 로 지금 deploy 하면 G4 가 항상 막힌다. prj8 배포·push 절차와 mac(다른 머신)·linux·win 설치 검증이 출고 전 TDD 로 고정돼 있지 않다(사용자 지적 2·3, prj3#Issue715 정합)
 * depends: prj3#Issue726
 * 구현 명세:
     - M0 격리 worktree 실행기(기록은 본 작업트리로) → M1 드라이버 `tdd/run-release.sh`·md 증거 → M2 R2 배선 → M3 원격 러너(laptop·gpu-server) → M4 win11 → M5 P1~P3
     - 검증: 각 마일스톤 red 재현 후 green (task 파일 완료 조건)
 
-## Issue556: fpm-core Apache-2.0 번들 전파(prj3a·prj20) + prj20 README 예외 줄 교체 — Issue550 후속 (해결: 2026-09-28, commit: <commit>, <commit> — 잔여 prj3a#Issue1·prj20#Issue13 이관) ✅
+## Issue556: fpm-core Apache-2.0 번들 전파(prj8·prj20) + prj20 README 예외 줄 교체 — Issue550 후속 (해결: 2026-09-28, commit: <commit>, <commit> — 잔여 prj8#Issue1·prj20#Issue13 이관) ✅
 * 목적: Issue550 이 원천 `plugins/fpm-core/.claude-plugin/plugin.json` 을 Apache-2.0 으로 고쳤지만 미러 2곳은 아직 PolyForm NC 다. 전파는 원천에서만 한다(미러 직접 수정 금지 — Issue550 상세). forward 는 `release/*` 에서 G2 dry-run 이라 이 세션에서 반출할 수 없었다
 * depends: Issue550
 * 구현 명세:
     - 트리거: fpm 다음 출고(main 병합 + forward/deploy)
-    - 검증: prj3a·prj20 사본의 `plugin.json` `license` = `Apache-2.0` · `gen-integrity-manifest.sh --check --bundle <미러>/plugins/fpm-core` OK · prj20 README 예외 줄 교체
+    - 검증: prj8·prj20 사본의 `plugin.json` `license` = `Apache-2.0` · `gen-integrity-manifest.sh --check --bundle <미러>/plugins/fpm-core` OK · prj20 README 예외 줄 교체
 
 ## Issue572: 핀봇 비실행 원칙 prj1 측 — fbot 데이터 번들 동기(조직 선언 스윕·신설 매뉴얼 seed) + hub 카드 요청 버튼 관리직 한정 (prj3#Issue757 추적) (해결: 2026-09-28, commit: <commit>, <commit>)
 * 목적: prj3#Issue757(총괄·팀장은 일을 직접 하지 않는다 — 사람 지시는 총괄·팀장만 받는다) 의 prj1 측. 사용자 승인(2026-09-28 «승인함 진행. 단, prj1의 세션 검토»)
@@ -871,12 +1424,12 @@ source_sha: 5f3c6265419866f3c70829e279aae0a2877d844976463e52d07296ba95dac4fc
     - TDD: red — 12 FAIL(payload inbox 키·배지 data-go·패널 부재) → 실측 후 2단언 추가 red 2 → green 14 passed · 기존 hub 테스트 4종 135·274·16·6 passed
     - 실측(ego-browser): `scrollIntoView({behavior:"smooth"})` 는 2초 뒤에도 0px — 즉시 스크롤로 교체. 요약 바가 SSE·폴링마다 5초 1회 교체돼 클릭 순간 요소가 바뀜 — 직전 문자열과 같으면 건너뜀(6초 0회). 원장 무변경 클라이언트 주입으로 목록 렌더·행 클릭(`sel=hq/hq-chief-1&job=…`) 확인
 
-## Issue550: `Projects.md` license 열 신설 + prj3a fpm PolyForm NC → Apache-2.0 (prj6#Issue17 집행) ✅
+## Issue550: `Projects.md` license 열 신설 + prj8 fpm PolyForm NC → Apache-2.0 (prj6#Issue17 집행) ✅
 * 목적: prj6 정본(license-profiles.md)의 집행 두 건 — 레지스트리 열은 prj1 소유(조항 1)이고, fpm 은 Issue.md 없는 공개 미러라 이슈를 여기 둔다
 * 구현 명세:
     - 검증: `Projects.md` 소비처 파서 정상 · fpm 파일 5종 존재 · README 절 링크
     - 금지: `git push`(두 repo 모두 사용자가 push) · 기존 태그 변경
-    - `Issue.md` 는 `sh/issue-tx.py stage --issues <N>` / `check` 경유 · 커밋 2건(prj1 hash · prj3a hash 둘 다 기록) 후 ✅ 이동
+    - `Issue.md` 는 `sh/issue-tx.py stage --issues <N>` / `check` 경유 · 커밋 2건(prj1 hash · prj8 hash 둘 다 기록) 후 ✅ 이동
 
 ## Issue555: /mq 잡 탭 — 스텝을 2열로 독립(잡 | 스텝 | 최근 · 걸린 곳 | 액션) ✅
 * 목적: 사용자 지적(2026-09-27, Issue554 반영 직후) — *"스텝은 두번째 컬럼으로 독립, 첫번째 컬럼에 내용이 너무 많음"*. Issue554 로 설명·상태 표시를 옮겼어도 1열에 이름 줄·스텝 칩·메타 줄이 남아 있다
@@ -1082,12 +1635,12 @@ source_sha: 5f3c6265419866f3c70829e279aae0a2877d844976463e52d07296ba95dac4fc
     - 검증: `test_fbot_map_issue402.py` 에 work 분류 단위 테스트(gate·stale·unaccepted·directed·recent 밖 제외) 추가, 전체 통과(기존 실패 1건 `botNameLink` 홈 렌더는 무관 — 그대로면 명시). ego-browser 로 `/fbot-map?tab=board` 전체·`#sel=scope:3`·카드 클릭 3장 캡처해 `_doc_work/report/` 에 첨부
     - 후속(별도): prj3 `fbot-lead.py defer --reason` 로 `deferred` 상태 신설 — `~/.claude/Issue.md` 등록 (나래 담당)
 
-## Issue512: 공개 미러(prj3a)가 «origin 이 없다» 고 선언한 `doc-base.yml` 을 들고 있다 — 선언이 forward 로 흘러간 사본이다 ✅
-* 목적: [`sh/doc-base-check.sh --all`](sh/doc-base-check.sh) 가 **🚨 불일치 1건**을 낸다 — `7 ~/_git/__all/fpm  allow 인데 추적 0 (files 1) — 백업 없음`. 겉보기에는 prj3a 의 `.gitignore` 문제지만, 원인은 **`_doc_base/` 추적 선언이 repo 마다 달라야 하는데 prj1 것이 미러로 복제되고 있다**는 구조다
+## Issue512: 공개 미러(prj8)가 «origin 이 없다» 고 선언한 `doc-base.yml` 을 들고 있다 — 선언이 forward 로 흘러간 사본이다 ✅
+* 목적: [`sh/doc-base-check.sh --all`](sh/doc-base-check.sh) 가 **🚨 불일치 1건**을 낸다 — `7 ~/_git/__all/fpm  allow 인데 추적 0 (files 1) — 백업 없음`. 겉보기에는 prj8 의 `.gitignore` 문제지만, 원인은 **`_doc_base/` 추적 선언이 repo 마다 달라야 하는데 prj1 것이 미러로 복제되고 있다**는 구조다
 * depends: Issue497
 * 구현 명세:
     - ① **원인 제거(prj1 몫)**: [`data/publishable-policy.yml`](data/publishable-policy.yml) `exclude[]` 에 `.claude/doc-base.yml` 추가 — 미러가 자기 선언을 소유하게 한다. 주석에 «repo 고유 판단이라 동기 대상이 아님» 을 남길 것
-    - ② **증상 제거(prj3a 몫 · 승인 필요)**: prj3a `.claude/doc-base.yml` 을 `tracking: deny` + 근거 «공개 origin 을 가진 미러 — 유출 경로가 실재한다» 로 교정. 그러면 `.gitignore:10` 과 선언이 일치해 🚨 가 해소된다
+    - ② **증상 제거(prj8 몫 · 승인 필요)**: prj8 `.claude/doc-base.yml` 을 `tracking: deny` + 근거 «공개 origin 을 가진 미러 — 유출 경로가 실재한다» 로 교정. 그러면 `.gitignore:10` 과 선언이 일치해 🚨 가 해소된다
     - ③ ①만으로는 🚨 가 안 꺼진다 — ② 까지 가야 끝난다. ① 을 먼저 넣지 않으면 ② 가 다음 forward 에 되돌아간다. **순서는 ① → ②** 다
     - ④ 판정 SSOT [`_doc_arch/gitignore-policy.md`](_doc_arch/gitignore-policy.md) 에 «미러 repo 의 기본값은 deny» 를 1줄 명문화할지 함께 결정
     - ⑤ 검증: `bash sh/doc-base-check.sh --all` 이 `🚨 불일치 0 건` 을 낼 것
@@ -1125,7 +1678,7 @@ source_sha: 5f3c6265419866f3c70829e279aae0a2877d844976463e52d07296ba95dac4fc
     - ③ 값은 **128** — macOS `kern.ipc.somaxconn` 이 128 이라 더 올려도 커널이 깎는다(실측 `sysctl kern.ipc.somaxconn: 128`)
     - ④ bind 지점(`for _h in BIND_HOSTS`)의 `ThreadingHTTPServer(...)` 호출을 `HubHTTPServer(...)` 로 바꾸고, 중복이 된 `_s.daemon_threads = True` 줄은 제거한다
     - ⑤ 검증: 재기동 후 `SYN_RCVD` 가 5에 고정되지 않을 것 · `curl -m 3` 10회 전건 200 · `time_connect` < 10ms · 병렬 12 요청 전건 성공
-    - ⑥ `services/hub` 는 `plugins/fpm-core/services/hub` 로의 **심볼릭 링크**라 사본이 2벌이 아니다(md5 일치 확인). 공개 미러(prj3a fpm) 전파는 [fpm-sync](.claude/skills/fpm-sync/SKILL.md) 의 별도 결정
+    - ⑥ `services/hub` 는 `plugins/fpm-core/services/hub` 로의 **심볼릭 링크**라 사본이 2벌이 아니다(md5 일치 확인). 공개 미러(prj8 fpm) 전파는 [fpm-sync](.claude/skills/fpm-sync/SKILL.md) 의 별도 결정
 
 ## Issue510: peacock 팔레트 전수 재배정 — 52색을 거리 50 공간으로 다시 깐다 ✅
 * 목적: [Issue494](Issue.md) 가 색 공간 설계를 확정했다(채도 축 · 명도 가드 유지 · 거리 40 규칙). 남은 것은 **기존 52색을 그 공간으로 옮기는 실행**이다. 현재 최근접 거리 중앙값 25.6 · 최소 11.3 이고, 빈 팔레트로 다시 깔면 **거리 50 이상 76색**이 가능하므로 목표(중앙값 40·최소 30)를 크게 넘는다
@@ -1195,6 +1748,19 @@ source_sha: 5f3c6265419866f3c70829e279aae0a2877d844976463e52d07296ba95dac4fc
     - 필드가 없는 기존 항목은 **아무것도 렌더하지 않는다**(빈 칸·`-` 표시 금지 — 없는 것과 비어 있는 것은 다르다)
     - 검증: 3종이 채워진 항목과 비어 있는 항목을 나란히 두고 `/mq` 를 열어 전자만 표시되는지 확인
 
+## Issue495: graphify 그래프 갱신이 shrink 가드에 막혀 있다 — Issue465 hub 이동 잔재 797 노드가 원인 ✅
+* 목적: `graphify-out/` 자동 갱신이 shrink 가드에 거부되어 **그래프가 갱신 정지 상태**였다. graphify-first 규칙상 코드·구조 질문은 이 그래프를 1차 조회하는데, 갱신이 멈춘 채로는 최근 변경이 조회 결과에 반영되지 않는다. 가드는 fail-closed 라 기존 데이터는 안전했으나, 사유를 모른 채 `--force` 하면 진짜 chunk 유실을 덮어쓰므로 **사유 규명이 선행 조건**이었다
+
+## Issue496: `fpm-do` 가 신원 미상(unknown) pane 에 주입하고 조용히 무동작한다 ✅
+* 목적: `pane_verdict` 가 `unknown` 인 창에 interactive 경로로 프롬프트를 send-keys 하는데, 그 창이 실제로는 **맨 쉘**이면 프롬프트가 zsh 로 쏟아진다. 그런데 `fpm-do` 는 `위임 완료(interactive)` 를 출력하고 **rc=0** 으로 끝나므로, 호출자는 위임이 성사된 줄 알고 결과를 기다린다. 실행된 것은 아무것도 없다
+* 구현 명세:
+    - ① **`unknown` 을 interactive 분기에서 뺄 것** — 조건을 `!= "dead"` 가 아니라 `= "alive"` 로 좁힌다. `unknown` 은 "claude 확인됨"이 아니다
+    - ② `unknown` 일 때의 행동을 정할 것 — **fail-loud(rc=1)** 를 기본으로 하고, 무인 위임이면 803~805 행 주석이 이미 권하는 대로 `-p` 경로로 보낸다
+    - ③ **출력과 실제 성사를 분리**할 것. `위임 완료(interactive)` 는 send-keys 가 성공했다는 뜻일 뿐이다. 주입 후 pane 을 재확인해 프롬프트가 소비됐는지 보고 rc 를 정한다
+    - ④ Issue492 선례를 그대로 쓸 것 — 봇 스폰 경로는 이미 `verdict != dead` 를 **rc=1 거부**로 바꿨다(786~791 행). 같은 처방을 일반 위임에 넓히는 것이 본 이슈다
+    - ⑤ **판정 수단을 `capture-pane` 으로 두지 말 것** — `claude -p` 는 최종 출력 전까지 화면을 그리지 않아 **살아 있는 `-p` 세션과 맨 쉘이 화면상 같다**. 이번 오판의 1차 지점이다. pane 자식 프로세스로 본다: `tmux list-panes -t <target> -F '#{pane_pid}' | xargs -I{} pgrep -P {} -fl`. `pgrep -f` 단독은 Issue439 의 명령줄 오탐이 남고 *"이 pane 의 것인가"* 도 답하지 못한다
+    - ⑥ 곁가지: 완료된 `-p` 위임이 **커밋 없이 스테이징만 남기고** 끝나면 다음 세션이 "넘겨받은 몫"인지 "미완"인지 구분할 수 없다. 위임 프롬프트에 커밋까지를 계약으로 박을지 별도 판단
+
 ## Issue505: hub 봇 카드에서 조직도(`/fbot-map`)로 넘어갈 길이 없다 — 클릭이 아코디언에 점유됨 ✅
 * 목적: hub 「🤖 핀봇 현황」의 **봇 카드에서 그 봇의 조직도로 갈 수 없다.** 카드 본체 클릭은 Issue401 펼침 상세(아코디언)가 점유해 사용자 눈에는 *"내용만 조금 확대"* 로만 보이고, 조직도 링크는 그룹 헤더 우측 끝의 작은 👥 뿐이라 **개체 단위 진입점이 0개**다. 사용자 지시(2026-09-19): *"각 핀봇에서 해당 페이지로 넘어가야 함 — 아이콘을 만들 것이 아님"*
 * 구현 명세:
@@ -1256,6 +1822,14 @@ source_sha: 5f3c6265419866f3c70829e279aae0a2877d844976463e52d07296ba95dac4fc
     - `colspan="8"` → `7` 동반 수정 (빈 목록 행)
     - 대상: `plugins/fpm-core/services/hub/server.py` `_MQ_PAGE_HTML`
 
+## Issue492: fpm-do 창 이름이 prj 단위라 한 prj 에 봇 2기를 못 띄운다 — 작업이 남의 세션에 섞인다 ✅
+* 목적: 시나리오 검증(복합 프로젝트·발굴 핀봇) 중 **실발생**. 발굴핀봇 스폰이 prj3 팀장핀봇 세션에 그대로 밀려 들어가 **작업이 엉뚱한 봇에 귀속**됐다. 조직 규모가 커질수록 반드시 재발한다
+* 구현 명세:
+    - 창 이름에 **봇 식별자를 넣는다** — `FBOT_ID` 가 있으면 `pmdo<prj>-<bot-slug>`. 없으면 현행 `pmdo<prj>` 유지(일반 위임 동작 불변)
+    - `FBOT_ID` 스폰인데 대상 창이 **claude 로 점유 중**이면 send-keys 하지 않는다 — 새 창을 만들거나 **fail-loud 로 거부**(rc≠0). 조용한 오염보다 실패가 낫다
+    - 기존 `dispatch-claim`(prj3#Issue555) 은 *같은 배분*의 중복 스폰만 막는다 — **다른 배분이 같은 창을 만나는 경우**는 못 잡는다. 축이 다르므로 별도 가드가 필요하다
+    - 검증: ⓐ 같은 prj 에 lead·scout 동시 스폰 → 창 2개·결속 2건 ⓑ 점유 창에 강제 스폰 시 rc≠0 ⓒ 일반 위임(FBOT_ID 없음) 동작 불변
+
 ## Issue491: 상비 핀봇에 「해고 검토 요청」 버튼이 뜬다 — 조직 골격은 해고 대상이 아니다 ✅
 * 목적: 사용자 지시(2026-09-10) — *"필수 핀봇은 「해고 검토 요청」 버튼 있으면 아니됨."* 상비봇은 **조직 골격**이라 해고하면 그 자리의 기능이 통째로 사라진다. 눌릴 수 있는 자리에 둔 것 자체가 결함이다
 * 구현 명세:
@@ -1273,6 +1847,14 @@ source_sha: 5f3c6265419866f3c70829e279aae0a2877d844976463e52d07296ba95dac4fc
     - 흐름 그래프는 `_fbot_deadlocks` 판정 + `dispatch[].sign`·`recent` 로, 페이지는 `id="fb-cy-org"`·`var DATA={org:` 로 확인
     - 결과 **216 케이스 전건 통과** · hub 25파일 전건 통과
 
+## Issue488: fpm-do — Issue485 완료-판정 가드가 죽어 있었다 (`completed_block` 은 디렉토리를 받는데 `…/Issue.md` 를 넘김) ✅
+* 목적: prj3#Issue591 안정성 S1 실측 — 완료 이슈(prj2 Issue1) 감시가 켜진 채 `completed · 0s` 반환. 추적 결과 Issue485 가 넣은 두 가드(변환 ③·감시 끔) 모두 `completed_block "$prj_path/Issue.md"` 로 호출 → 함수가 `/Issue.md` 를 다시 붙여 `Issue.md/Issue.md` → 항상 빈 값 → 가드 미발동. 실전에선 검토 어휘 규칙(②)이 대신 막아 드러나지 않았다
+* depends: Issue485, Issue487
+
+## Issue487: fpm-do — bare 숫자 fallback 이 영숫자 토큰 속 숫자(`S1`·`v2`·날짜)를 이슈 번호로 오인 ✅
+* 목적: prj3#Issue591 안정성 S1 실측 — 위임 프롬프트 *"안정성 검토 S1 — …"* 에서 `extract_issnum` ③ fallback 이 `S1` 의 1 을 뽑아 `prj2#Issue1`(2026-06 완료)을 감시, 첫 폴링에 `completed · 0s` 로 반환. 작업은 정상 완료됐으나 감시가 엉뚱한 곳을 봤다(Issue417 의 `p2`·`prj16` 오인과 같은 계열 — 그때는 prj 접두만 걷어냈다)
+* depends: Issue485
+
 ## Issue486: hub 중요 칩 — 응답 대기 알림에서 대상 세션으로 못 가고, 실패해도 세션 ID 조차 못 얻음 ✅
 * 목적: 헤더 중요 칩 `fWarrangeCli — 응답 27분 대기, 요청 필요` 를 눌러도 그 세션에 도달할 수 없다. 칩이 가진 정보가 활동 피드 항목 id 뿐이라 **피드로 스크롤**만 하고(피드가 접혀 있으면 아무 일도 안 일어난다), 세션 이동 경로가 아예 없다. 사용자 지시 — 이동이 불가하면 **세션 ID 라도 클립보드에 복사**할 것
 * 구현 명세:
@@ -1281,6 +1863,9 @@ source_sha: 5f3c6265419866f3c70829e279aae0a2877d844976463e52d07296ba95dac4fc
     - `impGotoSession`: origin=vscode/zed → `openSessionRaw` 로 탭 포커스, 실패 시 sid 복사 / origin=terminal → 즉시 sid 복사 + 사유 토스트 / sid 없음 → 기존 피드 포커스 폴백
     - 복사는 insecure context(host.local) 대비 `execCommand` → `prompt` 3단 폴백 (Issue276 과 동일 규약)
     - i18n `msg.sidCopied*` ko/en 동시 추가 (test_i18n_parity 통과)
+
+## Issue485: fpm-do — 완료된 이슈의 검토·조사 위임이 `/issue-fix` 로 둔갑하고 감시가 즉시 `completed` 로 오판 ✅
+* 목적: prj3#Issue573 실측(2026-09-07 21:05, 세션 `<commit>`) — 중역핀봇이 *"Issue86 은 이미 완료다. 해결 결과를 검토하라"* 를 prj5 PM 에 위임하자 ① `resolve_cmd` 가 `Issue86`+`해결` 어휘로 `/issue-fix-g 86` 을 만들어 **검토가 재수정 지시로 바뀌었고** ② 감시 번호 86 이 이미 ✅ 라 첫 폴링에서 `completed · noHash · 0s` 로 반환해 **완료 통지가 영영 오지 않았다**(prj3 memory 의 "prj 번호 위임 감시 오탐" 재발)
 
 ## Issue476: `pm-new` 등록 게이트에 저작자 판정이 없다 — 남의 repo 가 명부에 든다 ✅
 * 목적: 등록 시 *"이게 내 프로젝트인가"* 를 묻는 자리가 없어 **외부 저작 클론이 명부에 섞였다**. 실발생 1건(prj17)이 212일 무커밋 🔴 로 잡혀 일몰 심사 후보까지 올라갔는데, 실제로는 방치가 아니라 **남의 repo** 였다
@@ -1345,7 +1930,7 @@ source_sha: 5f3c6265419866f3c70829e279aae0a2877d844976463e52d07296ba95dac4fc
 * depends: Issue223, Issue237, Issue250
 
 ## Issue461: 공개 마켓 repo 는 sanitize 미적용 — 미러와 위생 정책 비대칭 + 유물 태그 ✅
-* 목적: 미러(prj3a)는 sanitize 를 거치는데 마켓 repo(prj20)로 가는 `do_publish` 는 **정본을 무치환 rsync** 한다. 공개 repo 에 내부 호스트명이 그대로 게시되는 상태
+* 목적: 미러(prj8)는 sanitize 를 거치는데 마켓 repo(prj20)로 가는 `do_publish` 는 **정본을 무치환 rsync** 한다. 공개 repo 에 내부 호스트명이 그대로 게시되는 상태
 * 구현 명세:
     - 위생 정책을 어느 쪽으로 통일할지 **먼저 결정** — ⓐ 마켓도 sanitize 적용 vs ⓑ 내부 호스트명을 공개 허용으로 명문화
     - 유물 태그 삭제는 **사용자 승인 필수**(원격 ref 파괴 — `input-interpretation-rules` 예외 아님)
@@ -1381,7 +1966,7 @@ source_sha: 5f3c6265419866f3c70829e279aae0a2877d844976463e52d07296ba95dac4fc
 * 구현 명세: 해당 sed 호출에 `LC_ALL=C` 접두(또는 파싱을 python 으로) + host 재실측으로 WARN 0 확인
 
 ## Issue441: `INSTALL.md` 가 prj1 ↔ 미러로 갈라졌다 — 미러 쪽이 더 최신이다 ✅
-* 목적: host 설치 테스트 중 `INSTALL.md` 의 요구사항 절을 보강하려다 발견했다. **미러(prj3a)에는 있고 prj1 에는 없는 내용**이 있다 — SSOT 가 하위 사본보다 낡았다
+* 목적: host 설치 테스트 중 `INSTALL.md` 의 요구사항 절을 보강하려다 발견했다. **미러(prj8)에는 있고 prj1 에는 없는 내용**이 있다 — SSOT 가 하위 사본보다 낡았다
 * 구현 명세:
     - ⓐ 두 판본을 **대조**해 미러에만 있는 개선을 prj1 으로 역류시킨다 (i18n 짝 `INSTALL_ko.md` 동반)
     - ⓑ 역류 후 sync 로 재배포해 **양쪽이 같은 내용**임을 확인한다
@@ -1399,7 +1984,7 @@ source_sha: 5f3c6265419866f3c70829e279aae0a2877d844976463e52d07296ba95dac4fc
     - ⓔ 폼 구조에 과하게 기대지 않는다 — 폼 HTML 은 Claude 생성이라 class 가 어긋날 수 있다. `legend` 가 있는 `fieldset` 이면 붙인다
 
 ## Issue449: aoa 정책 템플릿이 정본·미러 두 벌로 갈라진다 — 동기 수단도 검사도 없다 ✅
-* 목적: Issue447 처리 중 실측으로 드러났다. `data/aoa/policy.default.yml` 이 **정본(prj1)과 미러(prj3a) 양쪽에 각각 존재**하는데, `publishable-policy.yml` 의 `exclude[]` 에 `data/aoa/` 가 있어 forward 가 이 파일을 전송하지 않는다. 즉 **한쪽을 고쳐도 다른 쪽은 영원히 모른다**
+* 목적: Issue447 처리 중 실측으로 드러났다. `data/aoa/policy.default.yml` 이 **정본(prj1)과 미러(prj8) 양쪽에 각각 존재**하는데, `publishable-policy.yml` 의 `exclude[]` 에 `data/aoa/` 가 있어 forward 가 이 파일을 전송하지 않는다. 즉 **한쪽을 고쳐도 다른 쪽은 영원히 모른다**
 * depends: Issue447
 * 구현 명세:
     - ⓐ 세 안 중 택일 — ① 템플릿을 `data/aoa/` **밖**으로 옮긴다(`data/template/` 등. 런타임 디렉토리와 배포 자산을 분리 — 뿌리 제거) ② `exclude[]` 를 `data/aoa/` → 런타임 산출물 개별 항목으로 좁힌다(신규 산출물 자동 노출 갭 발생) ③ 정책 스키마에 `!` 재포함을 도입해 rsync `--include` 로 변환(엔진 변경 — `_commit_is_exclude_only` 등 다른 소비처 영향 검토 필요)
@@ -1514,7 +2099,7 @@ source_sha: 5f3c6265419866f3c70829e279aae0a2877d844976463e52d07296ba95dac4fc
     - ⓑ `fpm.sh` 의 **source rc 를 계약으로 고정** — 말미에 명시적 성공을 둔다. 부트스트랩의 rc 가 "마지막 선택 파일의 존재 여부" 에 좌우되면 안 된다. ⓐ 만으로는 `source fpm.sh && …` 를 쓰는 다른 소비자가 같은 함정에 빠진다
 
 ## Issue421: 미러에 릴리스 브랜치를 두면 F5-0 가드와 충돌한다 ✅
-* 목적: prj3a 미러를 `release/0.8.0` 으로 체크아웃한 상태에서 `forward` 를 돌리면 **F5-0 가드가 차단**한다(*"미러 상주 브랜치는 main 하나다"*). 릴리스 라인을 6곳에 맞추라는 운영 요구와, 미러를 단일 브랜치로 묶는 가드가 **서로를 배제**한다. 이번(Issue420)에는 두 브랜치가 같은 커밋이라 `main` 전환 → forward → `release/*` 를 main 으로 이동해 넘겼지만, **수동 3단계를 매번 반복**해야 하고 잊으면 미러 브랜치가 갈라진다
+* 목적: prj8 미러를 `release/0.8.0` 으로 체크아웃한 상태에서 `forward` 를 돌리면 **F5-0 가드가 차단**한다(*"미러 상주 브랜치는 main 하나다"*). 릴리스 라인을 6곳에 맞추라는 운영 요구와, 미러를 단일 브랜치로 묶는 가드가 **서로를 배제**한다. 이번(Issue420)에는 두 브랜치가 같은 커밋이라 `main` 전환 → forward → `release/*` 를 main 으로 이동해 넘겼지만, **수동 3단계를 매번 반복**해야 하고 잊으면 미러 브랜치가 갈라진다
 * 구현 명세:
     - ① **판정 먼저** — ⓐ 미러는 `main` 만 두고 릴리스 라인은 **정본·prj3 에만** 두는가, ⓑ 미러도 `release/*` 를 갖되 F5-0 이 `main` + `release/*` 를 함께 허용하는가
     - ② ⓐ 채택 시 — [`fpm-gitflow.md`](_doc_arch/fpm-gitflow.md) R1~R4 에 *"미러는 릴리스 라인을 갖지 않는다"* 를 명문화하고, 미러의 `release/*` 를 정리
@@ -1629,6 +2214,16 @@ source_sha: 5f3c6265419866f3c70829e279aae0a2877d844976463e52d07296ba95dac4fc
     - ⚠️ 처리 결과는 **즉시 반영되지 않는다**(다음 tick 이 소비) — UI 가 "접수됨"과 "종결됨"을 구분해 표시해야 사용자가 눌렀는데 안 변한다고 오해하지 않는다
     - 검증: 버튼이 `Projects` 왼쪽에 렌더 · `/mq` 가 미종결 8건 표시 · 키워드로 좁혀질 것 · 정렬 동작 · 액션 1건 실행 후 inbox 에 파일 생성 → 다음 tick 에서 종결 확인
 
+## Issue419: fApp 6종 + cliApp 페어 버전 전면 정합 — App Store 등록 사전 검토 ✅
+* 목적: 내일(2026-08-31) App Store 등록 작업을 앞두고 fApp 6종(prj11~16)과 cliApp 페어(prj25·26)의 버전이 서로 어긋난 지점을 전부 찾아 맞추고, 각 앱이 제출 가능한 상태인지 실측으로 확인한다
+* 구현 명세:
+    - 정책 확정: paidApp ↔ cliApp 은 **patch 급까지 강제 동일**. prj15·prj16 양쪽 `_doc_arch/version_manage_with_cliApp.md` §3 동시 개정 (종전 "정렬 권장·patch 제외" 폐기)
+    - prj15 bump 시 MARKETING_VERSION 은 **4곳 전부**(App+Tests) — prj16 의 2곳 규칙을 베끼지 않음(각 pbxproj 구조가 다름, prj15 문서 §2 명시)
+    - `CURRENT_PROJECT_VERSION` 은 별개 축이라 미변경 (App Store 업로드 시에만 +1)
+    - prj13 아이콘은 1024 원본에서 `sips` 리사이즈로 10규격 생성 + Contents.json 재작성
+    - 검증: 6종 Release 빌드 전수 통과(error 0) + 번들 `Info.plist` 실측(CFBundleShortVersionString·CFBundleVersion·LSApplicationCategoryType·CFBundleIconName)
+    - 마스터 정본 [`_doc_arch/fapp-version.md`](_doc_arch/fapp-version.md) 에 2026-08-30 섹션 추가 + **cliApp 열 신설**(2026-07-17 항의 🚧 TODO 해소)
+
 ## Issue417: 버전이 커밋마다 소비된다 — 릴리스 단위를 표현하지 못한다 ✅
 * 목적: 2일간 버전이 **15회** 변경됐다(`v0.6.0` → `0.7.4`, auto-bump 9 + deploy 6). 그중 실제 배포는 6회다. 버전 번호가 *"무엇이 릴리스됐는가"* 를 더 이상 말하지 못하고 **커밋 카운터**에 가까워졌다
 * 구현 명세:
@@ -1637,6 +2232,14 @@ source_sha: 5f3c6265419866f3c70829e279aae0a2877d844976463e52d07296ba95dac4fc
     - ③ 어느 쪽이든 [`fpm-gitflow.md`](_doc_arch/fpm-gitflow.md) "VERSION 충돌 차단 규칙" 에 **버전이 언제 오르는가**를 명문화 — 지금은 *누가* 올리는지만 있고 *언제* 가 없다
     - ⚠️ 태그(`v*`)와의 관계도 정리 — 현재 tag 는 `deploy` 만 만든다. bump 15회 중 6회만 태그가 있어 **버전과 태그가 1:1이 아니다**
     - 검증: 정책 확정 후 배포 1회를 태워 버전 증가 횟수가 **의도와 일치**할 것 · 6곳(정본·미러·마켓·소비자 2·prj3/5) 버전이 배포 직후 **동시에** 같아질 것
+
+## Issue416: `hub_htm.md` 의 FIXME 가 낡았다 — 이미 고쳐진 결함을 "코드 수정 필요" 로 안내한다 ✅
+* 목적: 설계 문서가 **없는 결함을 있다고 말한다.** 읽는 사람이 고칠 필요 없는 코드를 고치러 가거나, 반대로 *"어차피 문서 FIXME 는 낡았겠지"* 라며 진짜 FIXME 를 흘려보내게 된다. 문서의 신뢰는 한 건이 깨지면 전체가 깎인다
+* 구현 명세:
+    - ① FIXME 표기 제거하고 **해소 사실과 근거**(`_htm_output_stem` 단일 게이트 · Issue311/353_1)로 대체. 단순 삭제는 하지 않는다 — 왜 한때 결함이었는지가 사라지면 같은 오해가 재발한다
+    - ② 같은 문단의 *"코드 수정 필요, 이슈후보 등록"* 문구도 함께 정리 — 그 이슈후보는 본 이슈로 승격됐다
+    - ⚠️ **코드는 건드리지 않는다.** 이번 건은 문서만 낡은 것이고, 멀쩡한 코드를 "정합" 명목으로 손대면 회귀만 만든다
+    - 검증: `hub_htm.md` 에 `FIXME` **0건** · `_htm_output_stem` 3분기 유지 · `/boards` `htm_docs` 에 `hub_htm_*` 가 계속 잡힐 것
 
 ## Issue415: 공개 digest 에 `\1` 리터럴이 새겨진다 — awk 는 replacement 백레퍼런스를 지원하지 않는다 ✅
 * 목적: 공개 미러로 나가는 [`Issue_public.md`](Issue_public.md) 에 `Issue{385}(비공개)\1가드로 검사하지만` 같은 **깨진 문자열**이 (여기 `{}` 는 digest 자기치환을 피하려는 표기) 실린다. 공개 산출물이라 그대로 배포되고, 읽는 사람에게는 오타로 보인다
@@ -1952,4 +2555,285 @@ source_sha: 5f3c6265419866f3c70829e279aae0a2877d844976463e52d07296ba95dac4fc
     - **채택: ① `EXCLUDE_PREFIX` 에 `plugins/` 추가 단독.** 근거는 "번들 태그는 공개 스위치가 아니다"가 **아니라** *"태그를 저작하는 곳이 여기가 아니라 원본이고, 원본은 이 검사를 그대로 받는다"* 이다. 번들 사본에서 차단해 봐야 고칠 곳이 여기가 아니라 조치로 이어지지 않고 동기 커밋만 막힌다
     - ⚠️ **digest 참조 코퍼스(`fpm-issue-digest.sh` pathspec)는 건드리지 않는다** — 초안은 `':(exclude)plugins/**'` 를 짝으로 넣었으나 검증에서 *"정당한 근거 손실 0"* 주장이 **거짓으로 반증**됐다(아래 결과 참조). 남는 구멍은 Issue365 로 분리
     - 검증: 번들 동기 커밋이 `SKIP_TAGCHECK` 없이 통과 · prj1 소스의 실제 오타 태그는 **여전히 차단**됨을 양성/음성 양쪽으로 실측
+
+## Issue661: prj3#Issue1140_4 정합 — scar-layering-design 소유 축 포인터(D11)·번들 구성원 목록 단일화(D12) (등록: 2026-10-22, 출처: fbot-lead-claude 위임 fbotreq-<commit>-<commit> (사용자 승인 2026-10-22 D11·D12))
+* 목적: prj3 가 세운 SCAR **소유 축**(`scar-ownership-arch.md`)을 prj1 설계에도 잇고, 번들 구성원 목록이 prj1 `data/scar-manifest.yml`(목록 정본)·prj3 `data/scar-ownership.yml`(분류 정본) 두 곳으로 갈린 상태를 장기적으로 하나로 모은다 — prj3#Issue1140_4(D11·D12) 위임, 사용자 승인 2026-10-22
+* 구현 명세:
+  - D11 1절 추가 → D12 방향 결정(근거·대안 비교를 `_doc_arch/` 해당 절에 기록) → prj1 측 반영(manifest·sync 스크립트·검사) → 예외 건수 전후 대조
+  - 검증: `bash scripts/fpm-bundle-sync.sh --check` rc · manifest drift pre-commit 게이트 통과 · 관련 tdd(bundle-in-sync 등) green. 감축 주장은 `known.*` 건수 실측으로만
+  - 번들 핀(`data/releases/bundle-live-ref`)·출고는 범위 밖(H:배포) — 손대지 않는다
+
+## Issue659: native-windows 출고 행 실행 수단 — run-remote.sh Windows(cmd 로그인 셸·심링크 전개) 지원
+* 목적: 출고 재생목록 6행 `native-windows` 가 «실행 수단 없음(—)» 이라 모든 R1 증거가 `partial` 이던 것을 해소한다 — Windows 네이티브(jpc1)에서 core·windows 케이스와 샌드박스 install·check 를 `tdd/run-remote.sh` 로 돌린다
+* 구현 명세: `tdd/run-remote.sh` Windows 분기(rrun·RSHELL·RDX·심링크 전개·EXPECT_TREE) · `tdd/cases/deploy.yml` `hub-single-source` 의 원격 네이티브 skip · `tdd/release.md` 6행 실행 수단 · 검증 `bash scripts/test_run_remote.sh`(33/33) + `bash tdd/run-remote.sh --machine win-pc`
+
+## Issue660: 버전 사고 재발 원인 — 태그 존재=출고 끝으로만 읽는 auto 가 재출고 중인 라인에서 다음 patch(0.8.4)를 계산 (R1 증거 오귀속·deploy 승인 게이트 충돌)
+* 목적: 재출고(같은 번호)를 사람이 정했는데도 도구가 «다음 patch» 로 흘러 버전이 어긋나는 사고를 구조적으로 끊는다 — 사용자 지시(2026-10-22): *«0.8.3 으로 고정하고 재출시, 버전 사고 원인 파악 후 해결»*
+* 구현 명세: `scripts/fpm-sync.sh` `line_reopened()` 신설 + `deploy_target_version` auto — reopen 에 VERSION 이 있으면 VERSION 그대로(next-version·R1·R2·deploy 가 같은 계산 공유). patch|minor|major 명시는 불변 · `scripts/test_deploy_line_close_issue601.sh` ⑪(reopen 선언·무관 버전·해제 4케이스, red 21/1 → green 22/0)
+
+## Issue657: hub /mq 큐 표 — 카드형 전환·제목 분리 철회: 내용은 열로 유지, 제목은 본문과 한 흐름 (Issue656 후속) (등록: 2026-10-21, 출처: prj6 세션 사용자 지적 2026-10-21 — Issue656 결과 스크린샷(창 ≈1150px) «내용 컬럼이 하부 로우처럼 작동·제목만 다른 줄 분리 불가»)
+* 목적: `/mq` 큐 표에서 **내용은 끝까지 «열»** 이다 — 창이 좁아져도 행 아래로 내려가는 카드형이 되지 않고, 제목은 본문과 **같은 흐름**(한 문단)으로 이어진다
+* depends: Issue656
+* 구현 명세:
+  * 창 폭 1500·1220·1150·1000px 4종 캡처 — 모두 «내용 열이 행 안에서 우측 열로» 보이고, 제목과 본문이 같은 문단이며, 처리 열이 내용을 가리지 않음
+  * `test_mq_table_layout_issue656.py`·`test_mq_title_issue656.js` 중 카드·제목 분리를 단언한 항목은 새 계약으로 갱신(기존 테스트를 지워 통과시키지 말고 의도 변경을 커밋 메시지에 명시)
+
+## Issue653: 에디터 런처(v/z) 사용자 alias 충돌 시 매 쉘 시작 경고 — host 의 구 dotfile alias(v=vscode·z=zshz) 가 fpm 런처와 겹쳐 노이즈 (해결: 2026-10-21, commit: <commit>, <commit>, <commit>) ✅
+* 목적: 소비자 머신(host)에서 쉘을 열 때마다 `⚠️ fpm: alias 'v'·'z' 이 이미 있어 …` 가 뜨고, clear→재설치 판정이 쉘 시작을 보지 않아 재발을 못 잡는 문제를 없앤다. 다음 host·host clear 뒤에도 새 쉘이 조용히 뜬다
+* 구현 명세:
+    - `sh/fpm_editors.sh` — 사용자 alias 충돌 시 조용히 양보 (`FPM_EDITORS_VERBOSE=1` 이면 경고)
+    - `sh/fpm-launcher-check.sh` 신설 + `install.sh` 1b 단계 — 겹치는 alias 줄을 **알리기만** (dotfile 무수정)
+    - `scripts/os-test-payload.sh` `shell_startup=ok|FAIL(zsh:N,bash:M)` · `scripts/os-test-restore-payload.sh` 새 쉘 경고를 `restore_verdict` BAD 에 포함 (함수 본문 동일 — 테스트가 일치 검증)
+    - 테스트 `scripts/test_editor_launcher_conflict_issue653.sh`(18) · `scripts/test_launcher_check_issue653.sh`(15) + `tdd/playlist.md` 94행 + `_doc_arch/editor-abstraction-design.md` 갱신
+    - host 즉시 조치(사용자 지시): `~/.sh_aliases` 의 `alias v=vscode` 삭제 · `~/.zshrc` fpm 블록 앞뒤로 `z` alias 보존/복원 (백업 `*.bak-2026.10.21_184943`). Zed 미설치라 z 는 점프 유지
+
+## Issue652: OS 테스트 clear·복귀·긴급복구 절차 영속화 — scripts/os-test-{payload,restore-payload,ctl}.sh + F-4 절 (host·host·jpc1) ✅
+* 목적: OS 테스트(zero-base clear)가 끝나도 서버가 테스트 상태로 남는 사고를 막는다 — 2026-10-18 host clear test 후 prj3(`~/.claude`)·prj1(`~/_git/fpm`)이 복구되지 않아 사흘 뒤 긴급 복구했다. 복구 절차는 문서·스크립트 어디에도 없었고(F-3 ④ 는 gateway 만), clear 페이로드는 휘발 폴더(`_doc_work/_release/v0.8.3/`)에 있었다
+* 구현 명세:
+  - `scripts/os-test-payload.sh` — 릴리스 폴더에서 승격(git mv). step 1 에 `fpm-local-<stamp>.tar.gz`(fpm 의 untracked+ignored 파일) 추가, 실패 시 `~/.claude` 를 비우지 않고 중단. 백업·`.bak` 이름은 `claude-backup-<stamp>`·`fpm.bak-<stamp>`(복구 glob 은 구 `-637-` 도 받는다)
+  - `scripts/os-test-restore-payload.sh` — 대상 머신에서 도는 복귀. 인자 없음 = plan(읽기 전용, 스탬프별 missing/differs 표, rc 2) · `--stamp S` = 복원 · `--dry-run`. 정책: 설정 파일은 missing/differs 면 복원(현재본은 `~/fpm-restore-safety-<시각>/` 보관), volatile(projects·session-env·history·telemetry 등)·`.credentials.json`·`.git`(존재 시)은 missing 일 때만. fpm 은 detached 면 `main` 복귀 + 로컬 파일 복원. `.bak`·tar 는 지우지 않음. 판정 `restore_verdict=ok|FAIL`
+  - `scripts/os-test-ctl.sh plan|restore|clear <host>` — 접속(ssh 별칭 → tailscale IP 폴백 → 기동 명령) + `clear` 는 payload 후 **항상** restore(`--keep` 예외). 호스트명은 파일에 쓰지 않는다(`tdd/remote.local.sh` 규약 재사용)
+  - 테스트 `scripts/test_os_test_restore_issue652.sh`·`scripts/test_os_test_ctl_issue652.sh` + `tdd/playlist.md` 행 + `_doc_arch/fpm-release-test.md` F-4 절
+  - 검증: 샌드박스 단위(red→green) → 읽기 전용 실서버 plan(host) → **host 실 clear→복귀 왕복 → 소비자 전파 → 출고 검증** (사용자 지시 2026-10-21 — host 왕복은 이번 범위 밖)
+
+## Issue656: hub /mq 예약 큐 표 가독성 — 내용 열 너비 부족(우측 잘림)·줄바꿈 없음 (등록: 2026-10-21, 출처: prj6 INBOX.md L24 «보기가 어렵다» + 사용자 스크린샷 2026-10-21 (host:9876/mq)) ✅
+* 목적: `/mq` 큐 탭 표에서 **내용 열이 읽히게** 한다 — 사용자 지적 ① 컬럼 너비 문제 ② 적절한 줄바꿈 필요
+* 구현 명세:
+  * `/mq` 를 폭 1280·1000·760 px 3종으로 캡처(ego-browser)해 내용 열이 잘리지 않고 처리 버튼과 겹치지 않음을 전후 비교
+  * 긴 컨펌 본문(예 213430-001·144942-001)이 열 안에서 줄바꿈되어 전문이 읽힘
+
+## Issue650: 소비자 전파 clone 갱신 실패 은폐 — 전파 페이로드 `git pull --ff-only` 가 zero-base(태그 detached) clone 에서 FAIL 인데 같은 버전 번호라 clone_version 만 보면 성공처럼 보인다 (해결: 2026-10-18) ✅
+* 목적: 3차 재출고(Issue648) 전파에서 host·host·jpc1 전부 `FPMR clone_pull=FAIL` 이었는데 드라이버는 ✅ 를 냈다 — 소비자 clone 이 zero-base 가 받은 태그 detached 라 인자 없는 `git pull --ff-only` 가 실패하고, 같은 버전 번호(0.8.3)라 `clone_version` 도 그대로여서 **갱신 실패가 성공처럼** 보였다. clone 의 `services/hub/server.py` 를 hub 가 돌리므로 구판 hub 가 남는다
+* depends: Issue648
+* 구현 명세:
+  - `scripts/fpm-consumer-propagate-payload.sh` ① — `pull --ff-only origin main`(detached 도 갱신) + `FPMR clone_head=<짧은 해시>` 보고
+  - `scripts/fpm-consumer-propagate.sh` — ssh rc 0 이어도 FPMR 줄에 `=FAIL` 이 있으면 ❌
+  - 검증: red 먼저 — `bash scripts/test_propagate_clone_pull_issue650.sh`(임시 bare origin · detached clone · 더러운 트리) FAIL → PASS · 재생목록 93
+
+## Issue648: 다음 출고 준비 — 태그판 미반영분(Issue637 ⑤ 케이스 수정) + 번들 드리프트 5건(tdd bundle-in-sync FAIL) 해소 · 출고 버전·핀 이동은 사용자 감독 (해결: 2026-10-18) ✅
+* 목적: Issue637 이 남긴 «태그판에 안 실린 것» 을 한 번의 출고로 해소한다 — 소비자가 받는 v0.8.3 은 케이스 수정 전 판이고, 번들은 prj3 가 태그 이후 진행한 만큼 표류한다
+* depends: Issue637
+* 구현 명세:
+  - ① 출고 버전 결정(v0.8.3 재출고 vs v0.8.4) — 사용자 결정. 버전 올림·핀 이동·태그는 감독하에만(memory)
+  - ② 결정 후: prj3 쪽 커밋 정리 → `scripts/fpm-bundle-sync.sh` → `bundle-in-sync` green → deploy 체인(Issue637 637_1 절차) → 3 OS 재검증(Issue644 단계 포함)
+  - 검증: 전체 tdd FAIL 0 · Windows 태그판 tdd FAIL 0 · 미러·GitHub 태그·prj20 일치
+
+## Issue649: hub /md-doc 열람 권한을 «registry 등록» 이 아니라 «등록 prj 루트의 _doc_work 하위 md» 로 판정 — 수동 등록 없이도 등록 프로젝트 산출물이 열리게 (등록: 2026-10-18, 출처: prj3 세션 사용자 지시 2026-10-18 — prj7 보고서 /md-doc 403 실측 ) (해결: 2026-10-18, commit: <commit>) ✅
+* 목적: 등록 프로젝트가 만든 `_doc_work/` 산출 md 가 수동 등록 없이 `/md-doc` 으로 열리게 한다 — 지금은 `_doc_work/htm/hub_htm_*` 규약 밖이면 전부 `403 not a registered md doc` 이라, 산출물을 만들 때마다 `/register-doc` 을 손으로 쳐야 한다(재발 구조)
+* 구현 명세:
+  - ① `/md-doc` 판정 순서: registry 적중 → (신규) **등록 prj 루트 하위 `_doc_work/**.md`** → 기존 autoregister → 403. 신규 분기는 `/sched-result` 처럼 **registry·tombstone 무기록**(카드 목록·prune·탭 push 부작용 0)
+  - ② 신규 분기 판정(서버 재검증): `realpath` 가 `_registered_project_dirs()` 의 어느 루트 하위 · 그 아래 `_doc_work/` 경로 요소 포함 · 실존 일반 파일 · 확장자 `.md` · `path_is_sensitive()` 아님 · symlink 가 루트 밖으로 새지 않음(realpath 후 재판정). 판정은 단일 함수 1곳(htm-doc 와 중복 금지)
+  - ③ 제외 폴더 목록(상수 1곳): 개인 기록 `_doc_work/report/_dailyBriefing/` 등 — 목록은 구현 시 `_doc_work` 하위 실측으로 확정하고 문서에 적는다. 제외 폴더 안 파일은 종전대로 registry 등록분만
+  - ④ prj0(= `~`, home)은 정확 일치만 등록으로 보는 기존 규칙(`unregistered_render` 설명) 그대로 — 홈 직하 `_doc_work/` 만, 하위 폴더 미등록 취급
+  - ⑤ 네트워크 반경 불변(2단 게이트 `_ip_allowed`·`_host_allowed` 뒤) — 점검 결과를 `hub_htm.md` 에 «공개 노출 경계 점검» 형식으로 적고, 2026-10-03 판정 표의 «경로 규칙 확장» 행을 «등록 prj 한정 + registry 무기록 형태로 개정(Issue649)» 로 고친다
+  - ⑥ 같은 갈림 방지: `/htm-doc` 의 `.md → /md-doc` 302 와 `/htm-res`(상대 이미지)가 신규 분기를 같은 판정 함수로 타게 한다 — 보고서 안 상대 이미지가 403 으로 깨지지 않게
+  - ⑦ 테스트(red 먼저): `test_md_doc.py` 에 ⓐ등록 prj `_doc_work/report/x.md` → 200 + registry 불변 ⓑ미등록 경로(`/tmp`·타 홈 폴더) → 403 ⓒ제외 폴더 → 403 ⓓ`_doc_work` 밖 등록 prj md(`Issue.md`) → 403 ⓔsymlink 탈출 → 403 ⓕsensitive → 403 ⓖ`.htm` 은 범위 밖 → 종전 동작
+  - 검증: 위 7케이스 green · 기존 `test_md_doc.py`·`test_htm_*` 회귀 0 · 실서버에서 prj7 보고서 URL 이 tailnet 호스트(`<tailnet-host>:9876`)로 200 · registry 건수 불변
+
+## Issue638: host zero-base 구현 테스트 — macOS 노트북에서 빈 `~/.claude` 부터 v0.8.3 설치·동작 검증 (해결: 2026-10-18) ✅
+* 목적: 사용자 지시(2026-10-16) — jpc1·host 검증(Issue637) 성공 후 host 는 따로 작업. 이번에는 이슈만 등록
+* depends: Issue637
+* 구현 명세: Issue637 의 637_2 절차를 macOS 로 · 결과 `_doc_work/_release/v0.8.3/os-test/macos/<YYYY.MM.DD_HHMM>/` · 검증: 판정 md + 결함 수정분 테스트 green
+
+## Issue644: `~/.claude` zero-base 재구성 절차에 «`~/.claude` 를 런타임으로 쓰는 외부 서비스 정지 → 설치 → 재기동·probe» 단계 추가 (해결: 2026-10-18) ✅
+* 목적: Issue637_3 이 host `~/.claude` 를 비운 동안 OpenClaw gateway 재시작이 `plugin path not found`(`~/.claude/openclaw-plugins/jev-model`)로 약 2분 실패했고, jev-model 판정기(`~/.claude/hooks/lib/selection.py`) 부재로 shadow 판정이 조용히 끊겼다(prj55 <commit> 복구). 재구성 절차가 외부 의존을 모르고 진행한 것이 원인이다
+* 구현 명세:
+  - zero-base 정리·설치 절차(Issue637 계열 문서·스크립트)에 단계 추가: ① 정리 전 `openclaw gateway` 등 `~/.claude` 런타임 소비 서비스 정지 ② clean clone 설치 ③ 재기동 후 probe(@claw 응답 + `~/.openclaw/logs/jev-model.jsonl` 에 `judge_missing` 이 없고 `judged` 기록 1건)
+  - 검증: host 재구성 실기에서 gateway 무중단(정지 → 재기동 사이 외에는) + 위 probe 통과
+
+## Issue646: Python 인터프리터 해석 단일 지점 통일 — prj1 fbot-python.sh ↔ prj3 py-resolve.sh 후보 순서 불일치 (등록: 2026-10-18, 출처: 이슈후보 승격 (Issue642 결과 2차)) ✅
+* 목적: 같은 호스트에서 해석기가 둘로 갈린다 — prj3 `hooks/lib/py-resolve.sh`(Issue1117)는 `FBOT_PYTHON` 다음에 `~/.local/bin/python3.14` 절대경로를 두는데 prj1 `sh/fbot-python.sh` 는 PATH 후보만 봤다. PATH 앞에 3.10 `python3` 가 끼면 prj3 는 3.14 를, prj1 은 3.10(미달 경고)을 고른다
+* 구현 명세:
+  - `sh/fbot-python.sh` `fbot_resolve_python` 후보에 `FBOT_PYTHON` 바로 뒤 `~/.local/bin/python3.14`(pinned)·`~/.local/bin/python3`(check)를 더한다 — 실행 파일일 때만(없는 후보로 탈락 소음을 내지 않는다), HOME 에 공백이 있으면 뺀다(후보 문자열을 공백으로 편다)
+  - 검증: red 먼저 — 케이스 `core:python-baseline-local-bin-abs`(PATH 에 3.10 `python3` 만, HOME 의 `.local/bin/python3.14` 가 이긴다) FAIL → PASS. 기존 `python-resolver-rejects-stub`·`python-baseline-zsh-pinned` 는 이 머신의 실물 `~/.local/bin/python3.14` 에 오염돼 FAIL 로 바뀌어 HOME 을 격리했다. 전체 `tdd/run-tdd.sh` 53 PASS / 1 FAIL(`bundle-in-sync` — 이 변경 전 HEAD 에서도 FAIL, prj3 가 번들보다 앞선 표류 5건. 번들 동기는 핀 이동을 동반해 사람 승인 대상이라 건드리지 않았다). 재생목록 90 · `_doc_arch/windows-port.md` W4 에 1문장
+
+## Issue645: deploy --with-marketplace 가 prj20 현재 브랜치에만 push — main 반영을 확인하지 않고 «publish 완료» 보고 (등록: 2026-10-18, 출처: 이슈후보 승격 (Issue637_1 실측 2026-10-17)) ✅
+* 목적: deploy `--with-marketplace` 가 prj20 의 «현재 브랜치»에만 push 하고 «publish 완료» 를 보고한다 — prj20 이 `release/*` 에 앉아 있으면 소비자 install.sh 가 받는 기본 브랜치 `main` 은 갱신되지 않은 채 남는다
+* 구현 명세:
+  - `scripts/fpm-sync.sh` 에 `publish_default_branch_check <repo>` 신설 — `origin/HEAD`(없으면 main) 를 fetch 해 HEAD 가 그 안에 들어 있는지 `merge-base --is-ancestor` 로 판정. rc 0 반영 · 1 미반영 · 2 확인 불가(origin 불통 — 거짓 «반영됨» 금지)
+  - `do_publish` 가 push 성공 직후 호출: 미반영이면 `🚨` + 사람이 칠 명령(`git -C <prj20> push origin HEAD:<기본>`) 을 내고 «publish 완료» 앞에서 중단(exit 1). 의도한 브랜치 게시는 `FPM_MKT_BRANCH_ONLY=1`. `fpm-sync.sh` 가 `set -e` 라 rc 는 `&& rc=0 || rc=$?` 로 받는다
+  - 검증: red 먼저 — `bash scripts/test_publish_default_branch_issue645.sh` 9 FAIL → 10/10 (main push·release 만 push·FF 뒤·origin/HEAD 없음·origin 불통·배선 순서·set -e 안전). 인접 `test_publish_gates`(18)·`test_deploy_line_close_issue601`(18)·`test_deploy_lockstep_issue607`(22) 무회귀. 재생목록 89
+
+## Issue643: 📙 [tdd] `pm-group-contract` ④ 실 그룹 회귀가 원격 러너(run-remote)에서 상시 FAIL — skip 가드가 `groups.yml` 만 보고 `Projects.md`(gitignore)를 안 봄 ✅
+* 목적: `tdd/run-remote.sh --machine laptop`(host)이 후보 <commit> 에서 PASS 49 / FAIL 1 — 유일한 FAIL 이 이 케이스라 «4대 tdd 통과» 판정(prj5#Issue131)을 막는다. 거짓 FAIL 이 진짜 실패를 묻는 Issue637 ④ 와 같은 패턴
+* 구현 명세:
+  - red: `Projects.md` 없는 트리(groups.yml 은 있음)에서 test_pm_group.py 가 FAIL 대신 `skip ④` 를 내야 한다 — `pm-group-contract-consumer` 와 같은 방식의 케이스 추가
+  - 수정: ④ 가드를 «`data/groups.yml` **또는** `Projects.md` 부재 → skip» 으로 (사유 문구에 어느 파일이 없는지)
+  - 검증: `bash tdd/run-remote.sh --machine laptop` FAIL 0 · host `bash tdd/run-tdd.sh` 52/0 유지
+
+## Issue637: v0.8.3 GitHub 재출고 + jpc1(Windows)·host(Linux) 구현 테스트 — OS별 결과를 prj1 에 분리 누적 ✅
+* 목적: 사용자 지시(2026-10-16 10:30, 나래 세션 <commit>) *"0.8.3 github deploy 하고, jpc·host 에서 테스트 진행 … window 와 linux 의 구현 테스트 결과는 따로 관리되고 prj1 에 쌓여야 함"* — 아직 고객이 없으므로 같은 번호 0.8.3 으로 다시 내보내고, Windows·Linux 실기에서 처음부터 설치·동작을 검증한다
+* depends: Issue642, Issue639
+* 구현 명세:
+  - 637_1 출고: `FPM_SKIP_RELEASE_GATE=1 FPM_SKIP_REASON="아직 고객 없음 — 0.8.3 재출고(사용자 결정 2026-10-16)" bash scripts/fpm-sync.sh deploy 0.8.3 --with-marketplace` (미러 단독 커밋 `<commit>`(.gitignore — 공개 제외 대상)가 F5-1 에 걸리면 `FPM_FORCE_FORWARD=1`). 검증: 미러·GitHub 태그 v0.8.3·prj20 fpm-core 0.8.3·ahead 0
+  - 637_2 jpc1(Windows 10, Git Bash): `~/.claude` 로그인 정보 외 정리 → GitHub 태그 clean clone 설치 → hub·MCP·check.sh·네이티브 TDD → 실패는 TDD red 먼저 수정
+  - 637_3 host(Linux): 637_2 와 같은 절차
+  - 결과 누적: OS별 분리 — 예 `_doc_work/_release/v0.8.3/os-test/{windows,linux}/<YYYY.MM.DD_HHMM>/`(증거·로그·판정 md) + 종합 리포트 `_doc_work/report/`. 회차가 쌓여도 덮어쓰지 않는다
+  - 검증: 637_1 외부 상태 실측 · 637_2·637_3 각 OS 판정 md 존재·PASS/FAIL 근거 · 결함 수정분 테스트 green
+
+## Issue642: 📙 Python 3.14 전환 — 인터프리터 해석 단일 지점·하한 검사·Windows W4 ✅
+* 목적: Issue641 로 하한이 3.14 가 됐다. 문서만 바뀌고 실행 경로는 여전히 `python3` 이름에 기대므로 호스트마다 다른 minor(맥 CLT 3.9·Ubuntu 22.04 3.10·Windows 스텁)가 잡힌다 — prj3#Issue1109 의 OpenClaw 3.9.6 사고가 그 예
+* depends: Issue641, prj3#Issue1109, prj3#Issue1117
+* 구현 명세:
+  1. tdd red 먼저 — `python3` 가 3.9 인 PATH 에서 hook 진입 시 원인 문구로 정지(침묵 TypeError 아님)
+  2. 해석 함수 1곳 + 호출처 치환 · `tdd/run-tdd.sh` 에 하한 검사 케이스
+  3. 3.14 로 전 파일 import 통과 확인(prj55 보고서 §4 방법)
+
+## Issue634: hub `/md-doc` 문서 상단에 그 프로젝트의 이슈맵 패널 — 맵을 열 수 있으면 화면 위에서 바로 보이게 ✅
+* 목적: 사용자 요청(2026-10-15, prj3 세션 — prj7 연계 협업 결과 hub 문서 `/md-doc?path=~/_git/___cg/_doc_work/htm/hub_htm_20261014_234855_a_collab-done.md` 를 보다가 «해당 프로젝트의 이슈 맵이 있으면 화면 위에서 보여줘야함»). 그 문서는 이슈 상태·의존·막힘을 표로 풀어 쓰는데 맵은 따로 🗺️ 탭(`/issue-map?cwd=`)을 열어야 보인다 — 문서를 읽는 자리에서 맵이 같이 보여야 표와 그래프를 대조할 수 있다
+* 구현 명세:
+  - A (`md_shell.py`) `render_issue_map_panel(cwd)` — `<details open class="im-panel"><summary>🗺️ {프로젝트} 이슈맵</summary><iframe src="/issue-map?cwd={urlencode}" loading="lazy"></iframe></details>`. 헤더 아래·본문(`#md-root`) 위. 높이 ~45vh(375px 폭에서는 ~35vh), 접으면 문서가 바로 올라온다. 접힘 상태 영속은 Issue632(projects-map 접기)의 방식을 따른다. 마크업을 함수로 분리 — 라이브 셸(`render_live_shell`)이 같은 패널을 재사용할 수 있게
+  - B (`render_md_shell` · `server.py`) 인자 `issue_map_cwd: str = ""` 추가 — `_handle_md_doc` 이 `_issue_map_openable(proj_cwd)` 결과(프로젝트 루트)를 넘기고, 빈 값(`system/___pm-tmp`·등록 트리 밖·`Issue.md` 없음)이면 패널을 그리지 않는다. 같은 `_send_md_html` 을 쓰는 `/mq-doc`·`/sched-log`·`/sched-result` 는 기본값 빈 값 — 영향 없음
+  - C (`md_shell.csp_header`) `frame-src 'self'` 추가
+  - D 범위 밖(별도 판단): `/htm-doc`(`_send_htm_html`) 문서·라이브 셸에도 같은 패널 — A 의 함수 분리로 후속 이슈에서 붙인다
+  - 검증(TDD red 먼저): `test_md_doc.py` 확장 — ① `_issue_map_openable` 이 루트를 내는 cwd → 셸에 `<iframe … src="/issue-map?cwd=` + 헤더 `frame-src 'self'` ② 빈 값·열 수 없는 cwd → iframe 없음 ③ cwd 의 HTML 특수문자 이스케이프 ④ `/mq-doc`·`/sched-log` 회귀 green. 라이브: hub 재기동 후 ego-browser 로 위 prj7 문서를 열어 맵이 문서 위에 보이는지·접기·375px 캡처
+  - 구현 위치: prj1 단독(`plugins/fpm-core/services/hub/`). prj3 변경 없음
+
+## Issue633: fbot-map 전체뷰 스코프 정렬 TypeError — 영숫자 prj id(9t) int/str 혼재 (해결: 2026-10-12, commit: <commit>, <commit>) ✅
+* 목적: hub `/fbot-map.json` 전체뷰(보드) 스코프 정렬이 int·str prj id 혼재(prj9t `9t`)로 TypeError 를 내며 빈 payload 로 떨어져 보드 조직 트리가 비어 보이는 회귀를 고친다 (Issue628 ③ 후속)
+* 구현 명세:
+  - 정렬 키를 legacy `tab=org` 가 쓰던 `_org_scope_key` 로 통일(server.py:8376) — 본사(None) → 숫자 → 접미(9t → 9t1) 자연 정렬. 조직 원천 prj3 `_org_files()` 의 파일명 정렬이 아닌 hub 렌더 측 소유 정렬(기존 설계 그대로)
+  - 회귀 테스트 `test_fbot_map_issue402.py` 에 scope_prj None·2·9·"9t"·"9t1" 혼재 케이스 추가
+  - TDD(종결): 해당 항목 · local — red(`TypeError: '<' not supported ...` @ <commit>^) → green(326/326)
+
+## Issue672: publishable exclude 에 fpm 전용 /WHATS_NEW.md·/WHATS_NEW_ko.md 등재 (등록: 2026-10-31, 출처: prj8 fbot-lead-fpm (fbotreq-<commit>-<commit>))
+* 목적: prj8(fpm) 미러 전용 v0.8.3 What's New 문서(`WHATS_NEW.md`·`WHATS_NEW_ko.md`, 루트)가 forward `--delete` 에 지워지지 않게 한다 — README·INSTALL 과 같은 «fpm 소유 이중언어 제품 문서» 취급
+* 구현 명세:
+    - `data/publishable-policy.yml` `exclude[]` 의 `/README_ko.md` 아래에 `/WHATS_NEW.md`·`/WHATS_NEW_ko.md` 추가(루트 앵커 필수 — Issue430)
+    - release/0.8.3 마감 뒤라면 사람 지시의 lock 예외 범위(`SKIP_RELEASE_LINE=1`, 사유 명시)로 같은 라인에 싣는다
+    - 검증: forward dry-run 에서 두 파일이 delete 목록에 없음
+
+## Issue671: tdd 러너(playlist-run.py --rows-out)가 행별 ms·rc≠0 첫 실행(red 먼저) 증적을 남기도록 확장 — prj3 격리 diff 리뷰 tests 블록 원천 (등록: 2026-10-31, 출처: prj3#Issue1191 ⓖ 분리(fbot-lead-claude, 총괄 C 결정 2026-10-31))
+* 목적: prj3 격리 배분의 diff 리뷰 요약(`fbot-review/1` tests 블록)이 `red_first=observed`·`evidence[]`·행별 `ms` 를 채울 원천을 만든다 — 지금은 러너가 행 결과만 내 prj3 가 `ms:0`·`red_first:none|n_a`·`evidence:[]` 로 비워 둔다
+* 구현 명세: `--rows-out` TSV 에 ms 열 추가(하위 호환 — 열 순서 고정·기존 소비자 무영향) · red 관측 기록 형식·위치 결정(ex) 행 id 별 첫 rc≠0 실행 로그) · 회귀 케이스. 끝나면 prj3#Issue1191 후속 이슈(prj3 쪽 직렬화 연결)에 형식·위치 통지
+
+## Issue663: 구조 복구 — structure-recovery plan 실행 (P0 출혈 차단 → P1 단일 판정 → PW Windows 기능 성립 → P2 검증 → P3 경쟁 우위) (해결: 2026-10-31, commit: <commit>, <commit>, <commit>) ✅
+* 목적: 구조 진단 리포트의 근본 원인 5개(R1 사본·R2 판정 분산·R3 침묵 실패·R4 범위 대비 유지 용량·R5 수작업 검증)를 원인 단위로 제거하고 Windows 포함 3 OS 에서 기능이 성립하는 상태로 만든다
+* depends: prj3#Issue1193 (핀봇 경계 재설정 — plan D7. prj3 몫 Issue1187~1192 는 서브 이슈별)
+* 구현 명세: 서브 이슈별. 완료 정의(D4) = 3 OS(Windows 10/11 네이티브 포함) 테스트 PASS — 사람 결정 2026-10-30(fbotreq-<commit>-<commit>, mq <commit>-150142-001)으로 «Windows 11 네이티브» 에서 개정, jpc1(Windows 10 build 19045) 실측을 D4 근거로 인정(WSL·Cygwin 등 비네이티브는 불인정). 출고(deploy)는 사람 승인 지점
+
+## Issue667: _fpm_split_pane 이 SHELL 이 cmd.exe 등 비POSIX 셸이면 pty 창 명령이 안 돈다 — 방어 필요 (ssh 로그인 셸 실측) (등록: 2026-10-30, 출처: Issue663_9 ④ Windows 칸 실측(qa 핀봇, 2026-10-30)) ✅
+* 목적: `_fpm_split_pane` 의 pty 분기가 `SHELL` 이 POSIX 셸이 아닌 환경에서도 명령을 실행하게 한다
+* 구현 명세: SHELL 의 basename 이 `bash|sh|zsh|dash|ash`(`.exe` 허용) 가 아니면 `sh` 로 대체 · 회귀 `scripts/test_cdf_ptyhost_issue663.sh` 에 `SHELL=cmd.exe` 케이스(스텁 ptyhost 가 받은 인터프리터가 cmd 가 아님)
+
+## Issue666: ptyhost posix 백엔드 — 부모가 SIGINT 를 무시 상태로 두면 pty 자식이 상속해 C-c 가 안 먹는다 (등록: 2026-10-30, 출처: Issue663_9 ③ 재생목록 백그라운드 실행 실측(hub-ptyhost·release-gate 동일 실패)) ✅
+* 목적: hub 가 어떻게 기동됐든 ptyhost 창에서 C-c 가 자식에게 닿게 한다
+* 구현 명세: ① 자식 구간 `execvpe` 직전 `signal.signal(SIGINT, SIG_DFL)`·`SIGQUIT`·`SIGPIPE`·`SIGHUP` 복원(`signal.pthread_sigmask` 로 차단 집합도 비움) ② 회귀 — `test_ptyhost_issue663.py` 에 «SIGINT 무시 부모에서도 C-c 가 닿는다» 케이스 추가(red 먼저: 위 재현) ③ conpty·pipe 백엔드는 해당 없음을 확인해 적는다
+
+## Issue670: Harness.md 신규 생성 경로 제거 — pm-new 스캐폴드·scaffold-fill·템플릿 (Req5, prj3#Issue1208 후속) ✅
+* 목적: 사용자 지시(2026-10-27)로 Harness.md 로컬 카탈로그를 폐기했다(prj1·prj3·prj8 제외). 이 repo 의 스캐폴드가 폐기한 파일을 신규 프로젝트마다 되살리는 경로를 끊는다. 출처 `Request.md` Req5 · prj3#Issue1208 후속 · 배분 fbotdisp-<commit>-<commit>
+* 구현 명세:
+    - TDD red 먼저: `tdd/cases/test_scaffold_no_harness.py`(재생목록 등재) — ① `data/template/Harness.md`·`data/harness-defaults.yml` 부재 ② scaffold-fill 이 Harness.md 를 만들지도 치환·채움하지도 않음 ③ `--check` 가 Harness.md 부재·빈 골격에 rc 0 ④ pm 스킬이 Harness.md 를 생성·채움 대상으로 안내하지 않음
+    - `sh/fpm-scaffold-fill.py` — `DOC_FILES` 에서 제거 · `fill_harness`·`load_defaults`·`SECTIONS`·빈 global layer 감사 제거 · docstring 정리
+    - `data/template/Harness.md`·`data/harness-defaults.yml` 삭제(신규 생성 경로 제거 — prj1 Harness.md 는 유지)
+    - `.claude/skills/pm/SKILL.md` — 트리 도해·치환 대상·«타입별 기본값»·«Harness.md global layer 채움 절차»·«___pm/Harness.md 등록 절차»·보존표 행 제거. `plugins/fpm-core/skills/fpm-pm/SKILL.md` 는 `scripts/fpm-bundle-sync.sh` 로만 재동기(번들 직접 편집 금지)
+    - `CLAUDE.md` scaffold-fill 설명·`Harness 구조` 문구 점검(prj1 Harness.md 는 글로벌 카탈로그 정본이라 유지)
+    - 커맨드 미러 `plugins/fpm-core/commands/fpm-pm-*.md` 4종은 prj3 원본과 이미 일치(diff 0) 확인
+    - 스모크: 임시 경로에서 템플릿 복사 → scaffold-fill → Harness.md 미생성. Projects.md·projects/ 등록 무접촉
+    - 범위 밖: prj101·prj3 파일. `--check` 의 Issue669(prj3 Req76 대기) PLACEMENT 1건 rc 1 은 이 작업 결함과 구분해 보고
+
+## Issue665: macOS 소비자 기본 bash 3.2 에서 board 실행 불가 — 설치 사전검사·문서에 전제 안내 없음 (등록: 2026-10-30, 출처: Issue663_9 ④ laptop 원격 tdd(scn-board-macos SKIP)) ✅
+* 목적: macOS 소비자(기본 `/bin/bash` 3.2)에서 board 가 조용히 안 도는 것을 설치 시점에 알린다
+* 구현 명세: ① `fpm-precheck.sh` 에 macOS 한정 «bash 4+ 없음 → board 사용 불가, `brew install bash`» ⚠️ 1줄(설치는 막지 않음) ② 문서 전제 1줄 ③ supervisor 의 bash 4+ 판정은 prj3 원본 — 사용자 메시지 개선이 필요하면 prj3 로 접수
+
+## Issue668: sh/check.sh [15-1] 의 grep -c … || echo 0 가 0 매치에서 "0\n0" 을 만들어 산술 오류 → BSD date fallback 검사가 거짓 PASS 가 된다 (등록: 2026-10-30, 출처: Issue663_9 ④ Windows 칸 실측(qa 핀봇, 2026-10-30))
+* 목적: [15-1] 검사가 «BSD date 를 쓰는데 GNU fallback 이 없는 파일» 을 잡지 못하는 경우를 없앤다
+* 구현 명세: `|| echo 0` 제거 후 `${var:-0}` 로 기본값 처리(`_bsd=$(grep -cE … "$_f" 2>/dev/null); _bsd=${_bsd:-0}`) · 회귀 — BSD date 만 있는 임시 파일 fixture 에서 [15-1] 이 FAIL 하는 red 케이스(현재는 PASS 로 둔갑)
+
+## Issue664: pm-new 흐름에 팀장 충원 연결 — G-C «PM 개체 자동 채용 금지» 문구를 불변식 에 맞춰 개정 (등록: 2026-10-27, 출처: prj3#Issue1167 ③ (사용자 확정 2026-10-25: «팀장이 없는 prj는 없어야함»)) (해결: 2026.10.29, commit: <commit>) ✅
+* 목적: 새 prj 가 팀장 없이 태어나지 않게 한다 — 등록 prj 전부 팀장 보유는 불변식이다(prj3#Issue1167, `fbot-org.py check-pm --registered` 가 검사). 지금 `plugins/fpm-core/skills/fpm-pm/SKILL.md` «G-C» 절은 *"PM 개체를 자동으로 앉히지 않는다 — 일이 생길 때 인사핀봇이 앉힌다"* 라 정반대 방향이다
+* 구현 명세:
+    - ① `fpm-pm` SKILL «G-C» 절 개정 — `gate_org` skip(조직 기능 미도입 환경)이 아니면 pm-new 말미에 `python3 ~/.claude/hooks/fbot-org.py staff-local --prj {번호}`(dry-run 확인) → `--apply`. «PM 자동 채용 금지» 문구는 불변식 문구로 교체
+    - ② 확인 단계에 `fbot-org.py check-pm --registered` 를 추가(rc 0 이어야 정상)
+    - ③ hub «요청 보내기» 공석 분기(Issue658 `sendable:false` + 사유)는 제거하지 않고 **불변식 위반 표시** 문구로 바꾼다(i18n `projectList.send*`)
+    - 검증: 새 prj 를 pm-new 로 등록한 직후 `fbot-org.py lead --prj {번호}` 가 `route: inbox`
+    - 결과(2026.10.29): ① 원본 `.claude/skills/pm/SKILL.md` G-C 절 개정 — 불변식 문구·충원 5단계(`staff-local --prj N` dry-run → `--apply` → `resolve` → `check-pm --registered` → `lead --prj N` route inbox)·`gate_org skip` 은 그대로 건너뜀·옛 «자동 채용 금지» 문구 제거, 번들 `fpm-pm` 은 원본 복사 + 매니페스트 재생성(`scripts/fpm-bundle-sync.sh` 는 원본이 미커밋이라 dirty 로 건너뜀) ② 확인 단계 `check-pm --registered` 추가 ③ hub `/fbot-prj-lead` 응답에 `vacant`·`fix` 추가 + 화면 `projectList.sendVacant`(en·ko, 불변식 위반 표시) — 공석 분기는 제거하지 않음
+    - TDD(종결): 해당 항목 · local — red(셸 `scripts/test_pm_new_lead_staffing_issue664.sh` 7 FAIL · hub `test_prj_send_issue658.py` 7 FAIL) → green 13/13 · 29/29, playlist 120 `pm-new-lead-staffing`. 검증은 실 prj 신규 등록 없이 읽기 전용 CLI(`staff-local` dry-run·`check-pm --registered` rc 0·`lead --prj 1` inbox)로 대체, 실 prj `--apply` 미실행. `tdd-registry`·`bundle-edit-guard`·`i18n parity` green. 기존 실패: `deploy-chain-integrity` 의 `bundle-in-sync` 는 미커밋 dirty 건너뜀이 원인이었고 커밋 후 해소(`--check` rc 0)
+
+## Issue658: hub 프로젝트 행 «요청 보내기» — prj 번호에서 그 팀장 봇 인박스로 (A1, 기존 /fbot-inbox-send 확장) (등록: 2026-10-21, 출처: prj6 청사진 blueprint/2.draft/fpm-do-hub-dispatch_prj1.md (사용자 확정 2026-10-21: A1)) ✅
+* 목적: hub 에서 프로젝트를 골라 명령을 보내면 **그 prj 팀장 봇 인박스**로 적재되게 한다 — 기존 봇 카드 «요청 보내기»(prj3#Issue576)를 프로젝트 단위로 확장하고, 터미널로 돌아가 `fpm-do` 를 치는 단계를 없앤다
+* depends: 없음 (prj3#Issue1159 와 병행 가능 — A1 은 기존 스폰 경로 위에서 동작. 단 tmux 없는 호출자의 스폰까지 완성되는 것은 prj3#Issue1159 뒤)
+* 구현 명세:
+    - prj → 팀장 해소는 **기존** `fbot-org.py lead --prj <N>`(응답 `lead`·`route`)을 서버가 호출한다. 해소 로직을 새로 만들지 않는다(판정 단일 지점)
+    - 전송은 기존 `POST /fbot-inbox-send` 그대로 — 새 엔드포인트·원장 쓰기 경로 없음(얇은 래퍼 유지)
+    - `route` 가 `inbox` 가 아니거나 팀장이 공석이면 **비활성 + 사유 표시**까지만. 공석 채용 요청의 자동 생성은 범위 밖(사용자 미결)
+    - 사람 입력은 총괄·팀장 한정이라는 기존 규칙(fbot-arch 사람 지시 창구)을 넘지 않는다
+    - 문서(같은 흐름에서 갱신): [fbot-hub-ui.md](~/.claude/_doc_arch/fbot-hub-ui.md) §⑦ — 위치는 prj3 저장소이므로 prj3#Issue1159 의 문서 갱신과 충돌 없게 절만 나눈다
+    - 검증: 팀장 공석·`route≠inbox` 에서 전송 비활성 · 정상 prj 에서 인박스 1건 적재 · 총괄·팀장 외 카드의 기존 «요청은 팀장에게» 안내 불변
+
+## Issue662: R1 러너가 «hub 기동 필요» 6행을 skip 으로만 기록해 result 가 영구 partial — 러너가 hub 를 기동·대기해 실행 (해결: 2026-10-25, commit: <commit>) ✅
+* 목적: R1 증거가 «hub 기동 필요» 행 때문에 구조적으로 `partial` 이 되는 것을 없앤다 — 실측: v0.8.3 4차 재출고 R1 은 fail 0 인데도 6행 skip 으로 `partial`(prj1#Issue659 리포트)
+* 구현 명세:
+    - R1 러너가 격리 worktree 의 후보 hub 를 임시 포트로 기동·healthz 대기 → 이 행들을 그 hub 에 대해 실행 → 종료(포트·프로세스 정리, 성공·실패 모두)
+    - 기동 실패는 skip 이 아니라 fail 로 기록(조용한 건너뜀 금지) · 수동 행(`hub-ui-signoff`)은 종전대로 `--manual`
+    - 테스트: 6행 pass 가 증거에 기록되고 result 가 수동 행만 남을 때 `partial` 인지 확인, hub 기동 불가 환경에서 fail 로 떨어지는지 확인
+
+## Issue484: prj1 MCP 서버 2종이 2026-07-28 무상태 스펙 미반영 — aoa-mq 는 `initialize` 를 세션 마커로 쓰고 있어 그대로 전환하면 깨진다 ✅ 완료 (<commit>, <commit>, prj3 <commit>)
+* 목적: prj20 f-claude-plugins 의 6개 MCP 서버는 무상태 스펙을 반영했으나(<commit>), prj1 이 소유한 [aoa-memory](mcp/aoa-memory/server.py)·[aoa-mq](mcp/aoa-mq/server.py) 는 미반영 상태다. 표준을 맞추되, aoa-mq 는 `initialize` 에 기능이 얹혀 있어 단순 복사가 회귀를 만든다 — 그 지점을 함께 처리한다.
+* 구현 명세:
+  - 로직:
+    1. 두 `server.py` 의 `main()` 디스패처 맨 앞에 `server/discover` 분기 추가 — `supportedVersions: ["2026-07-28"]` · `ttlMs` · `cacheScope: "private"` · `capabilities` 반환
+    2. `tools/list` 결과에 `ttlMs`·`cacheScope` 추가
+    3. `tools/call` 결과에 `resultType: "complete"` 추가
+    4. `initialize` 분기는 **삭제하지 않는다** — 구 클라이언트 하위호환
+    5. **aoa-mq 전용**: `if method in ("initialize", "tools/call")` 를 `("server/discover", "initialize", "tools/call")` 로 확장. 이 항목이 빠지면 위 회귀가 그대로 발생한다
+  - 검증:
+    - 신 클라이언트 경로 — `server/discover` → `tools/list` 만으로 도구 목록 수신(`initialize` 미발생)
+    - 구 클라이언트 경로 — `initialize` → `notifications/initialized` → `tools/list` 정상 동작
+    - aoa-mq 마커 — `server/discover` 단독 수신 후 세션 활성 마커 파일의 mtime 이 갱신되는지 실측
+    - 두 서버의 기존 도구 호출 각 1건 이상이 `resultType` 추가 후에도 정상 응답하는지 확인
+  - 참조: prj20 f-claude-plugins `<commit>` (동일 변경의 선행 사례, 서버당 +19줄)
+
+## Issue477: `_doc_base` gitignore 판정이 public/private 을 구분하지 않는다 — 백업 0 을 만든다 ✅ 완료 (<commit>, prj3 <commit>)
+* 목적: 규칙의 **근거는 유출 방지**인데 **판정은 origin 유무**다. private repo 는 유출 경로가 없는데도 ignore 되어, 원천자료가 **버전이력·원격백업 둘 다 없는** 상태로 남는다. 실피해 1건 실측
+* 구현 명세:
+  - **판정 축을 `origin 유무` → `origin 의 공개성`으로 좁힌다**: public/미확인 → ignore(현행 유지) · **private → 추적 허용**
+  - ⚠️ **반론을 함께 검토할 것 — 채택 전 결정 필요**:
+    - private → public 전환 시 이력에 원천자료가 남는다. 전환은 클릭 한 번이고 **되돌려도 이미 노출된 것은 회수 불가**다. 현행 보수적 판정은 이 시나리오를 막는다
+    - private 도 collaborator·조직 멤버에게는 열려 있다 — *"유출 0"* 이 아니라 *"유출면이 좁다"* 가 정확하다
+    - 따라서 **자동 판정보다 프로젝트별 명시 선언**(`.claude/` 에 `doc_base_tracking: allow|deny`)이 나을 수 있다. 판정을 코드가 추측하지 않고 사람이 적는다
+  - 어느 안이든 **백업 부재 자체는 별도 문제**다 — 정책을 안 고치더라도 원천자료의 백업 경로(별도 private repo·외부 백업)는 있어야 한다. aoa-mq 컨펌 항목이 그 결정을 묻고 있다
+  - 전 프로젝트 영향 조사 선행: `_doc_base/` 를 실사용하면서 origin 이 private 인 repo 가 몇 개인지 — prj9a 외에도 같은 상태가 있을 수 있다
+
+## Issue481: prj3 tagcheck 게이트가 재현되지 않는다 — 설치 스크립트 부재 ✅ 완료 (<commit>, prj3 <commit>)
+* 목적: Issue478_3 이 prj3 에 이식한 `pre-commit` tagcheck 은 **그 머신에만 있다**. `.git/hooks/` 는 git 추적 밖이라, 다른 머신에서 clone 하면 게이트가 통째로 사라지고 아무 신호도 없다
+* depends: Issue478_3
+* 구현 명세:
+  - prj3 에 `sh/install-precommit-tagcheck.sh` 신설 — prj1 원본의 마커 공존·멱등·shebang 뒤 삽입 방식을 그대로 따른다(바퀴를 다시 만들지 않는다)
+  - ⚠️ **타 repo 편집·커밋이라 사용자 승인 필수**([`~/.claude/rules/input-interpretation-rules.md`](.claude/rules/input-interpretation-rules.md)). prj3 세션에서 처리하는 편이 규칙상 자연스럽다
+  - 종결 조건: prj3 에서 hook 을 지운 뒤 설치 스크립트로 복원 → `python3 sh/precommit-tagcheck.py` rc=0 재현
+
+## Issue480: sanitize 가 문서 속 마커 *예시* 를 실제 redaction 마커로 센다 — forward 통째 중단 ✅ 완료 (<commit>)
+* 목적: [`fpm-sanitize.sh`](scripts/fpm-sanitize.sh) 가 `grep -cF` 로 `<!-- fpm_private -->` 개수를 세는데, **그 마커를 설명하는 문서**의 백틱 인라인 코드까지 실제 마커로 센다. 불균형 판정 → fail-loud `exit 2` → `set -euo pipefail` 인 `do_forward` 가 그 자리에서 죽는다. **지금 미러 반출이 통째로 막혀 있다**
+* 구현 명세:
+  - 후보 ① 마커 카운터가 백틱 인라인 코드(`` `<!-- fpm_private -->` ``)를 제외 ② sanitize 를 exclude 적용 **뒤**로 이동 ③ 문서에서 마커 예시를 백틱이 아닌 다른 표기로
+  - ⚠️ ②는 P3 가드(*"exclude 밖 파일에 private 블록"*)의 의미를 바꾼다 — 그 가드는 exclude 밖을 보는 것이 목적이라 순서를 옮기면 대상이 사라진다. ①이 가장 좁은 수정으로 보이나 **보안 게이트를 느슨하게 만드는 방향**이라 실측 후 확정
+  - 종결 조건: `bash scripts/test_mirror_install.sh` 11건 전건 PASS (현재 10 PASS / 1 FAIL)
+
+## Issue482: 게이트 판정이 공허하다 — `expect: nonempty` 는 절대 실패하지 않는다 ✅ 완료 (<commit>)
+* 목적: `bundle-in-sync`·`i18n-parity` 는 `echo ok || echo DRIFT` 라 **양쪽 분기 모두** 비지 않은 값을 낸다. `nonempty` 판정에서 **원리적으로 상시 PASS** 다. 상시 통과는 진짜 실패를 묻는다
+* 구현 명세:
+  - 지목된 2건만 `contains:ok` 로. 나머지 `nonempty` 는 **환경 사실 보고**형(플랫폼명·date 구현·case sensitivity)이라 판정이 아니라 기록이 목적 — 유지한다. `windows.yml` 주석이 이미 *"FAIL 대상이 아니라 기록 대상"* 이라 적고 있다
+  - ⚠️ **선행: 러너의 skip 인식**. `contains:ok` 로 좁히면 `skip(저작 머신 전용)` 출력이 FAIL 이 된다
+
+## Issue483: `release-check.sh` 샌드박스가 실 저장소를 오염시킨다 ✅ 완료 (<commit>)
+* 목적: 스테이지3 의 `uninstall.sh` 가 `HOME=$SBX` 로 돌아도 백업은 `${FPM_BACKUP_DIR:-<repo>/_doc_work/z_done}` 기본값을 타고 **실 저장소**로 나간다. 격리 HOME 인데 산출물은 밖에 쌓인다
+* 구현 명세: `sb()` 에 `FPM_BACKUP_DIR="$SBX/backup"` 을 얹는다. uninstall 호출은 전부 `sb()` 경유라 지점이 하나다
+
+## Issue478: release 라인 검수 게이트가 없다 — 안정화 브랜치가 그대로 미러로 나간다 ✅ 완료 (<commit>, <commit>, <commit>, prj3 <commit>)
+* 목적: `release/{X.Y}` 라인을 실운용(0.8.0·0.8.1·0.8.3)하면서도 **검수가 언제 도는가**가 정의되지 않았다. 그 결과 ① 안정화 중인 코드가 매 커밋 공개 미러로 반출되고 ② 만들어 둔 통합 검증 게이트는 한 번도 돌지 않는다. 게이트를 **전이(커밋·반출·병합·출고) 4지점**에 배선한다
+* 구현 명세:
+  - **판정 한 줄**: *"게이트는 브랜치가 아니라 전이에 붙는다."* 브랜치가 늘어도 게이트 수는 늘지 않는다
+  - **신설 자산은 `tdd/cases/release.yml` 하나** — `run-tdd.sh`·`release-check.sh`·브랜치 가드 셋은 이미 있다. 나머지는 전부 배선 문제다
+  - 사용자 결정(2026-09-05): ① `release` 를 **정식 브랜치로 승격** ② G3 는 **enforce + 수동 사인오프 분리**
+  - 서브 이슈 4건으로 분리. **478_1 이 최우선** — 유출이 진행 중이다
+
+## Issue479: 무결성 매니페스트가 번들 변경을 따라가지 못한다 — 저작 머신 `check.sh` 상시 FAIL ✅ 완료 (<commit>, <commit>)
+* 목적: `plugins/fpm-core/.fpm-integrity.json` 재생성이 `deploy`·`forward` 경로에만 배선돼 있어, **번들만 고치고 커밋하는 경로**가 매니페스트를 stale 로 남긴다. 그 결과 `sh/check.sh` 가 상시 FAIL 이고, **상시 FAIL 은 진짜 변조를 묻는다**
+* depends: Issue478_2
+* 구현 명세:
+  - **선행 조건**: 번들 표류 먼저 해소해야 한다 — `bash scripts/fpm-bundle-sync.sh --check` 가 현재 `plugins/fpm-core/commands/fpm-hub.md` 1건 DRIFT(prj3 Issue529 in-flight). 표류 상태에서 매니페스트를 재생성하면 **표류를 그대로 봉인**한다. 순서는 `bundle-sync → gen-integrity-manifest → 커밋` 이다
+  - 근본 원인 제거: 재생성 시점을 배포 경로에만 두지 말고 **번들이 바뀌는 지점**에 붙인다. 후보 ① `fpm-bundle-sync.sh` 말미에서 재생성 ② `pre-commit` 에 매니페스트 drift 검사 추가(prj1 은 이미 scar-manifest drift hook 보유 — 같은 계열)
+  - ②는 G1 게이트 강화이자 **커밋 시점 차단**이라 재발 자체를 없앤다. ①만 하면 손으로 번들을 고치는 경로가 남는다. 실측 후 선택
+  - ⚠️ 이 이슈를 닫기 전에는 `bash tdd/run-tdd.sh --only release` 가 FAIL 이므로 **출고(G4)가 막힌다**. 우회는 `FPM_SKIP_RELEASE_GATE=1` 이지만 그것은 무결성 결손을 안고 나가는 것이다
 

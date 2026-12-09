@@ -1,6 +1,6 @@
 ---
 name: fpm-show
-description: 요청 결과를 HTML 문서로 렌더링하여 설정 브라우저(hub_setting.yml)에 표시 (hub a모드 render 트리거). Issue133 — 구 `/hub`/`..hub` render 의 새 이름. 우산 토글·Q&A 회수 동작은 commands/fpm-hub.md SSOT.
+description: 요청 결과를 HTML 문서로 렌더링하여 설정 브라우저(hub_setting.yml)에 표시 (hub a모드 render). 구 `/hub` 의 새 이름.
 date: 2026-06-03
 ---
 

@@ -26,10 +26,38 @@ if [ "${FPM_PROP_NO_INSTALL:-0}" != 1 ]; then
     if git -C "$FPM_DIR" pull --ff-only origin main >/dev/null 2>&1; then echo "FPMR clone_pull=ok"; else echo "FPMR clone_pull=FAIL"; fi
     echo "FPMR clone_head=$(git -C "$FPM_DIR" rev-parse --short HEAD 2>/dev/null || echo ?)"
     # ② plugin 재설치 — claude 를 못 찾으면 «생략» 을 성공으로 말하지 않는다
+    #   Issue663_2 — 종전 `marketplace update || true` 뒤 무조건 uninstall 이라, 카탈로그 갱신이 실패해도 기존 설치를
+    #   지웠고 install 이 실패하면 소비자에 플러그인 0개가 남았다(재설치 외 원자 교체 수단은 CLI 에 없다).
+    #   ① 카탈로그 갱신 실패 = 기존 설치 유지·FAIL ② install 은 1회 재시도 ③ 실패면 «제거된 상태» 와 복구 명령을 말한다
+    #   ④ 설치된 판을 `plugin list --json` 으로 읽어 clone VERSION 과 대조(설치 성공 ≠ 새 판 설치)
     if command -v claude >/dev/null 2>&1; then
-        claude plugin marketplace update "$MKT" >/dev/null 2>&1 || true
-        claude plugin uninstall "$PLUGIN" >/dev/null 2>&1 || true
-        if claude plugin install "$PLUGIN" >/dev/null 2>&1; then echo "FPMR plugin_install=ok"; else echo "FPMR plugin_install=FAIL"; fi
+        if ! claude plugin marketplace update "$MKT" >/dev/null 2>&1; then
+            echo "FPMR plugin_install=FAIL(marketplace update 실패 — 기존 설치 유지)"
+        else
+            claude plugin uninstall "$PLUGIN" >/dev/null 2>&1   # 미설치면 실패가 정상 — 결과는 아래 install·list 로 판정
+            inst=FAIL
+            for _try in 1 2; do
+                if claude plugin install "$PLUGIN" >/dev/null 2>&1; then inst=ok; break; fi
+                sleep 2
+            done
+            if [ "$inst" = ok ]; then
+                echo "FPMR plugin_install=ok"
+            else
+                echo "FPMR plugin_install=FAIL(2회 실패 — 플러그인이 제거된 상태. 복구: claude plugin install $PLUGIN)"
+            fi
+            #   pretty-print·CRLF(Windows) 출력도 한 줄로 편 뒤 읽는다 — 필드 순서는 id → version(CLI 실측)
+            pv="$(claude plugin list --json 2>/dev/null | tr -d '\r\n' \
+                  | grep -o "\"id\":[[:space:]]*\"$PLUGIN\",[[:space:]]*\"version\":[[:space:]]*\"[^\"]*\"" \
+                  | sed 's/.*"version":[[:space:]]*"//; s/"$//')"
+            want="$(tr -d '\r\n ' < "$FPM_DIR/VERSION" 2>/dev/null)"
+            if [ -z "$pv" ]; then
+                echo "FPMR plugin_version=FAIL(설치 목록에 $PLUGIN 없음)"
+            elif [ -n "$want" ] && [ "$pv" != "$want" ]; then
+                echo "FPMR plugin_version=FAIL(설치 $pv ≠ clone $want — 마켓 카탈로그가 옛 판)"
+            else
+                echo "FPMR plugin_version=$pv"
+            fi
+        fi
     else
         echo "FPMR plugin_install=SKIPPED(claude 미발견)"
     fi

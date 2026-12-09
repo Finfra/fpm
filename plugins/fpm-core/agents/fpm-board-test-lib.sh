@@ -19,6 +19,22 @@ check() { # check <desc> <expected> <actual>
   if [ "$2" = "$3" ]; then ok "$1"; else ng "$1 (기대 [$2] 실제 [$3])"; fi
 }
 
+# 경로 표기 정규화 (Issue770) — 네이티브 Windows(Git Bash) 에서는 python 이 돌려주는 경로가
+#   C:/Users/…/Temp 이고(역슬래시 혼용 가능) bash 의 /tmp 와 같은 곳이다. 문자열 비교 전에 두 쪽을 같은 표기로 맞춘다.
+#   POSIX 에서는 아무것도 바꾸지 않는다(그대로 비교 — 기존 계약 유지)
+pnorm() {
+  local p="$1"
+  case "$(uname -s)" in
+    MINGW*|MSYS*|CYGWIN*)
+      p="${p//\\//}"
+      case "$p" in /tmp|/tmp/*) p="$(cygpath -m /tmp)${p#/tmp}" ;; esac ;;
+  esac
+  printf '%s' "$p"
+}
+pcheck() { check "$1" "$(pnorm "$2")" "$(pnorm "$3")"; }   # pcheck <desc> <expected> <actual> — 경로 비교
+# npath <경로> — 네이티브 프로세스(cmd·python)에 넘길 경로. POSIX 는 그대로, Windows 는 C:/… 표기
+npath() { if command -v cygpath >/dev/null 2>&1; then cygpath -m "$1"; else printf '%s' "$1"; fi; }
+
 tl_cleanup() {
   local p
   for p in "${TL_PIDS[@]:-}"; do

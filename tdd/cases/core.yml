@@ -331,7 +331,10 @@ cases:
       타이머가 통째로 미기동했다. 저작 머신은 ~/.claude 가 곧 repo 라
       드러나지 않았다.
     run: |
-      grep -q '_resolve_aoa_mq_tick' "$REPO_DIR/services/hub/server.py" && echo ok
+      # Issue700 U5: `_resolve_aoa_mq_tick` 가 mq.py 로 이동 — server.py 단독이 아니라 hub 디렉터리의 비-테스트 모듈 전체를 훑는다
+      d="$REPO_DIR/services/hub"
+      files=$(ls "$d"/*.py | grep -v '/test_')
+      cat $files | grep -q 'def _resolve_aoa_mq_tick' && echo ok
     expect: contains:ok
 
   - id: aoa-mq-due-transition
@@ -363,8 +366,10 @@ cases:
     run: |
       f="$REPO_DIR/services/hub/server.py"
       [ -f "$f" ] || { echo "skip(hub 미보유)"; exit 0; }
-      n=$(grep -cE 'Popen\(\["open"' "$f")
-      grep -q '_open_cmd' "$f" && [ "$n" = "0" ] && echo ok \
+      # Issue699 U4: `_open_cmd` 가 open_handlers.py 로 이동 — server.py 단독이 아니라 hub 디렉터리의 비-테스트 모듈 전체를 훑는다
+      files=$(ls "$(dirname "$f")"/*.py | grep -v '/test_')
+      n=$(cat $files | grep -cE 'Popen\(\["open"')
+      cat $files | grep -q 'def _open_cmd' && [ "$n" = "0" ] && echo ok \
         || echo "open 직접 호출 ${n}곳 잔여"
     expect: contains:ok
 
@@ -387,8 +392,10 @@ cases:
       [ -f "$f" ] || { echo "skip(hub 미보유)"; exit 0; }
       # 셸 문자열 잔재 0건 — f-string 으로 조립하던 `open -a`, 그리고 그것을 태우던 bash -c.
       #   (주석·docstring 의 `open -a` 언급은 잡지 않는다 — 따옴표 접두 f 가 코드 표식)
-      grep -qE "f['\"]open -a" "$f" && { echo "f-string open -a 잔여"; exit 0; }
-      grep -qE '\["bash", *"-c"' "$f" && { echo "bash -c 잔여"; exit 0; }
+      #   Issue699 U4: 조립 코드가 open_handlers.py 로 이동 — hub 디렉터리의 비-테스트 모듈 전체를 훑는다.
+      files=$(ls "$(dirname "$f")"/*.py | grep -v '/test_')
+      cat $files | grep -qE "f['\"]open -a" && { echo "f-string open -a 잔여"; exit 0; }
+      cat $files | grep -qE '\["bash", *"-c"' && { echo "bash -c 잔여"; exit 0; }
       cd "$(dirname "$f")" || exit 0
       python3 - <<'EOF'
       import sys
@@ -492,3 +499,24 @@ cases:
       cp "$REPO_DIR/data/groups.yml" "$_d/data/"
       python3 "$_d/tdd/cases/test_pm_group.py" | tail -1
     expect: contains:PASS
+
+  - id: graph-bot-metrics-synthetic
+    desc: Graph·Bot 측정 스크립트가 합성 원장·Issue.md 에서 엄격 분류·M10b·트리·강제 퇴근·M9c 판정을 맞히고 원장을 바꾸지 않는다
+    why: |
+      Issue683(Req8 plan S0-g) — 기준선 지표는 스크립트가 정본이다. 처음 판에서 헤더 파서가
+      `(등록: …, 해결: …, commit: …)` 의 «해결» 앞 `(` 를 요구해 완료 선행을 전부 «미완료» 로 읽었고
+      M9c 가 31.3% 로 나왔다(실제 67.1%). python3 표준 라이브러리만 쓰므로 3 OS 공통이다.
+    run: |
+      bash "$REPO_DIR/scripts/test_graph_bot_metrics_issue683.sh" | tail -1
+    expect: contains:13/13 통과
+
+  - id: graph-bot-metrics-marker
+    desc: Graph·Bot 측정 스크립트의 표지 기반 확장이 합성 원장·Issue.md·위임 로그에서 M9a 표지·M9b 24h 관찰·M9c 표지 위반·M10a 스냅샷/집계(n≥10)·M10c guard 제외·M10d P3-b 이후를 맞히고 원장을 바꾸지 않는다
+    why: |
+      Issue707·Issue708(S4-c·S4-d) — P3-a~e 표지가 착지한 뒤의 값은 «상한·프록시» 와 이름을 갈라 따로 잰다.
+      표지가 아직 거의 없어(2026-11-01 기준 그래프 구동 배분 0건) 실측은 «표본 부족» 이 되므로, 계산 경로가 맞는지는
+      합성 fixture 가 유일한 보증이다. 사건 정의(모든 선행 완료 시각의 최댓값·보류 후행 제외·24h 관찰)와
+      스냅샷 측정 주체 제외가 조용히 틀리면 판정 보류가 거짓 «충족» 으로 바뀐다. python3 표준 라이브러리만 쓰므로 3 OS 공통이다.
+    run: |
+      bash "$REPO_DIR/scripts/test_graph_bot_metrics_issue707.sh" | tail -1
+    expect: contains:33/33 통과

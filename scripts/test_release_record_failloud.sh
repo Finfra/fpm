@@ -24,6 +24,7 @@ R="$SB/repo"; H="$SB/home"
 mkdir -p "$R/sh" "$R/scripts" "$R/data" "$R/services/hub" "$R/plugins/fpm-core/.claude-plugin" "$H"
 cp "$REPO/sh/release-check.sh" "$R/sh/"
 cp "$REPO/scripts/fpm-deploy-record.sh" "$R/scripts/"
+cp "$REPO/sh/fbot-python.sh" "$R/sh/"   # Issue663_9 — release-check 의 python 해석 의존(기준선 red 원인)
 echo "0.0.1" > "$R/VERSION"
 echo '{"name":"fpm-core","version":"0.0.1"}' > "$R/plugins/fpm-core/.claude-plugin/plugin.json"
 echo 'FPM_PLUGIN_NAME=fpm-core' > "$R/data/install_manifest.sh"

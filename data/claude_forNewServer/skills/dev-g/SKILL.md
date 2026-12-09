@@ -26,7 +26,8 @@ description: "모든 프로젝트에서 사용 가능한 이슈 기반 개발 �
     - triage 판정 모호 (중간 vs 단순): **단순으로 처리**, plan/task 미생성 (가장 보수적)
     - 서브 이슈 판정 모호: **일반 이슈로 처리** (HWM +1)
     - 그 외 모호 시: 최소 변경 옵션 선택 + 결정 근거 기록
-* **예외 (대화 허용)**: 사용자 승인 필수 지점(`rules/opus-4-8-execution-rules.md § 5`)인 파일 삭제·`git push`·외부 시스템 변경·결제는 그대로 승인 요구. 자동 결정으로 우회 금지
+    - Jev 후보(shadow): `issue.complexity`·`issue.sub_of` 후보는 «Jev 후보» 로 기록만 하고 위 기본값을 쓴다 — ex) `triage 모호 → 단순 · Jev 후보: medium (0.62)` · 정본 [issue-reg-g](../../commands/issue-reg-g.md) §0
+* **예외 (대화 허용)**: 사용자 승인 필수 지점(`rules/execution-rules.md § 5`)인 파일 삭제·`git push`·외부 시스템 변경·결제는 그대로 승인 요구. 자동 결정으로 우회 금지
 
 `/dev` 자동 결정으로 잘못 판정된 경우 사용자가 후속 보정 가능하도록 **모든 자동 결정은 최종 응답에 한 줄 기록**:
 
@@ -148,7 +149,7 @@ task가 크거나 독립 서브태스크 다수일 때 superpowers 자동화 스
 
 # Opus 4.8 실행 제약
 
-공통 제약은 [`~/.claude/rules/opus-4-8-execution-rules.md`](../../rules/opus-4-8-execution-rules.md) 참조 (종료 조건·재시도·루프 상한·리터럴 해석·사용자 승인 지점).
+공통 제약은 [`~/.claude/rules/execution-rules.md`](../../rules/execution-rules.md) 참조 (종료 조건·재시도·루프 상한·리터럴 해석·사용자 승인 지점).
 
 이 스킬 특화 제약:
 * 각 워크플로우 단계는 명시된 종료 조건 충족 시에만 다음 단계로 진행

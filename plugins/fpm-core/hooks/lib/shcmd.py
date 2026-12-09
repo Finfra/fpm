@@ -438,13 +438,13 @@ def _git_sub(args):
     return "", [], cdir
 
 
-def _issue_tx_commit(rest, ctx):
-    """`issue-tx.py <전역옵션> commit … <경로>` — 경로 인자가 전부 관할 예외인가(codex 리뷰 1차: 제품 파일을 끼워 커밋)."""
+def _issue_tx_paths(rest):
+    """`issue-tx.py <전역옵션> commit … <경로>` 의 커밋 경로 인자 — commit 이 아니면 None, 토큰 부족이면 False."""
     k = 0
     while k < len(rest) and rest[k].startswith("-"):
         k += 2 if rest[k] in ISSUE_TX_OPT_VALUE else 1
     if k >= len(rest) or rest[k] != "commit":
-        return False
+        return None
     paths, m = [], k + 1
     while m < len(rest):
         if rest[m] in ISSUE_TX_OPT_VALUE:
@@ -455,14 +455,47 @@ def _issue_tx_commit(rest, ctx):
             #   ⚠️ 값 옵션(ISSUE_TX_OPT_VALUE)에 넣어 2칸 건너뛰면 PATH 가 검사에서 빠지는 우회 구멍이다.
             #   PATH·SEL 이 다 있지 않으면(토큰 부족) argparse 도 실패하는 입력이라 안전 측으로 거부한다.
             if m + 2 >= len(rest):
-                return True
+                return False
             paths.append(rest[m + 1])
             m += 3
             continue
         if not rest[m].startswith("-"):
             paths.append(rest[m])
         m += 1
+    return paths
+
+
+def _issue_tx_commit(rest, ctx):
+    """`issue-tx.py <전역옵션> commit … <경로>` — 경로 인자가 전부 관할 예외인가(codex 리뷰 1차: 제품 파일을 끼워 커밋)."""
+    paths = _issue_tx_paths(rest)
+    if paths is None:
+        return False
+    if paths is False:
+        return True
     return not all(safe_path(p, ctx=ctx) for p in paths)
+
+
+def issue_tx_blocked(src, allow=None):
+    """명령 안 `issue-tx.py commit` 의 경로 중 관할 예외 밖(=가드가 막은 쪽) 경로 목록 — deny 사유용(prj3#Issue1227).
+    판정은 `_issue_tx_commit` 과 같은 `safe_path` 단일 지점이다. 파싱 불가·해당 없음이면 빈 목록."""
+    segs = simple_commands(src)
+    if not segs:
+        return []
+    ctx = _Ctx(allow)
+    out = []
+    for seg in segs:
+        w, args = _mut_resolve(seg)
+        rest = None
+        if w.startswith("python") and args:
+            j = next((k for k, a in enumerate(args) if not a.startswith("-")), None)
+            if j is not None and args[j].endswith("issue-tx.py"):
+                rest = args[j + 1:]
+        elif w.endswith("issue-tx.py"):
+            rest = args
+        paths = _issue_tx_paths(rest) if rest is not None else None
+        if paths:
+            out += [p for p in paths if not safe_path(p, ctx=ctx) and p not in out]
+    return out
 
 
 def _all_safe(paths, ctx):
@@ -1108,6 +1141,9 @@ if __name__ == "__main__":
     _allow = re.compile(sys.argv[3]) if len(sys.argv) > 3 and sys.argv[2] == "--allow" else None
     if len(sys.argv) > 1 and sys.argv[1] == "mutates":
         sys.exit(0 if mutates(sys.stdin.read(), _allow) else 1)
+    if len(sys.argv) > 1 and sys.argv[1] == "blocked":      # prj3#Issue1227 — 줄마다 막힌 경로
+        print("\n".join(issue_tx_blocked(sys.stdin.read(), _allow)))
+        sys.exit(0)
     if len(sys.argv) > 1 and sys.argv[1] == "apiwrites":
         sys.exit(0 if api_writes(sys.stdin.read(), _allow) else 1)
     if len(sys.argv) > 1 and sys.argv[1] == "approves":

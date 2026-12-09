@@ -20,6 +20,7 @@ import tempfile
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import server  # noqa: E402
+import mq  # noqa: E402  # Issue700 U5: MQ_DIR·_MQ_CLASS_PATHS 는 mq 소유(패치 대상 이전)
 
 PASS = FAIL = 0
 
@@ -84,7 +85,7 @@ def main():
             for it in items:
                 with open(os.path.join(tmp, sub, it["id"] + ".json"), "w", encoding="utf-8") as fh:
                     json.dump(it, fh, ensure_ascii=False)
-        server.MQ_DIR = tmp
+        mq.MQ_DIR = tmp
         d = server._mq_collect()
 
         print("[A] 수집 — 항목별 _class · 집계 (prj3 _mq_class 규칙)")
@@ -106,11 +107,11 @@ def main():
         check("hub 소스에 분류 규칙 사본(\"reserved\" 반환) 없음", 'return "reserved"' not in src)
 
         print("\n[C] 분류 함수를 못 찾으면 조용한 0 대신 오류로 올린다")
-        orig = server._MQ_CLASS_PATHS
-        server._MQ_CLASS_PATHS = (os.path.join(tmp, "nope.py"),)
+        orig = mq._MQ_CLASS_PATHS
+        mq._MQ_CLASS_PATHS = (os.path.join(tmp, "nope.py"),)
         server._MQ_CLASS_MOD.clear()
         d2 = server._mq_collect()
-        server._MQ_CLASS_PATHS = orig
+        mq._MQ_CLASS_PATHS = orig
         server._MQ_CLASS_MOD.clear()
         check("집계 None (0 아님)", d2.get("action_count") is None)
         check("error 에 분류 함수 부재 사유", "분류" in (d2.get("error") or "") and d2.get("ok") is False)
@@ -132,7 +133,8 @@ def main():
                 check("스크립트 실행: " + (r.stderr or "")[:300], False)
             sub = out.get("sub") or ""
             check(f"부제 «할 일 3 · 예약 2 · 대기 1 · 종결(최근) 1» — 실제: {sub!r}",
-                  sub.startswith("할 일 3 · 예약 2 · 대기 1 · 종결(최근) 1"))
+                  # Issue738_1: 판정 함수 값(🙋 사람 결정 대기·🧹 자동 정리)이 «대기» 와 «종결» 사이에 끼므로 앞·뒤를 따로 본다
+                  sub.startswith("할 일 3 · 예약 2 · 대기 1") and " · 종결(최근) 1" in sub)
             rows = (out.get("rows") or "").split("<tr")[1:]
             row = lambda i: next((x for x in rows if i in x), "")
             m, p = row("20261009-000006-001"), row("20261009-000001-001")

@@ -50,6 +50,7 @@ sanitize 가드 (새 외부 출구 — Discord)
 
 import argparse
 import glob
+import importlib.util
 import json
 import urllib.request
 import os
@@ -66,7 +67,13 @@ from datetime import datetime
 
 HOME = os.path.expanduser("~")
 # 경로 계약 (Issue450) — env 가 정식 설정. 미설정 시 제품 중립 기본(prj5 미클론 머신 대응).
-AOA_DIR = os.environ.get("AOA_MEMORY_DIR") or os.path.join(HOME, ".claude", "data", "aoa")
+# prj3#Issue1198 — 판정은 hooks/lib/fbot-aoa-dir.py 한 곳(Issue1187). 여기 AOA_DIR 은 검증 없는 «후보»(policy.yml같은 폴더의 다른 파일용 — mq 큐는 해당 없음, Issue1210 lib/aoa-mq-dir.py)이고
+#   원장을 여는 `connect()` 가 `guard_registry_path` 로 스텁·env 누락을 막는다.
+_asp = importlib.util.spec_from_file_location(
+    "fbot_aoa_dir", os.path.join(os.path.dirname(os.path.abspath(__file__)), "lib", "fbot-aoa-dir.py"))
+_AOA = importlib.util.module_from_spec(_asp)
+_asp.loader.exec_module(_AOA)
+AOA_DIR = _AOA.candidate_dir()
 REGISTRY_DB = os.path.join(AOA_DIR, "registry.db")
 # prj3#Issue626 — 정책 수치 정본은 prj3. 데이터는 prj5 유지라 경로가 갈린다.
 #   aoa_dir 우선(테스트 픽스처 존중) → 없으면 prj3.
@@ -78,7 +85,15 @@ if not os.path.exists(POLICY_YML):
         if os.path.exists(_P3):
             POLICY_YML = _P3
             break
-MQ_DIR = os.environ.get("AOA_MQ_DIR") or os.path.join(AOA_DIR, "mq")
+# prj3#Issue1210 — aoa-mq 큐 경로는 서버 계약(`AOA_MQ_DIR` or `~/.claude/data/aoa/mq`) 한 곳(hooks/lib/aoa-mq-dir.py).
+#   registry.db 폴더(candidate_dir)에서 파생하지 않는다 — Issue1198 회귀(--same-mq 항상 거부)
+_msp = importlib.util.spec_from_file_location("aoa_mq_dir", os.path.join(os.path.dirname(os.path.abspath(__file__)), "lib", "aoa-mq-dir.py"))
+_MQD = importlib.util.module_from_spec(_msp)
+_msp.loader.exec_module(_MQD)
+MQ_DIR = _MQD.mq_dir()
+_bsp = importlib.util.spec_from_file_location("bash_resolve", os.path.join(os.path.dirname(os.path.abspath(__file__)), "lib", "bash-resolve.py"))
+_BASH = importlib.util.module_from_spec(_bsp)   # .sh 호출 argv 단일 지점 — Windows 는 shebang 미해석 (prj3#Issue1225)
+_bsp.loader.exec_module(_BASH)
 MQ_DIGEST_SH = os.path.join(HOME, ".claude", "mcp", "aoa-mq", "aoa-mq-digest.sh")
 FPM_SANITIZE_SH = os.path.join(HOME, "_git", "___pm", "scripts", "fpm-sanitize.sh")
 HUB_SCOPE_SH = os.path.join(HOME, ".claude", "hooks", "hub-scope.sh")
@@ -172,7 +187,7 @@ def _fpm_literal_stage(text: str, warnings: list) -> str:
         fp = os.path.join(td, "body.md")
         with open(fp, "w", encoding="utf-8") as fh:
             fh.write(text)
-        proc = subprocess.run([FPM_SANITIZE_SH, td], capture_output=True, text=True)
+        proc = subprocess.run(_BASH.argv_for(FPM_SANITIZE_SH, td), capture_output=True, text=True)
         if proc.returncode != 0:
             tail = (proc.stderr or proc.stdout).strip().splitlines()
             warnings.append(
@@ -226,17 +241,28 @@ def load_report_target() -> str:
     return ""
 
 
+def _db():
+    """원장 접속·삼킴 기록 단일 지점(hooks/lib/fbot-db.py, prj3#Issue1188) — 처음 쓸 때 적재한다."""
+    import importlib.util as _ild
+    if "fbot_db" in sys.modules:
+        return sys.modules["fbot_db"]
+    _dsp = _ild.spec_from_file_location("fbot_db", os.path.join(os.path.dirname(os.path.abspath(__file__)), "lib", "fbot-db.py"))
+    _m = _ild.module_from_spec(_dsp)
+    sys.modules["fbot_db"] = _m
+    _dsp.loader.exec_module(_m)
+    return _m
+
+
 def connect() -> sqlite3.Connection:
-    if not os.path.exists(REGISTRY_DB):
-        raise FbotError(f"레지스트리 DB 없음: {REGISTRY_DB} (AOA_MEMORY_DIR 확인)")
-    con = sqlite3.connect(REGISTRY_DB, timeout=10, isolation_level=None)
-    con.row_factory = sqlite3.Row
-    con.execute("PRAGMA journal_mode=WAL")
-    con.execute("PRAGMA busy_timeout=5000")
-    # Issue527 — FK(job.owner_id→bot.bot_id)는 **연결마다** 켜야 강제된다. 여기가
-    #   job 원장에 쓰는 지점이므로, 꺼진 채로 들어오면 대장에 없는 id 로 다시 쌓인다.
-    con.execute("PRAGMA foreign_keys=ON")
-    return con
+    try:
+        db_path = _AOA.guard_registry_path(REGISTRY_DB)
+    except _AOA.AoaDirError as e:
+        raise FbotError(str(e))
+    if not os.path.exists(db_path):
+        raise FbotError(f"레지스트리 DB 없음: {db_path} (AOA_MEMORY_DIR 확인)")
+    # Issue527 — FK(job.owner_id→bot.bot_id)는 **연결마다** 켜야 강제된다(래퍼가 건다). 여기가 job 원장에 쓰는 지점이므로
+    #   꺼진 채로 들어오면 대장에 없는 id 로 다시 쌓인다.
+    return _db().connect(db_path)
 
 
 def resolve_bot_id(con) -> str:
@@ -301,6 +327,8 @@ def collect_registry(con) -> dict:
     return {
         "completed_24h": collect_completed(con, since),
         "decisions_24h": collect_decisions(con, since),
+        "meetings_24h": collect_meetings(con, since),
+        "audit_7d": collect_audit(con),
         "bots": bots,
         "by_state": by_state,
         "active": sum(by_state.get(s, 0) for s in ACTIVE_STATES),
@@ -346,11 +374,25 @@ def collect_decisions(con, since: int) -> dict:
     C(총괄 전결)는 본문까지 싣는다 — 사후 거부권은 무엇을 정했는지 보여야 행사된다.
     L(팀장 전결)은 건수만 — 자기 prj 안의 되돌릴 수 있는 결정이라 원장 기록으로 충분하다.
     """
+    # prj3#Issue1185 — 사후 거부권의 실효는 **번복률**로만 보인다. veto 이벤트(ref=decision id)를 되물어
+    #   24h·7d 번복률과 basis(«애매하면 C» = ambiguous) 분포를 함께 낸다. 7d 창은 since 와 무관하게 지금 기준.
+    now = int(time.time())
+    since7 = now - 7 * 86400
     rows = con.execute(
-        "SELECT j.owner, j.payload, b.title FROM job j LEFT JOIN bot b ON b.bot_id = j.owner"
+        "SELECT j.id, j.owner, j.payload, j.created_at, b.title FROM job j LEFT JOIN bot b ON b.bot_id = j.owner"
         " WHERE j.kind='fbot_event' AND j.created_at >= ?"
-        " AND json_extract(j.payload,'$.type')='decision' ORDER BY j.created_at", (since,)).fetchall()
-    out = {"C": 0, "L": 0, "items": []}
+        " AND json_extract(j.payload,'$.type')='decision' ORDER BY j.created_at", (min(since, since7),)).fetchall()
+    vetoes = {}
+    for v in con.execute(
+            "SELECT owner, payload FROM job WHERE kind='fbot_event' AND json_extract(payload,'$.type')='veto'").fetchall():
+        try:
+            ref = json.loads(v["payload"] or "{}").get("ref") or ""
+        except ValueError:
+            continue
+        if ref and ref not in vetoes:
+            vetoes[ref] = v["owner"]
+    out = {"C": 0, "L": 0, "items": [], "veto_24h": 0, "decisions_7d": 0, "veto_7d": 0,
+           "basis": {"outside-list": 0, "reversible": 0, "internal": 0, "ambiguous": 0, "none": 0}}
     for r in rows:
         try:
             pl = json.loads(r["payload"] or "{}")
@@ -358,11 +400,108 @@ def collect_decisions(con, since: int) -> dict:
             continue
         detail = pl.get("detail") or ""
         grade = detail[1:2] if detail.startswith("[") else "?"
-        if grade in ("C", "L"):
-            out[grade] += 1
+        if grade not in ("C", "L"):
+            continue
+        vetoed = vetoes.get(r["id"])
+        if r["created_at"] >= since7:
+            out["decisions_7d"] += 1
+            if vetoed:
+                out["veto_7d"] += 1
+        if r["created_at"] < since:
+            continue
+        out[grade] += 1
+        if vetoed:
+            out["veto_24h"] += 1
+        basis = pl.get("basis") or "none"
+        out["basis"][basis if basis in out["basis"] else "none"] += 1
         if grade == "C":
-            out["items"].append({"by": r["title"] or r["owner"], "detail": detail[4:], "ref": pl.get("ref") or ""})
+            out["items"].append({"id": r["id"], "by": r["title"] or r["owner"], "detail": detail[4:],
+                                 "ref": pl.get("ref") or "", "vetoed": vetoed or ""})
     return out
+
+
+MEETING_PAIRS_N = 5
+MEETING_FORM_KO = {"meeting": "협의", "report": "보고", "directive-unrecorded": "지시(미기록)"}
+
+
+def collect_meetings(con, since: int) -> dict:
+    """최근 창의 회의 — `fbot_event type=meeting` (prj3#Issue1298 · 기록은 prj3#Issue1290 sendmessage-record).
+
+    지시(배분)와 회의를 따로 센다 — 사람도 지시와 회의는 다르다(prj3#Issue1290 사용자 결정). 본문(detail)은 싣지 않는다
+    (외부 채널 발신 — 건수·짝만). 짝은 말한 쪽 → 들은 쪽: direction=out 이면 owner → peer, in 이면 peer → owner.
+    """
+    now = int(time.time())
+    since7 = now - 7 * 86400
+    titles = {r["bot_id"]: (r["title"] or r["bot_id"]) for r in con.execute("SELECT bot_id, title FROM bot").fetchall()}
+    out = {"total": 0, "forms": {}, "total_7d": 0, "pairs": []}
+    pairs = {}
+    for r in con.execute(
+            "SELECT owner, payload, created_at FROM job WHERE kind='fbot_event' AND created_at >= ?"
+            " AND json_extract(payload,'$.type')='meeting'", (min(since, since7),)).fetchall():
+        if r["created_at"] >= since7:
+            out["total_7d"] += 1
+        if r["created_at"] < since:
+            continue
+        try:
+            pl = json.loads(r["payload"] or "{}")
+        except ValueError:
+            pl = {}
+        form = pl.get("form") or "meeting"
+        out["total"] += 1
+        out["forms"][form] = out["forms"].get(form, 0) + 1
+        me = titles.get(r["owner"], r["owner"])
+        peer = str(pl.get("peer") or "?")
+        peer = titles.get(peer, peer)
+        key = (peer, me) if pl.get("direction") == "in" else (me, peer)
+        pairs[key] = pairs.get(key, 0) + 1
+    top = sorted(pairs.items(), key=lambda kv: (-kv[1], kv[0]))[:MEETING_PAIRS_N]
+    out["pairs"] = [{"src": a, "dst": b, "n": c} for (a, b), c in top]
+    return out
+
+
+AUDIT_SAMPLE_N = 10
+
+
+def collect_audit(con) -> dict:
+    """«재분류 감사» 재료 (prj3#Issue1186) — 최근 7일 C·L 결정 중 아직 감사되지 않은 것에서 무작위 표본(≤10)을 뽑고,
+    7일 안의 audit 이벤트를 verdict 별로 센다. 하향 오분류 = should-be-H 전부 + L 결정의 should-be-C.
+    표본은 날짜를 시드로 뽑아 같은 날엔 같은 목록이다(사람이 보고를 두 번 열어도 표본이 바뀌지 않는다)."""
+    import random
+    now = int(time.time())
+    since7 = now - 7 * 86400
+    audited, verdicts, downgraded, n7 = {}, {}, 0, 0
+    for a in con.execute(
+            "SELECT payload, created_at FROM job WHERE kind='fbot_event' AND json_extract(payload,'$.type')='audit'"
+            " ORDER BY created_at").fetchall():
+        try:
+            pl = json.loads(a["payload"] or "{}")
+        except ValueError:
+            continue
+        ref, verdict, grade = pl.get("ref") or "", pl.get("verdict") or "?", pl.get("grade") or "?"
+        if ref:
+            audited[ref] = verdict
+        if a["created_at"] >= since7:
+            n7 += 1
+            verdicts[verdict] = verdicts.get(verdict, 0) + 1
+            if verdict == "should-be-H" or (verdict == "should-be-C" and grade == "L"):
+                downgraded += 1
+    pool = []
+    for r in con.execute(
+            "SELECT j.id, j.owner, j.payload, b.title FROM job j LEFT JOIN bot b ON b.bot_id = j.owner"
+            " WHERE j.kind='fbot_event' AND j.created_at >= ? AND json_extract(j.payload,'$.type')='decision'"
+            " ORDER BY j.created_at", (since7,)).fetchall():
+        try:
+            pl = json.loads(r["payload"] or "{}")
+        except ValueError:
+            continue
+        detail = pl.get("detail") or ""
+        grade = detail[1:2] if detail.startswith("[") else "?"
+        if grade not in ("C", "L") or r["id"] in audited:
+            continue
+        pool.append({"id": r["id"], "grade": grade, "detail": detail, "by": r["title"] or r["owner"]})
+    rnd = random.Random(datetime.now().strftime("%Y-%m-%d"))
+    sample = rnd.sample(pool, min(AUDIT_SAMPLE_N, len(pool))) if pool else []
+    return {"sample": sample, "pool": len(pool), "audited": n7, "verdicts": verdicts, "downgraded": downgraded}
 
 
 # ── aoa-mq digest (재료 ②) ───────────────────────────────────────────────────
@@ -386,7 +525,7 @@ def collect_mq(warnings: list) -> dict:
             try:
                 shutil.copytree(queue, os.path.join(td, "queue"))
                 env = dict(os.environ, AOA_MQ_DIR=td)
-                proc = subprocess.run([MQ_DIGEST_SH], capture_output=True, text=True, env=env)
+                proc = subprocess.run(_BASH.argv_for(MQ_DIGEST_SH), capture_output=True, text=True, env=env)
                 listmd = os.path.join(td, "Aoa-mq-list.md")
                 if proc.returncode == 0 and os.path.exists(listmd):
                     with open(listmd, encoding="utf-8") as fh:
@@ -491,10 +630,46 @@ def build_daily(reg: dict, mq: dict, warnings: list) -> str:
     lines += ["", "## 대신 결정한 것 (최근 24시간)", "",
               f"* 총괄 전결 C {dec.get('C', 0)}건 · 팀장 전결 L {dec.get('L', 0)}건"
               " — 승인이 아니라 훑기다. 되돌릴 것만 지시한다 (prj3#Issue756)"]
+    if "veto_24h" in dec:   # prj3#Issue1185 — 번복률·basis 분포. 거부권은 쓰여야 통제다
+        n24 = dec.get("C", 0) + dec.get("L", 0)
+        basis = dec.get("basis") or {}
+        lines.append(f"* 번복 {dec['veto_24h']}/{n24}(24h) · {dec.get('veto_7d', 0)}/{dec.get('decisions_7d', 0)}(7d)"
+                     " — 사후 거부권 실효(prj3#Issue1185) · basis: "
+                     + " · ".join(f"{k} {v}" for k, v in basis.items() if v) if any(basis.values())
+                     else f"* 번복 {dec['veto_24h']}/{n24}(24h) · {dec.get('veto_7d', 0)}/{dec.get('decisions_7d', 0)}(7d)"
+                     " — 사후 거부권 실효(prj3#Issue1185) · basis 없음")
     for it in (dec.get("items") or [])[:10]:
-        lines.append(f"    - {it['detail']} — {it['by']}" + (f" ({it['ref']})" if it["ref"] else ""))
+        flag = f" ⛔ 번복({it['vetoed']})" if it.get("vetoed") else ""
+        lines.append(f"    - {it['detail']} — {it['by']}" + (f" ({it['ref']})" if it["ref"] else "") + flag)
+        if it.get("id") and not it.get("vetoed"):   # 되돌릴 명령 1줄 — 복사해 실행한다
+            lines.append(f"        veto: `fbot-state.py veto --target {it['id']} --by human:<채널> --reason \"…\"`")
     if len(dec.get("items") or []) > 10:
         lines.append(f"    - … 외 {len(dec['items']) - 10}건 — `/fbot-map` 타임라인")
+    mt = reg.get("meetings_24h")
+    if mt is not None:   # prj3#Issue1298 — 회의는 지시(배분)와 따로 센다. 본문은 싣지 않는다
+        lines += ["", "## 회의 (최근 24시간)", ""]
+        if mt.get("total"):
+            forms = mt.get("forms") or {}
+            fx = " · ".join(f"{MEETING_FORM_KO.get(k, k)} {forms[k]}" for k in
+                            [*[k for k in MEETING_FORM_KO if k in forms], *sorted(k for k in forms if k not in MEETING_FORM_KO)])
+            lines.append(f"* 회의 {mt['total']}건 ({fx}) · 7일 {mt.get('total_7d', 0)}건"
+                         " — 배분과 따로 센다. 내용은 hub `/fbot-map` 활동 (prj3#Issue1290)")
+            for pr in mt.get("pairs") or []:
+                lines.append(f"    - {pr['src']} → {pr['dst']} {pr['n']}건")
+        else:
+            lines.append(f"* 회의 기록 없음 · 7일 {mt.get('total_7d', 0)}건")
+    au = reg.get("audit_7d")
+    if au is not None:   # prj3#Issue1186 — 무작위 재분류 감사. 게이트는 태그 존재만 보므로 하향 오분류는 사람만 잡는다
+        v = au.get("verdicts") or {}
+        lines += ["", "## 재분류 감사 (최근 7일)", "",
+                  f"* 감사 {au.get('audited', 0)}건 · 하향 오분류 {au.get('downgraded', 0)}건"
+                  f"(should-be-H {v.get('should-be-H', 0)} · L→should-be-C {max(0, au.get('downgraded', 0) - v.get('should-be-H', 0))})"
+                  f" · ok {v.get('ok', 0)} · 미감사 풀 {au.get('pool', 0)}건 — 표본을 다시 분류해 기록한다 (prj3#Issue1186)"]
+        for it in au.get("sample") or []:
+            lines.append(f"    - {it['detail']} — {it['by']}")
+            lines.append(f"        audit: `fbot-state.py audit --target {it['id']} --verdict ok|should-be-H|should-be-C|should-be-L`")
+        if not au.get("sample"):
+            lines.append("    - 표본 없음(최근 7일 미감사 C·L 결정 0건)")
     lines += ["", "## 작업 원장 (최근 24시간)", ""]
     if reg["job_recent"]:
         lines += [f"* {r['kind']} / {r['status']} — {r['c']}건" for r in reg["job_recent"]]
@@ -830,8 +1005,8 @@ def main(argv=None) -> int:
         try:
             log_transition({"ts": int(time.time()), "event": "sanitize_abort",
                             "reason": str(e), "sent": False, "body_logged": False})
-        except Exception:
-            pass          # 로깅 실패가 차단을 무르게 하지 않는다
+        except Exception:   # swallow-ok: 로깅 실패가 차단을 무르게 하지 않는다(위에서 stderr 로 이미 알렸다)
+            pass
         return 3
     except FbotError as e:
         print(f"🚨 {e}", file=sys.stderr)

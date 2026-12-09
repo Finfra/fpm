@@ -86,6 +86,19 @@ _fpm_tmux_bin() {
     return 1
 }
 
+# _fpm_hook_say_sh : hook-say.sh 경로 해석 (Issue695 · plan S2-a) — 번들 우선, 없으면 prj3 원본. 실행 가능한 것이 없으면 빈 출력
+#   해석: $FPM_HOOK_SAY_SH → $FPM_BASE/plugins/fpm-core/hooks → ~/.claude/hooks(prj3 원본)
+#   하드 경로(~/.claude/hooks/…)만 보면 `~/.claude` 없는 비저작 계정에서 번들에 있는 파일도 못 찾는다
+_fpm_hook_say_sh() {
+    local c
+    for c in "${FPM_HOOK_SAY_SH:-}" \
+             "${FPM_BASE:+$FPM_BASE/plugins/fpm-core/hooks/hook-say.sh}" \
+             "$HOME/.claude/hooks/hook-say.sh"; do
+        [ -n "$c" ] && [ -x "$c" ] && { printf '%s' "$c"; return 0; }
+    done
+    return 0
+}
+
 # _fpm_say <메시지> : 음성 알림. hook-say.sh 우선 → say(macOS) → 없으면 생략 고지
 #   `say` 는 macOS 내장 TTS. Linux 에는 없어 `/usr/bin/say: no such file or directory`
 #   로 깨졌음 → 존재 확인 후 실행하고, 없으면 왜 생략됐는지 1줄 표시(무음 실패 금지).
@@ -94,8 +107,9 @@ _fpm_say() {
     #   종전 기본값은 영어 `session ready` 라 한국어 음성이 알파벳을 나열했고, 6종 중 이것만
     #   프로젝트명도 없었다. 계약 정본: ~/.claude/_doc_arch/say-notify-arch.md
     local msg="${1:-$("$HOME/.bin/project-name.sh" 2>/dev/null)에서 시작}"
-    if [ -x "$HOME/.claude/hooks/hook-say.sh" ]; then
-        "$HOME/.claude/hooks/hook-say.sh" session_ready "$msg"
+    local hs; hs="$(_fpm_hook_say_sh)"
+    if [ -n "$hs" ]; then
+        "$hs" session_ready "$msg"
         return 0
     fi
     if command -v say >/dev/null 2>&1; then
@@ -256,9 +270,38 @@ _fpm_tmux_focus() {
     "$tb" attach-session -t pm
 }
 
+# _fpm_ptyhost_sh : hub 내장 pty 관리자 호출 래퍼(ptyhost.sh) 경로 (Issue663_7). 없으면 1 반환
+#   해석: $FPM_PTYHOST_SH → $FPM_BASE/plugins/fpm-core/hooks/lib → ~/.claude/hooks/lib(prj3 원본)
+_fpm_ptyhost_sh() {
+    local c
+    for c in "${FPM_PTYHOST_SH:-}" \
+             "${FPM_BASE:+$FPM_BASE/plugins/fpm-core/hooks/lib/ptyhost.sh}" \
+             "$HOME/.claude/hooks/lib/ptyhost.sh"; do
+        [ -n "$c" ] && [ -f "$c" ] && { printf '%s' "$c"; return 0; }
+    done
+    return 1
+}
+
+# _fpm_pty_shell : pty 창에서 «-c 명령» 을 돌릴 인터프리터 — SHELL 이 POSIX 셸이면 그대로, 아니면 sh (Issue667)
+#   Windows ssh 로그인 셸이 cmd 면 Git Bash 안에서도 SHELL=/c/windows/system32/cmd.exe 가 상속돼 창은 생겨도 명령이 안 돈다
+#   판정: basename(`/`·`\` 모두 구분자, 대소문자 무시) 에서 .exe 를 떼고 bash|sh|zsh|dash|ash 면 허용
+_fpm_pty_shell() {
+    local s="${SHELL:-}" b
+    b="${s##*[/\\]}"
+    b=$(printf '%s' "$b" | tr '[:upper:]' '[:lower:]')
+    b="${b%.exe}"
+    case "$b" in
+        bash|sh|zsh|dash|ash) printf '%s' "$s" ;;
+        *) printf 'sh' ;;
+    esac
+}
+
 # _fpm_split_pane <dir> [cmd] : 새 pane 에서 dir 로 이동(+cmd 실행)
 #   macOS+iTerm2 → osascript 수평분할 / tmux 세션 안 → tmux split-window
-#   둘 다 아니면 안내 후 1 반환 (호출측이 경로만 출력하도록)
+#   tmux 실행 파일이 없거나 FPM_RUNNER=pty 면 → ptyhost(hub 내장 pty 관리자)로 대화형 창을 띄운다(Issue663_7 — Windows 포함)
+#     ⚠️ pty 창은 화면 분할이 아니라 «ptyhost 가 소유한 창» 이다 — 보기: ptyhost.sh capture --name <이름>
+#     ptyhost 가 거부(pipe 백엔드는 대화형 불가)하거나 없으면 거짓 성공 없이 1 반환
+#   그 외(tmux 는 있으나 세션 밖) → 1 반환 (호출측이 경로만 출력·cdft 안내)
 _fpm_split_pane() {
     local dir="$1" cmd="$2" full="cd '$1'"
     [ -n "$cmd" ] && full="${full} && ${cmd}"
@@ -268,12 +311,27 @@ _fpm_split_pane() {
         return 0
     fi
     local tb
-    if [ -n "${TMUX:-}" ] && tb=$(_fpm_tmux_bin); then
-        "$tb" split-window -h -c "$dir" ${cmd:+"$cmd"}
-        "$tb" select-layout -E >/dev/null 2>&1
-        return 0
+    # FPM_RUNNER=pty 는 러너 판정의 단일 계약 — tmux 가 설치돼 있어도 ptyhost 로 간다(Windows tmux 포트·tmux 미사용 호스트)
+    if [ "${FPM_RUNNER:-}" != pty ] && tb=$(_fpm_tmux_bin); then
+        if [ -n "${TMUX:-}" ]; then
+            "$tb" split-window -h -c "$dir" ${cmd:+"$cmd"}
+            "$tb" select-layout -E >/dev/null 2>&1
+            return 0
+        fi
+        return 1
     fi
-    return 1
+    local ph sh name
+    ph=$(_fpm_ptyhost_sh) || return 1
+    sh=$(_fpm_pty_shell)
+    _FPM_PTY_SEQ=$(( ${_FPM_PTY_SEQ:-0} + 1 ))
+    name="cdf-$(basename "$dir")-$$-${_FPM_PTY_SEQ}"
+    if [ -n "$cmd" ]; then
+        bash "$ph" spawn --name "$name" --cwd "$dir" --interactive -- "$sh" -c "$cmd" >&2 || return 1
+    else
+        bash "$ph" spawn --name "$name" --cwd "$dir" --interactive -- "$sh" -i >&2 || return 1
+    fi
+    echo "   ▸ pty 창 '${name}' 생성 (화면: bash \"$ph\" capture --name ${name})" >&2
+    return 0
 }
 
 # --- CDF (인덱스 기반 디렉토리 이동) ---
@@ -285,9 +343,20 @@ _pm_manager() {
         base_dir="${FPM_BASE}/projects"
         # lazy sync — Projects.md(SSOT) 가 인덱스보다 최신이면 projects/ 자동 재생성.
         # "동기화 해줘" 수동 명령을 잊어도 cdf 사용 시점에 항상 최신 보장.
-        # stamp 부재(첫 실행) → -nt 가 참 → 1회 동기화 후 stamp 생성.
-        local _ssot="${FPM_BASE}/Projects.md" _stamp="${base_dir}/.sync-stamp"
-        if [[ -f "$_ssot" && "$_ssot" -nt "$_stamp" && -x "${FPM_BASE}/sh/fpm-projects-sync" ]]; then
+        # stamp 부재(첫 실행) → 1회 동기화 후 stamp 생성.
+        # ⚠️ 부재 판정을 -nt 에 맡기지 않는다 — `A -nt B` 는 B 가 없을 때 bash 는 참, zsh 는 거짓이라
+        #    zsh 설치본은 stamp 가 영영 안 생겨 Projects.md 를 고쳐도 동기화가 돌지 않았다(Issue740).
+        # 첫 실행의 기준은 stamp 대신 projects/0(install.sh 가 Projects.md 뒤에 만든 설치 스캐폴드)이다 —
+        #    Projects.md 가 그보다 새로울 때(사용자가 고친 뒤)만 동기화하고, 아니면 동기화 없이 stamp 만 만든다.
+        #    그래야 설치 직후 첫 cdf 목록에 예제 항목(11 ~/_git/myproj-web …)이 끼지 않는다(Issue742).
+        local _ssot="${FPM_BASE}/Projects.md" _stamp="${base_dir}/.sync-stamp" _ref="${base_dir}/.sync-stamp"
+        if [[ ! -e "$_stamp" ]]; then
+            if [[ -e "${base_dir}/0" ]]; then
+                _ref="${base_dir}/0"
+                [[ -f "$_ssot" && ! "$_ssot" -nt "$_ref" ]] && touch "$_stamp"
+            fi
+        fi
+        if [[ -f "$_ssot" && ( ! -e "$_stamp" || "$_ssot" -nt "$_ref" ) && -x "${FPM_BASE}/sh/fpm-projects-sync" ]]; then
             "${FPM_BASE}/sh/fpm-projects-sync" --index-only >/dev/null 2>&1 && touch "$_stamp"
         fi
     else

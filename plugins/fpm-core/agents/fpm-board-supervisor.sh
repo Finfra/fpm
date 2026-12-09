@@ -36,6 +36,9 @@
 #
 # 종료:
 #   - SIGTERM/INT  → 로그 남기고 exit (queue.yaml 보존 — 재기동 시 running→ready resume)
+#   - 제어 플래그 <TMP_ROOT>/board-ctl/<MY_PID>.remove → SIGUSR2 와 같은 graceful_remove (Issue1199)
+#                    시그널 없는 OS(Windows python)의 hub _board_signal() 이 남긴다. 대기 중 BOARD_CTL_POLL
+#                    (기본 1초)마다 폴링 → 반응 지연 상한 ≈ 1초 · 처리 전 플래그 삭제 · 시그널 트랩 공존
 #   - SIGUSR2      → graceful 제거 프로토콜 (Phase 0 #1: send-keys 중단 지시 → withdraw-report → window kill)
 #   - 큐 전부 terminal → state=done 후 exit
 #
@@ -61,6 +64,78 @@ tmux() {
     */*) command tmux -S "$BOARD_TMUX_SOCKET" "$@" ;;
     *)   command tmux -L "$BOARD_TMUX_SOCKET" "$@" ;;
   esac
+}
+
+# ===== 창 조작 이음매 (prj3#Issue1190) =====
+# worker 창의 띄우기·글자 보내기·화면 읽기·닫기는 아래 pane_* 한 곳을 지난다 — 호출부에 tmux 직접 호출이 없다.
+#   tmux — 종전 그대로(대시 창 안에 worker 를 pane 으로 분할·tiled). 소켓 격리(위 tmux() 래퍼)와 Issue727 하니스가 이 모드다
+#   pty  — hub 내장 pty 관리자(ptyhost.py, prj1#Issue663_7). worker 마다 창 하나 `<WINDOW>-w<prj>` — Windows 11(conpty)처럼 tmux 가 없는 곳의 길
+# 선택: BOARD_PANE_MODE=tmux|pty 가 이긴다. 그 다음 FPM_RUNNER=pty 면 pty(Issue1215). 비면(auto) tmux 가 있고 FPM_PTY_BACKEND 가 비었거나 tmux 면 tmux, 아니면 pty.
+#   → macOS 기본은 종전 tmux 그대로(회귀 없음) · tmux 가 없거나 FPM_PTY_BACKEND=posix|conpty|pipe 로 명시하면 pty.
+# 판정 화면은 두 모드 모두 «지금 보이는 화면 마지막 40줄»이라 worker_busy·worker_ready 코퍼스(Issue1203)가 그대로 적용된다.
+_SUP_DIR=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
+PTYHOST_SH="${FPM_PTYHOST_SH:-$_SUP_DIR/../hooks/lib/ptyhost.sh}"
+_pane_mode_resolve() {
+  case "${BOARD_PANE_MODE:-auto}" in
+    tmux) echo tmux; return ;;
+    pty)  echo pty;  return ;;
+  esac
+  [ "${FPM_RUNNER:-}" = pty ] && { echo pty; return; }   # Issue1215: cdf 분할(_fpm_split_pane)과 같은 환경변수 — Windows 는 tmux.exe 가 PATH 에 있어도 쓸 수 없다
+  case "${FPM_PTY_BACKEND:-auto}" in
+    auto|tmux|'') if type -P tmux >/dev/null 2>&1; then echo tmux; else echo pty; fi ;;   # type -P: PATH 만 본다 — 위 tmux() 래퍼 함수가 command -v 를 항상 참으로 만든다
+    *) echo pty ;;
+  esac
+}
+PANE_MODE=$(_pane_mode_resolve)
+
+pane_spawn() {
+  # pane_spawn <prj> <cwd> → stdout: pane id (tmux: %N · pty: 창 이름). 실패 rc 1
+  #   기동자 신호 FPM_SESSION_ORIGIN=board (Issue342 S3) · WORKER_CMD override(합성 하니스, Issue89) 경로에도 붙인다 — 상세는 worker_spawn
+  local prj="$1" cwd="$2" id name
+  if [ "$PANE_MODE" = "tmux" ]; then
+    id=$(tmux split-window -t "$SESSION:$WINDOW" -c "$cwd" -P -F '#{pane_id}' 2>/dev/null) || return 1
+    tmux select-pane -t "$id" -T "worker@prj$prj" 2>/dev/null
+    tmux select-layout -t "$SESSION:$WINDOW" tiled 2>/dev/null
+    tmux send-keys -t "$id" "FPM_SESSION_ORIGIN=board ${WORKER_CMD:-claude}" Enter 2>/dev/null
+    printf '%s' "$id"
+    return 0
+  fi
+  name="$WINDOW-w$prj"
+  "$PTYHOST_SH" kill --name "$name" >/dev/null 2>&1   # 재기동 resume — 지난 supervisor 의 창 잔재(spawn 은 이름 중복을 거부한다)
+  "$PTYHOST_SH" spawn --name "$name" --cwd "$cwd" --interactive -- \
+    /bin/sh -c "FPM_SESSION_ORIGIN=board ${WORKER_CMD:-claude}" >/dev/null 2>&1 || return 1
+  printf '%s' "$name"
+}
+
+pane_send_text() {  # pane_send_text <pane> <글자 그대로>  (tmux send-keys -l)
+  if [ "$PANE_MODE" = "tmux" ]; then tmux send-keys -t "$1" -l "$2" 2>/dev/null
+  else "$PTYHOST_SH" send --name "$1" --text "$2" >/dev/null 2>&1; fi
+}
+
+pane_key() {  # pane_key <pane> <KEY…>  (Enter·Escape·C-c — 두 모드가 같은 키 어휘)
+  local pane="$1"; shift
+  if [ "$PANE_MODE" = "tmux" ]; then tmux send-keys -t "$pane" "$@" 2>/dev/null
+  else "$PTYHOST_SH" key --name "$pane" "$@" >/dev/null 2>&1; fi
+}
+
+pane_capture() {  # pane_capture <pane> → 지금 화면의 마지막 40줄. pane 소멸 시 rc≠0
+  if [ "$PANE_MODE" = "tmux" ]; then tmux capture-pane -p -t "$1" 2>/dev/null | tail -40
+  else "$PTYHOST_SH" capture --name "$1" --lines 40 2>/dev/null; fi
+}
+
+board_window_kill() {
+  # graceful_remove 의 마지막 — tmux: 대시 창(runner·supervisor·worker pane 전부) 종료 · pty: worker 창 전부 종료
+  #   pty 모드의 supervisor·runner 자신은 가동자(fpm-board agent)가 띄운 창이라 가동자가 닫는다 — 여기서는 worker 만
+  local prj pane
+  if [ "$PANE_MODE" = "tmux" ]; then
+    tmux kill-window -t "$SESSION:$WINDOW" 2>/dev/null
+    return 0
+  fi
+  while read -r prj pane; do
+    [ -n "${pane:-}" ] || continue
+    "$PTYHOST_SH" kill --name "$pane" >/dev/null 2>&1
+  done < "$WORKERS_FILE"
+  return 0
 }
 
 # board_policy.yml 로더 (Issue152) — 운영 상수 SSOT. 우선순위: env VAR > board_policy.yml > 인자 기본값.
@@ -112,6 +187,17 @@ else
 fi
 SENTINEL_DIR="${SENTINEL_DIR:-$SENTINEL_BASE/${SID}.sentinel}"
 
+# 제어 플래그 디렉토리 (Issue1199) — hub server.py _tmp_root()/board-ctl 과 **같은 해석**이어야 한다.
+#   ⚠️ 위 TMPNS_DEFAULT 를 재사용하지 않는다 — 그쪽은 FPM_TMP_ROOT 아래에 ___pm 을 한 번 더 붙이지만
+#   hub _tmp_root() 는 FPM_TMP_ROOT 를 무가공 루트로 쓴다(미설정일 때만 <기본>/___pm). 재사용하면 override 환경에서
+#   hub 가 쓴 플래그를 supervisor 가 영영 못 본다. 판정은 fpm-board-supervisor.test.sh 가 hub --print-tmp-root 와 대조.
+#   백슬래시→슬래시 정규화(MSYS 셸 이스케이프 방지).
+BOARD_CTL_DIR=$(python3 -c 'import os,tempfile
+o=(os.environ.get("FPM_TMP_ROOT") or "").strip()
+r=o or os.path.join("/tmp" if os.name=="posix" else tempfile.gettempdir(),"___pm")
+print(os.path.join(r,"board-ctl").replace(chr(92),"/"))' 2>/dev/null) || BOARD_CTL_DIR=
+BOARD_CTL_POLL="${BOARD_CTL_POLL:-1}"
+
 mkdir -p "$OUT_DIR" "$APPROVAL_DIR" "$ANSWERS_DIR" "$SENTINEL_DIR"
 : > "$WORKERS_FILE"
 
@@ -136,7 +222,14 @@ mkdir -p "$OUT_DIR" "$APPROVAL_DIR" "$ANSWERS_DIR" "$SENTINEL_DIR"
 #   글리프(✻✶✳)는 idle 요약 줄('✻ Cogitated for Ns')에도 busy 줄('✻ Crunched')에도
 #   등장 → 단독 매칭 금지, 어느 RE 에도 미포함 (Issue98 D4 회귀 방지).
 IDLE_BOX_RE='╭|╰|❯|⏵⏵'
-BUSY_RE='esc to interrupt|esc 로 중단|Running…|Waiting…|shells? still running|tokens·'
+# Issue1203 ①: 현 TUI 작업줄 '· Boondoggling… (10s · ↓ 1.2k tokens)' / '(1m 5s · ↑ 842 tokens)'
+#   — 'esc to interrupt' 가 사라진 뒤 BUSY_RE 가 못 잡아 30초 넘는 작업 중 idle 오판(중복 주입).
+#   괄호 안 '경과시간 · ↑↓ 토큰수 tokens' 형태만 매칭 — idle 요약 줄('✻ Cogitated for 17s')은 괄호 없음.
+BUSY_RE='esc to interrupt|esc 로 중단|Running…|Waiting…|shells? still running|tokens·|\([0-9hms ]+ · [↑↓] ?[0-9.,kKM]+ tokens'
+# Issue1203 ②: 번호 선택 대화상자('❯ 1. Yes, proceed / 2. No, exit')의 ❯ 는 선택 커서이지 입력창
+#   프롬프트가 아니다. IDLE_BOX_RE 의 ❯ 가 이를 idle/ready 로 오판하면 디스패치 Enter 가 기본값을
+#   확정한다(trust «No, exit»). 대화상자면 worker_busy=busy · worker_ready=not-ready 로 보류.
+DIALOG_RE='❯ +[0-9]+\. '
 
 log() { printf '%s [supervisor] %s\n' "$(date '+%H:%M:%S')" "$*" >> "$LOG_FILE"; }
 
@@ -363,16 +456,14 @@ worker_spawn() {
   # prj worker pane lazy 생성 + worker 기동 (기본 claude, WORKER_CMD 로 override 가능)
   local prj="$1" cwd pid
   cwd=$(prj_cwd "$prj") || { log "prj$prj cwd 해석 실패 — 디스패치 보류"; return 1; }
-  pid=$(tmux split-window -t "$SESSION:$WINDOW" -c "$cwd" -P -F '#{pane_id}' 2>/dev/null) || {
-    log "prj$prj worker pane 생성 실패 (tmux)"; return 1; }
-  tmux select-pane -t "$pid" -T "worker@prj$prj" 2>/dev/null
-  tmux select-layout -t "$SESSION:$WINDOW" tiled 2>/dev/null
+  pid=$(pane_spawn "$prj" "$cwd") || {
+    log "prj$prj worker pane 생성 실패 ($PANE_MODE)"; return 1; }
   # WORKER_CMD: 기본 claude. Phase 6 합성 하니스 검증 시 가짜 worker 스크립트 주입 (Issue89).
   # Issue342 S3 — 기동자 신호(FPM_SESSION_ORIGIN=board). SessionStart 훅이 caps.launched_by
   #   로 실어 hub 카드가 board worker 를 사람이 띄운 세션과 구분한다.
   #   ⚠️ WORKER_CMD override(합성 하니스) 경로에도 붙인다 — 안 붙이면 검증 세션만 미상이 되어
   #   실제와 다른 조건을 검증하게 된다. 가짜 worker 는 env 를 무시하므로 무해하다.
-  tmux send-keys -t "$pid" "FPM_SESSION_ORIGIN=board ${WORKER_CMD:-claude}" Enter 2>/dev/null
+  #   (기동 명령 송신은 pane_spawn 이 한다 — tmux: 분할 직후 send-keys · pty: 창의 명령으로 직접)
   printf '%s %s\n' "$prj" "$pid" >> "$WORKERS_FILE"
   log "worker@prj$prj 생성 pane=$pid cwd=$cwd (${WORKER_CMD:-claude} 기동)"
   return 0
@@ -383,7 +474,7 @@ worker_capture() {
   local pane
   pane=$(worker_pane "$1")
   [ -n "$pane" ] || return 1
-  tmux capture-pane -p -t "$pane" 2>/dev/null | tail -40
+  pane_capture "$pane"
 }
 
 worker_busy() {
@@ -395,6 +486,7 @@ worker_busy() {
   # idle 정의: 빈 입력창 박스 마커(IDLE_BOX_RE) 존재 AND busy 마커(BUSY_RE) 부재.
   #   그 외(박스 없음=부팅중/welcome, 또는 busy 마커 존재)는 모두 busy 로 본다.
   local cap="$1"
+  printf '%s' "$cap" | grep -qE "$DIALOG_RE" && return 0   # 선택 대화상자 — idle 아님 (Issue1203 ②)
   if printf '%s' "$cap" | grep -qE "$IDLE_BOX_RE" \
      && ! printf '%s' "$cap" | grep -qE "$BUSY_RE"; then
     return 1   # idle — 빈 입력창 + busy 마커 없음
@@ -410,6 +502,7 @@ worker_ready() {
   # 마커: 입력창 박스 테두리 '╭'·'╰', 프롬프트 '❯', 권한 모드 푸터 '⏵⏵' (IDLE_BOX_RE 공유).
   # 합성 하니스(WORKER_CMD≠claude)는 즉시 부팅 — ready 게이트 불필요.
   [ "${WORKER_CMD:-claude}" != "claude" ] && return 0
+  printf '%s' "$1" | grep -qE "$DIALOG_RE" && return 1   # 선택 대화상자 ❯ 는 입력창 아님 (Issue1203 ②)
   printf '%s' "$1" | grep -qE "$IDLE_BOX_RE" && return 0
   return 1
 }
@@ -429,7 +522,7 @@ enforce_deadlines() {
   while IFS='|' read -r id prj st el; do
     [ -n "${id:-}" ] || continue
     pane=$(worker_pane "$prj")
-    [ -n "$pane" ] && tmux send-keys -t "$pane" C-c 2>/dev/null
+    [ -n "$pane" ] && pane_key "$pane" C-c
     sentinel_clear "$id"
     qpy mark "$id" failed
     qpy set "$id" result "deadline exceeded ($st ${el}s)"
@@ -515,8 +608,8 @@ $base
     작업을 재개시킵니다. 재개되면 답변을 반영해 남은 작업을 마저 수행하고 위
     .done 기록을 하면 됩니다 (멈춤은 영구가 아니라 답변 대기일 뿐입니다).
 큐 supervisor 는 이 sentinel 파일의 생성·내용을 폴링하여 완료를 감지합니다 (capture-pane 아님)."
-  tmux send-keys -t "$pane" -l "$wrapped" 2>/dev/null
-  tmux send-keys -t "$pane" Enter 2>/dev/null
+  pane_send_text "$pane" "$wrapped"
+  pane_key "$pane" Enter
   # Enter 유실 가드 (Issue96 D1, 보조): 실 claude TUI 가 부팅 직후라 Enter 가 유실되면
   #   프롬프트가 입력창에 미제출 상태로 잔류한다. 제출되면 worker 가 busy 로 전이하거나
   #   sentinel 파일을 기록하므로, 둘 다 아니면 Enter 를 최대 3회 재송신한다 (빈 입력창
@@ -524,11 +617,11 @@ $base
   local tries=0 vcap
   while [ "$tries" -lt 3 ]; do
     sleep 2
-    vcap=$(tmux capture-pane -p -t "$pane" 2>/dev/null | tail -40)
+    vcap=$(pane_capture "$pane")
     if worker_busy "$vcap" || [ -n "$(detect_sentinel "$id")" ]; then
       break
     fi
-    tmux send-keys -t "$pane" Enter 2>/dev/null
+    pane_key "$pane" Enter
     tries=$((tries + 1))
     log "item $id: 제출 미확인 — Enter 재송신 ($tries/3)"
   done
@@ -555,17 +648,17 @@ sentinel 파일을 1회 기록하세요:
   · 성공: printf 'DONE\\t0\\t<결과 한 줄 요약>\\n' > '$done_file'
   · 실패: printf 'DONE\\t<0이외 종료코드>\\t<사유>\\n' > '$done_file'
 추가 입력이 또 필요하면: printf 'WAITING\\t<질문 한 줄>\\n' > '$wait_file'"
-  tmux send-keys -t "$pane" -l "$wrapped" 2>/dev/null
-  tmux send-keys -t "$pane" Enter 2>/dev/null
+  pane_send_text "$pane" "$wrapped"
+  pane_key "$pane" Enter
   # Enter 유실 가드 — send_prompt 와 동일 (Issue96 D1)
   local tries=0 vcap
   while [ "$tries" -lt 3 ]; do
     sleep 2
-    vcap=$(tmux capture-pane -p -t "$pane" 2>/dev/null | tail -40)
+    vcap=$(pane_capture "$pane")
     if worker_busy "$vcap" || [ -n "$(detect_sentinel "$id")" ]; then
       break
     fi
-    tmux send-keys -t "$pane" Enter 2>/dev/null
+    pane_key "$pane" Enter
     tries=$((tries + 1))
     log "item $id: 재개 제출 미확인 — Enter 재송신 ($tries/3)"
   done
@@ -584,9 +677,13 @@ graceful_stop() {
   exit 0
 }
 
+_REMOVING=0
 graceful_remove() {
+  # SIGUSR2 트랩 · 제어 플래그 폴링(ctl_sleep) 두 경로가 겹쳐도 한 번만 진입 (Issue88 H4 · Issue1199)
+  [ "${_REMOVING:-0}" = "1" ] && return 0
+  _REMOVING=1
   # SIGUSR2 — D5 제거 프로토콜 ③~⑤ (Phase 0 #1: send-keys 중단 지시)
-  log "SIGUSR2 수신 — graceful 제거 프로토콜 시작"
+  log "SIGUSR2·제어 플래그 수신 — graceful 제거 프로토콜 시작"
   qpy set-state removing
   local prj pane id sent wfile
   # 각 worker 에 중단 지시 send-keys — 회수 보고도 파일 sentinel (Issue100)
@@ -595,10 +692,10 @@ graceful_remove() {
     id=$(qpy running-prj "$prj")
     [ -n "$id" ] || continue
     wfile="$SENTINEL_DIR/$TOPIC.$id.withdrawn"
-    tmux send-keys -t "$pane" Escape 2>/dev/null
-    tmux send-keys -t "$pane" -l \
-      "작업을 중단합니다. 진행분이 있으면 부분 커밋한 뒤, Bash 로 다음 명령을 정확히 1회 실행하세요: printf 'WITHDRAWN\\n' > '$wfile'" 2>/dev/null
-    tmux send-keys -t "$pane" Enter 2>/dev/null
+    pane_key "$pane" Escape
+    pane_send_text "$pane" \
+      "작업을 중단합니다. 진행분이 있으면 부분 커밋한 뒤, Bash 로 다음 명령을 정확히 1회 실행하세요: printf 'WITHDRAWN\\n' > '$wfile'"
+    pane_key "$pane" Enter
     log "item $id (prj$prj) 중단 지시 전송"
   done < "$WORKERS_FILE"
   # WITHDRAWN sentinel 파일 수거 (최대 60초)
@@ -619,7 +716,7 @@ graceful_remove() {
   done
   write_withdraw_report
   log "withdraw-report 작성 완료 → $WITHDRAW_REPORT. window kill 후 종료"
-  tmux kill-window -t "$SESSION:$WINDOW" 2>/dev/null
+  board_window_kill
   exit 0
 }
 
@@ -644,6 +741,31 @@ PYEOF
     echo
     echo "메인 Claude 세션이 본 리포트를 읽어 미완료 항목을 인계함."
   } > "$WITHDRAW_REPORT"
+}
+
+# 제어 플래그 확인 (Issue1199) — <BOARD_CTL_DIR>/<MY_PID>.<action> 이 있으면 지우고 rc 0, 없으면 1.
+#   삭제를 먼저 한다 — graceful_remove 가 exit 하므로 처리 후 삭제는 도달하지 못한다.
+ctl_flag_take() {  # ctl_flag_take <action>
+  local f="$BOARD_CTL_DIR/$MY_PID.$1"
+  [ -n "$BOARD_CTL_DIR" ] && [ -e "$f" ] || return 1
+  rm -f "$f" 2>/dev/null || true
+  return 0
+}
+
+# 대기 + remove 플래그 폴링 (Issue1199) — <secs> 를 BOARD_CTL_POLL 단위 조각으로 쪼개 조각 사이마다 확인.
+#   remove 플래그가 서면 남은 대기를 버리고 SIGUSR2 와 같은 graceful_remove 로 간다(보통 exit 로 끝남).
+#   refresh 플래그는 supervisor 소관이 아니다(hub 는 runner pid 로 보낸다) — 건드리지 않는다.
+ctl_sleep() {  # ctl_sleep <secs>
+  local n slice i=0
+  read -r n slice < <(awk -v i="$1" -v p="$BOARD_CTL_POLL" 'BEGIN{
+    if (p <= 0) p = 1; n = int(i / p); if (n * p < i) n++; if (n < 1) n = 1; printf "%d %.3f\n", n, i / n }')
+  while [ "$i" -lt "${n:-1}" ]; do
+    if ctl_flag_take remove; then graceful_remove; return 0; fi
+    sleep "${slice:-$1}"
+    i=$((i + 1))
+  done
+  if ctl_flag_take remove; then graceful_remove; fi
+  return 0
 }
 
 trap graceful_stop TERM INT
@@ -693,6 +815,9 @@ while true; do
     log "orphan guard: 부모($ORIG_PPID) 사망 — graceful_stop"
     graceful_stop
   fi
+
+  # 제어 플래그(remove) — SIGUSR2 없는 OS 경로 (Issue1199). 대기 중 폴링(ctl_sleep)과 같은 처리
+  if ctl_flag_take remove; then graceful_remove; fi
 
   # 매 iter 시작 시 자기 PID 를 queue.yaml 최상위 supervisor_pid 에 기록 (Issue88 C1).
   # 서버 /control remove 의 SIGUSR2 송신 대상 — content-authoritative pid.
@@ -900,8 +1025,8 @@ while true; do
 
   # ⑤ 적응형 sleep (Phase 0 #4)
   if [ "$any_busy" -eq 1 ]; then
-    sleep "$INTERVAL_ACTIVE"
+    ctl_sleep "$INTERVAL_ACTIVE"
   else
-    sleep "$INTERVAL_IDLE"
+    ctl_sleep "$INTERVAL_IDLE"
   fi
 done

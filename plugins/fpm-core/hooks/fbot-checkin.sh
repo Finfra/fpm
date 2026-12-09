@@ -20,6 +20,7 @@
 set -uo pipefail
 
 [ -n "${FBOT_ID:-}" ] || exit 0          # ← 규칙3 무비용 가드. 이 앞에 어떤 프로세스도 두지 않는다
+_t0=$(date +%s)                            # prj3#Issue1171 — 느린 출근(훅 상한 10초 근접) 기록용. 가드 뒤라 일반 세션 비용 0
 
 CLAUDE_DIR="$HOME/.claude"
 # DB 경로 knob 은 fbot-state.py·fbot-tick.sh 와 **같은 env**(AOA_MEMORY_DIR)를 쓴다 —
@@ -33,6 +34,11 @@ DB="${AOA_MEMORY_DIR:-$HOME/.claude/data/aoa}/registry.db"
 #   `SID`·`FBOT_ID` 는 정상 도착하는데 `bind`·`transition` 이 안 먹어 결속·전이가 0.
 #   자기 위치가 곧 형제들의 위치다. 개발 머신(prj3)에서도 같은 값이 나온다.
 _HOOKS_SELF="$(cd "$(dirname "${BASH_SOURCE[0]:-$0}")" && pwd)"
+# prj3#Issue1188 — 원장 sqlite3 CLI 접속은 파이썬 접속과 같은 PRAGMA 파일(lib/fbot-db.init: foreign_keys·checkpoint_fullfsync)을
+#   `-init` 으로 읽는다 — 셸이 마지막 접속으로 닫히며 체크포인트할 때 기본값(fullfsync 꺼짐)으로 떨어지지 않게(Issue1175 남은 위험).
+_sqlite() { sqlite3 -init "$_HOOKS_SELF/lib/fbot-db.init" -cmd ".timeout 2000" "$@"; }
+# prj3#Issue1196 — 안내 문구 속 hooks 경로: 해석 단일 지점(lib/hooks-dir.sh). 없으면 자기 위치
+HOOKS_GUIDE="$_HOOKS_SELF"; [ -r "$_HOOKS_SELF/lib/hooks-dir.sh" ] && . "$_HOOKS_SELF/lib/hooks-dir.sh" && hooks_guide_dir HOOKS_GUIDE
 STATE_PY="$_HOOKS_SELF/fbot-state.py"
 # 🚧 매뉴얼 경로 규약은 s5 확정 대기(fbot-arch.md 미해결 표). 그때까지 데이터 자산 규약
 #    (`~/.claude/data/fbot/`)을 따르고, 파일이 없으면 조용히 건너뛴다.
@@ -83,9 +89,23 @@ _is_child_session() {
   fi
   [ "$n" -ge 2 ]
 }
+# prj3#Issue1326 — tmux pane 해석의 단일 지점. 종전엔 같은 `tmux display-message` 가 3곳(⑤ 현재 pane·창 이름 가드·bind 의 tmux_target)에 흩어져
+#   있었고, 죽은 `TMUX_PANE`(VSCode 확장 호스트가 낡은 값을 물려준 사람 세션)에서 rc 0 + 빈 포맷 `:.` 가 나오면 창 이름이 비어 가드를 통과한 채
+#   `tmux_target=":."` 로 기록됐다. stdout = 정규화 `session:window.pane`; 해석 불가는 빈 출력 — rc 1 = tmux·TMUX_PANE 없음/실행 실패(판정 불능 → fail-open),
+#   rc 3 = 해석 실패값(`:.`·`:`, 죽은 pane — «봇 창 아님» 이 확정).
+_pane_target() {
+  local t
+  { [ -n "${TMUX_PANE:-}" ] && command -v tmux >/dev/null 2>&1; } || return 1
+  t=$(tmux display-message -p -t "${TMUX_PANE}" '#{session_name}:#{window_name}.#{pane_index}' 2>/dev/null) || return 1
+  case "$t" in
+    ":"|":.") return 3 ;;
+    "") return 1 ;;
+  esac
+  printf '%s' "$t"
+}
 _bind_reject=""
 if [ -f "$DB" ]; then
-  _esc() { printf '%s' "${1//\'/\'\'}"; }
+  _esc() { local _q="'"; printf '%s' "${1//$_q/$_q$_q}"; }   # rep 무따옴표(bash 3.2, prj3#Issue1265)
   _idq="$(_esc "$FBOT_ID")"
   # ⚠️ 값을 한 줄에 **이어 붙이지 않는다** — sqlite3 CLI 는 `char(31)` 같은 제어문자를
   #   리터럴 `^_` 두 글자로 출력하고(2026-09-23 실측 `od -c`), 구분자가 원문에 섞여
@@ -97,7 +117,7 @@ if [ -f "$DB" ]; then
     IFS= read -r _prev_state || true
     IFS= read -r _prev_lease || true
     IFS= read -r _prev_pane  || true
-  } < <(sqlite3 -cmd ".timeout 2000" "$DB" \
+  } < <(_sqlite "$DB" \
           "SELECT COALESCE(session_id,'')  FROM bot WHERE bot_id='$_idq';
            SELECT COALESCE(state,'')       FROM bot WHERE bot_id='$_idq';
            SELECT COALESCE(lease_expires,0)FROM bot WHERE bot_id='$_idq';
@@ -106,10 +126,7 @@ if [ -f "$DB" ]; then
   if [ -n "$_prev_sid" ] || [ -n "$_prev_state" ]; then
     _now=$(date +%s)
     # ⑤ 지금 세션의 pane 을 bind 와 **같은 정규화**로 구한다(표기가 갈리면 비교가 빗나간다).
-    _cur_pane=""
-    if [ -n "${TMUX_PANE:-}" ] && command -v tmux >/dev/null 2>&1; then
-      _cur_pane=$(tmux display-message -p -t "${TMUX_PANE}" '#{session_name}:#{window_name}.#{pane_index}' 2>/dev/null || true)
-    fi
+    _cur_pane=$(_pane_target) || true
     if [ -n "$_prev_sid" ] \
        && [ -n "${CLAUDE_CODE_SESSION_ID:-}" ] \
        && [ "$_prev_sid" != "$CLAUDE_CODE_SESSION_ID" ] \
@@ -143,6 +160,16 @@ _emit_reject() {
   printf '%s\tbot=%s\tprev_sid=%s\tcur_sid=%s\tprev_pane=%s\tcur_pane=%s\tcwd=%s\treason=%s\n' \
     "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$FBOT_ID" "$_prev_sid" "${CLAUDE_CODE_SESSION_ID:-}" \
     "$_prev_pane" "${_cur_pane:-}" "$PWD" "${why//$'\n'/ }" >> "$_rej_log" 2>/dev/null
+  if [ "${_reject_kind:-}" = "window" ]; then
+    ctx="[⚠️ 핀봇 결속 거부 — 봇 창이 아닌 창에서 $FBOT_ID 가 서 있다 (prj3#Issue1161)]
+
+이 세션은 **핀봇이 아니다**. \`FBOT_ID\` 가 tmux 서버 전역 env 등에서 **샌 것**이다 — 이 창은 일반 위임·사람 창이라 결속하면 봇 인격을 빼앗고 원장 tmux_target 을 덮는다.
+매뉴얼·상태 전이·기록 귀속은 수행하지 않았다. 일반 세션으로 진행하라(필요하면 \`tmux show-environment -g\` 의 FBOT_* 를 \`set-environment -g -u\` 로 제거하고 보고).
+${why:+거부 사유: $why
+}거부 기록: $_rej_log"
+    CTX="$ctx" jq -n --arg ev SessionStart '{hookSpecificOutput:{hookEventName:$ev, additionalContext: env.CTX}}' 2>/dev/null || printf '%s\n' "$ctx"
+    exit 0
+  fi
   ctx="[⚠️ 핀봇 결속 거부 — $FBOT_ID 는 이미 다른 세션이 몸체다 (prj3#Issue679)]
 
 이 세션은 **핀봇이 아니다**. \`FBOT_ID\` 가 부모 프로세스에서 **상속**돼 들어왔을 뿐이거나(또는 같은 흐름에
@@ -156,7 +183,35 @@ ${why:+거부 사유: $why
   exit 0
 }
 
-[ -n "$_bind_reject" ] && _emit_reject
+# --- 봇 창 이름 가드 (prj3#Issue1161 ⓑ) ----------------------------------------
+# 위 가드는 «그 봇에 이미 몸체가 있나» 를 묻는다 — 몸체가 없는 봇(또는 몸체가 죽은 봇)에는 FBOT_ID 가 샌 창이 그대로 통과한다.
+#   실발생 2026-10-25: tmux 서버가 봇 스폰 env 를 전역으로 굳혀 일반 위임 창(`pmdo41`)이 lec 팀장으로 출근 → 원장 tmux_target 덮임.
+#   fbot-env-scrub 와 fpm-do 서버 생성 차단은 «열거» 라 새 생성 지점에서 또 샌다 — 여기서 창 이름으로 마지막 한 칸을 막는다.
+# fpm-do 가 만드는 봇 창은 `pmdo<prj>-<봇 slug>[-<흐름 꼬리 8자>]` 뿐이다(fbot_win_name). pmdo 접두 창인데 이 봇의 이름이 아니면 거부.
+#   pmdo 접두가 아닌 창(사람 창)·TMUX_PANE 없음(detached·VSCode)은 판정 불능 → 통과(fail-open — 오탐 거부는 봇이 영영 못 뜨게 한다).
+if [ -z "$_bind_reject" ] && [ -n "${TMUX_PANE:-}" ] && command -v tmux >/dev/null 2>&1; then
+  _win_tgt="${_cur_pane:-}"; _pane_rc=0
+  [ -n "$_win_tgt" ] || { _win_tgt=$(_pane_target); _pane_rc=$?; }
+  _win_name="${_win_tgt#*:}"; _win_name="${_win_name%.*}"
+  if [ "$_pane_rc" = 3 ]; then
+    # prj3#Issue1326 — 죽은 pane(해석 실패값 `:.`). 봇 몸체는 살아 있는 자기 pane 을 가진다 — 낡은 TMUX_PANE·FBOT_ID 를 상속한 타 세션이다.
+    #   tmux 서버 불능·실행 실패(rc 1)는 종전대로 판정 불능 → 통과(fail-open)
+    _bind_reject="1"; _reject_kind="window"; _prev_sid="${_prev_sid:-}"; _prev_pane="${_prev_pane:-}"
+    _reject_why="TMUX_PANE=${TMUX_PANE} 이 해석되지 않는다(죽은 pane — tmux display-message 가 ':.' 를 냈다) — 낡은 TMUX_PANE·FBOT_ID 를 상속한 사람 세션 의심 (prj3#Issue1326)"
+  fi
+  case "$_win_name" in
+    pmdo*)
+      _win_slug=$(printf '%s' "$FBOT_ID" | sed -e 's/^fbot-//' -e 's/[^A-Za-z0-9]\{1,\}/-/g' -e 's/^-//' -e 's/-$//' | tr '[:upper:]' '[:lower:]')
+      [ -n "$_win_slug" ] || _win_slug="bot"
+      if ! printf '%s' "$_win_name" | grep -Eq "^pmdo[0-9A-Za-z]+-${_win_slug}(-[a-z0-9]{1,8})?\$"; then
+        _bind_reject="1"; _reject_kind="window"; _prev_sid="${_prev_sid:-}"; _prev_pane="${_prev_pane:-}"
+        _reject_why="봇 창이 아닌 위임 창($_win_name)에 FBOT_ID 가 섰다 — 기대 창 pmdo<prj>-${_win_slug}[-<흐름>] (prj3#Issue1161: tmux 서버 env 오염 의심)"
+      fi
+      ;;
+  esac
+fi
+
+[ -n "$_bind_reject" ] && _emit_reject "${_reject_why:-}"
 
 # --- 실행 형태 결속 (Issue448 ②) ---------------------------------------------
 # tmux pane 과 세션 id 를 봇 레코드에 적어 둔다. "이 pane 의 claude 가 등록된 봇인가" 를
@@ -168,7 +223,7 @@ bind_args=()
 if [ -n "${TMUX_PANE:-}" ] && command -v tmux >/dev/null 2>&1; then
   # TMUX_PANE 은 '%12' 형태의 pane id 다. 소비처(fpm-do)가 쓰는 'session:window.pane'
   #   표기로 정규화해 둔다 — 표기가 두 가지면 역조회가 조용히 빗나간다.
-  tgt=$(tmux display-message -p -t "${TMUX_PANE}" '#{session_name}:#{window_name}.#{pane_index}' 2>/dev/null || true)
+  tgt=$(_pane_target) || true   # 해석 실패값(`:.`)은 빈 값 — 기록하지 않는다(prj3#Issue1326)
   [ -n "$tgt" ] && bind_args+=(--tmux-target "$tgt")
 fi
 [ -n "${CLAUDE_CODE_SESSION_ID:-}" ] && bind_args+=(--session-id "$CLAUDE_CODE_SESSION_ID")
@@ -180,7 +235,7 @@ fi
 if [ -n "${bind_args[*]+x}" ] && [ -f "$STATE_PY" ]; then
   _bind_err=$(python3 "$STATE_PY" bind --bot-id "$FBOT_ID" "${bind_args[@]}" 2>&1 >/dev/null); _bind_rc=$?
   if [ "$_bind_rc" = 1 ] && [ -f "$DB" ] \
-     && [ -n "$(sqlite3 -cmd ".timeout 2000" "$DB" "SELECT 1 FROM bot WHERE bot_id='$(_esc "$FBOT_ID")' LIMIT 1;" 2>/dev/null)" ]; then
+     && [ -n "$(_sqlite "$DB" "SELECT 1 FROM bot WHERE bot_id='$(_esc "$FBOT_ID")' LIMIT 1;" 2>/dev/null)" ]; then
     _emit_reject "${_bind_err:-bind 거부}"
   fi
 fi
@@ -191,12 +246,12 @@ fi
 fbot_state transition --bot-id "$FBOT_ID" --to checkin
 
 # --- role 판정: 스폰 env 우선, 없으면 레지스트리 1회 조회 -------------------
-sql_esc() { printf '%s' "${1//\'/\'\'}"; }        # SQL 문자열 리터럴 이스케이프
+sql_esc() { local _q="'"; printf '%s' "${1//$_q/$_q$_q}"; }   # SQL 문자열 리터럴 이스케이프 — rep 무따옴표(bash 3.2, prj3#Issue1265)
 # ⚠️ `-readonly` 를 쓰지 않는다. registry.db 는 **WAL** 이라, 다른 접속이 없어 `-shm` 이
 #   없는 순간에 readonly 로 열면 "unable to open database file (14)" 로 실패한다(실측).
 #   그러면 매뉴얼·kv 복원이 조용히 빈 값이 된다 — 침묵 실패가 더 나쁘다. 대신 SELECT 만
 #   쓰고 busy_timeout 으로 워커 쓰기와의 경합을 흡수한다.
-q() { sqlite3 -cmd ".timeout 2000" "$DB" "$1" 2>/dev/null || true; }
+q() { _sqlite "$DB" "$1" 2>/dev/null || true; }
 ID_SQL="$(sql_esc "$FBOT_ID")"
 role="${FBOT_ROLE:-}"
 if [ -z "$role" ] && [ -f "$DB" ]; then
@@ -209,15 +264,25 @@ fi
 #   (상한도 같은 값으로 잰다) — 여기서 따로 자르지 않는다. 헬퍼 실패 시 통째 주입(fail-soft: 덜 싣는 것보다 낫다)
 manual=""
 if [ -n "$role" ] && [ -r "$MANUAL_DIR/$role.md" ]; then
-  manual=$(python3 "$_HOOKS_SELF/fbot-manual-review.py" inject --file "$MANUAL_DIR/$role.md" 2>/dev/null) \
-    || manual=$(cat "$MANUAL_DIR/$role.md" 2>/dev/null || true)
+  # prj3#Issue1248 B — 자리 agent 가 직능 정의(fbot-*)면 정의 본문이 이미 매뉴얼을 실었다. inject 가 정의의 sha 와 같으면
+  #   빈 출력(이중 주입 생략) — 판정은 fbot-manual-review.py inject 한 곳. 낡은 정의면 매뉴얼 파일이 이긴다.
+  # M4(3) — 정의 경로는 해소 결과(프로젝트 로컬 우선 · agent_path 와 같은 값)를 그대로 읽는다. 이름으로 경로를 다시 조립하지 않는다.
+  _ad=$(python3 "$_HOOKS_SELF/fbot-org.py" seat-agent --bot "$FBOT_ID" --path 2>/dev/null || true)
+  case "$_ad" in */fbot-*.md) ;; *) _ad="" ;; esac      # 직능 정의(fbot-*)가 아니면 정의 생략 판정을 하지 않는다
+  if [ -n "$_ad" ]; then
+    manual=$(python3 "$_HOOKS_SELF/fbot-manual-review.py" inject --file "$MANUAL_DIR/$role.md" --agent-def "$_ad" 2>/dev/null) \
+      || manual=$(cat "$MANUAL_DIR/$role.md" 2>/dev/null || true)
+  else
+    manual=$(python3 "$_HOOKS_SELF/fbot-manual-review.py" inject --file "$MANUAL_DIR/$role.md" 2>/dev/null) \
+      || manual=$(cat "$MANUAL_DIR/$role.md" 2>/dev/null || true)
+  fi
 fi
 
 # --- 봇별 상태 복원 (registry.kv ns=fbot:{id}) ------------------------------
 # 만료된 키는 제외한다. -json 으로 뽑아 손실 없이 그대로 넘긴다(값에 개행이 있어도 안전).
 kv=""
 if [ -f "$DB" ]; then
-  kv=$(sqlite3 -cmd ".timeout 2000" -json "$DB" \
+  kv=$(_sqlite -json "$DB" \
     "SELECT key, value FROM kv WHERE ns='fbot:$ID_SQL'
        AND (expires_at IS NULL OR expires_at > strftime('%s','now')) ORDER BY key;" 2>/dev/null || true)
   [ "$kv" = "[]" ] && kv=""
@@ -233,7 +298,7 @@ if [ -z "$registered" ]; then
   ctx="[⚠️ 핀봇 출근 실패 — $FBOT_ID 는 레지스트리 **미등록**]
 
 이 세션은 핀봇으로 등록되지 않았다 — 상태 전이·기록 귀속·매뉴얼 주입은 수행되지 않는다.
-채용(등록)이 먼저다 — python3 ~/.claude/hooks/fbot-state.py register --bot-id $FBOT_ID --role {role} --title {호칭} (계약: _doc_arch/fbot-arch.md §호출 경계 — 미등록 role 채용 불가)"
+채용(등록)이 먼저다 — python3 $HOOKS_GUIDE/fbot-state.py register --bot-id $FBOT_ID --role {role} --title {호칭} (계약: _doc_arch/fbot-arch.md §호출 경계 — 미등록 role 채용 불가)"
   CTX="$ctx" jq -n --arg ev SessionStart '{hookSpecificOutput:{hookEventName:$ev, additionalContext: env.CTX}}' 2>/dev/null || printf '%s\n' "$ctx"
   exit 0
 fi
@@ -287,7 +352,7 @@ $manual"
 #   본문은 data/fbot/cheatsheet-manager.md 한 곳(20줄 이내) — 여기서 복제하지 않는다. 파일 부재는 skip(fail-soft)
 sec_cheat=""
 case "$role" in
-  chief|lead) [ -r "$_HOOKS_SELF/../data/fbot/cheatsheet-manager.md" ] && sec_cheat="$(cat "$_HOOKS_SELF/../data/fbot/cheatsheet-manager.md" 2>/dev/null)" ;;
+  chief|lead) [ -r "$_HOOKS_SELF/../data/fbot/cheatsheet-manager.md" ] && sec_cheat="$(sed -e 's/<!--[^>]*-->//g' "$_HOOKS_SELF/../data/fbot/cheatsheet-manager.md" 2>/dev/null)" ;;   # prj3#Issue1188 — 용법 생성 마커(HTML 주석)는 주입하지 않는다
 esac
 sec_kv=""
 [ -n "$kv" ] && sec_kv="## 복원된 봇별 상태 (registry.kv ns=\`fbot:$FBOT_ID\`)
@@ -300,6 +365,9 @@ $kv
 # 결속 없이 쌓인 요청(N:1)을 출근 시점에 한 번 보여준다. 매니저가 아니면 pending 이 빈
 #   목록을 돌려주므로 role 분기를 여기 복제하지 않는다(판정 단일 지점 = fbot-inbox.py).
 # 결속 중 도착분은 fbot-inbox-nudge.sh(UserPromptSubmit) 가, 미출근 방치분은 tick 이 맡는다.
+# prj3#Issue1171 — 렌더 조각의 f-string 에 `\"` 를 쓰면 SyntaxError 라 stderr 를 버리는 이 자리에서 **절이 한 번도 안 만들어졌다**
+#   (Issue552 이래 «기상 지시문이 가리키는 절이 없다»). 따옴표 중첩 없이 `%` 서식만 쓴다 — 형제 조각(상신 회신·stale)과 같은 형태.
+#   조회 성공 + 0건이면 __EMPTY__ 표지를 찍어 «0건» 과 «조회 실패(출력 없음)» 를 가른다.
 INBOX_PY="$_HOOKS_SELF/fbot-inbox.py"
 inbox=""
 [ -f "$INBOX_PY" ] && inbox="$(python3 "$INBOX_PY" pending --bot-id "$FBOT_ID" 2>/dev/null \
@@ -307,18 +375,34 @@ inbox=""
 import json,sys
 try: r=json.load(sys.stdin)
 except Exception: sys.exit(0)
-for it in r.get("items") or []:
+items=r.get("items") or []
+if not items: print("__EMPTY__")
+for it in items:
     src=it.get("from") or it.get("from_session") or "?"
-    prj=f" prj{it[\"prj\"]}" if it.get("prj") else ""
-    print(f"- `{it[\"id\"]}` ← {src}{prj} [{it.get(\"kind\") or \"ask\"}]: {(it.get(\"body\") or \"\").strip()[:200]}")
+    prj=" prj%s" % it.get("prj") if it.get("prj") else ""
+    print("- `%s` ← %s%s [%s]: %s" % (it.get("id"), src, prj, it.get("kind") or "ask", (it.get("body") or "").strip()[:200]))
 ' 2>/dev/null)"
 sec_inbox=""
-[ -n "$inbox" ] && sec_inbox="## 인박스 — 미처리 요청 (매니저 창구, 결속과 무관)
+_inbox_wake=""
+case "$role" in chief|lead) case "${FBOT_TASK:-}" in *인박스*) _inbox_wake=1 ;; esac ;; esac
+if [ "$inbox" = "__EMPTY__" ]; then
+  # 조회 성공·미처리 0건 — 인박스 기상 지시문(«인박스» 절 참조)이 가리키는 머리가 실재해야 한다. 지시 없는 일반 출근은 절을 안 만든다
+  [ -n "$_inbox_wake" ] && sec_inbox="## 인박스 — 미처리 요청 0건 (매니저 창구, 결속과 무관)
+
+출근 시점 조회 결과 이 봇 앞 미처리 요청이 **0건**이다 — 다른 세션이 이미 처리했거나 철회된 것이다. 세션 id 로 따로 찾지 않는다. 확인은 \`python3 $HOOKS_GUIDE/fbot-inbox.py pending --bot-id $FBOT_ID\`."
+elif [ -z "$inbox" ]; then
+  # 조회 자체가 실패(출력 없음) — 매니저 기상 몸체에는 «0건» 으로 오인하지 않게 실패를 알린다
+  [ -n "$_inbox_wake" ] && sec_inbox="## 인박스 — 조회 실패 (미처리 0건 아님)
+
+출근 훅의 인박스 조회가 실패했다. \`python3 $HOOKS_GUIDE/fbot-inbox.py pending --bot-id $FBOT_ID\` 를 직접 실행해 확인한다."
+else
+  sec_inbox="## 인박스 — 미처리 요청 (매니저 창구, 결속과 무관)
 
 $inbox
 
-받을지·거절할지·바로 끝낼지를 \`python3 ~/.claude/hooks/fbot-inbox.py reply --id <id> --status accepted|rejected|done --body '<응답>'\` 로 답한다. 부하에게 배분할 일이면 \`fbot-lead.py dispatch --by $FBOT_ID\`.
+받을지·거절할지·바로 끝낼지를 \`python3 $HOOKS_GUIDE/fbot-inbox.py reply --id <id> --status accepted|rejected|done --body '<응답>'\` 로 답한다. 부하에게 배분할 일이면 \`fbot-lead.py dispatch --by $FBOT_ID\`.
 \`[question]\` 은 **팀원 질문**이다(prj3#Issue757 — 사람이 아니라 팀장이 받는다). L 로 정할 수 있으면 \`reply --id <id> --status done --body '<답>' --by $FBOT_ID\` — 팀원이 답을 들고 재기동된다. 위의 결정이 필요하면 그 질문을 번호 목록 평문으로 정리해 남기고 턴을 끝낸다 — 팀장이면 총괄에게, 총괄이면 의뢰한 사람에게 올라가고(prj3#Issue831) 답이 오면 재기동된다."
+fi
 
 # --- 상신 회신 (prj3#Issue1081 후속) -------------------------------------------
 # 내가 보낸 요청(상신·defer …)의 회신은 받는 쪽 요청의 result 에만 붙는다 — 상신자는 «내 앞 미처리»(위 인박스)만 받아서 자기 상신이
@@ -338,7 +422,27 @@ for it in r.get("items") or []:
 
 $sec_replies
 
-위 건은 **회신이 끝난 것**이다 — «H 대기»·«회신 대기» 로 다시 적지 말고 회신 내용대로 상태표·후속을 갱신한다. 이후 조회: \`python3 ~/.claude/hooks/fbot-inbox.py inbox --bot-id <받는 쪽> --status done\` 또는 \`fbot-state.py request show <id>\`."
+위 건은 **회신이 끝난 것**이다 — «H 대기»·«회신 대기» 로 다시 적지 말고 회신 내용대로 상태표·후속을 갱신한다. 이후 조회: \`python3 $HOOKS_GUIDE/fbot-inbox.py inbox --bot-id <받는 쪽> --status done\` 또는 \`fbot-state.py request show <id>\`."
+
+# --- 사람 결정 — 적용 표지 없음 (prj3#Issue1404) ----------------------------------
+# 위 «상신 회신» 은 1회 표시라, 팀장이 그 턴에 적용하지 않으면 사람이 «승인» 한 H 를 몇 주씩 «결정 대기» 로 보고했다(2026-11-29 prj4
+#   fbot-lead-social 4주째). 사람 결정 회신(result.human_decision)은 `decision-applied` 로 적용 표지를 남길 때까지 매 출근 싣는다 —
+#   조회 단일 지점 = fbot-inbox.py decisions (소비 없음). 상한 트림 대상이 아니다(ctx_head). 실패해도 출근은 막지 않는다.
+sec_decisions=""
+[ -f "$INBOX_PY" ] && sec_decisions="$(python3 "$INBOX_PY" decisions --bot-id "$FBOT_ID" 2>/dev/null \
+  | python3 -c '
+import json,sys,time
+try: r=json.load(sys.stdin)
+except Exception: sys.exit(0)
+for it in r.get("items") or []:
+    print("- `%s` %s [%s] %s mq %s: %s  (요청: %s)" % (it["id"], it.get("anchor") or "?", it.get("status") or "", time.strftime("%m-%d", time.localtime(it.get("at") or 0)),
+          ",".join(it.get("mq") or []) or "-", " ".join((it.get("body") or "").split())[:400], " ".join((it.get("asked") or "").split())[:100]))
+' 2>/dev/null)"
+[ -n "$sec_decisions" ] && sec_decisions="## 사람 결정 — 적용 표지 없음 (매 출근 표시)
+
+$sec_decisions
+
+위 건은 **사람이 이미 결정**한 것이다 — «결정 대기»·«H 대기»·«미결» 로 적지 않는다. 결정 내용대로 상태표·selection·후속을 갱신(발행·진행 등)한 뒤 \`python3 $HOOKS_GUIDE/fbot-inbox.py decision-applied --id <id> --bot-id $FBOT_ID --note '<반영한 곳>'\` 로 적용 표지를 남기면 이 절에서 빠진다. 결정문이 «승인» 한 단어라 무엇을 정했는지 모호하면(선택지 질문) 임의로 고르지 말고 요청 본문을 보고 사람에게 되묻는다. 이력: \`... decisions --bot-id $FBOT_ID --all\`"
 
 # --- 사람 결정을 못 받고 mq 가 닫힌 요청 -------------------------------------------
 # 묶음 mq 를 세션이 첫 항목만 처리해 confirmed 로 닫으면 같은 mq 를 가리키던 나머지 요청은 result.needs_human 마커만 남은 채 열려 있다 —
@@ -360,13 +464,37 @@ for it in r.get("items") or []:
 $sec_stale
 
 위 요청은 «사람 결정 대기» 마커가 가리키는 mq 가 **이미 종결**됐는데 요청은 열려 있다. mq 결과(위 요약·\`queue_done\`)에 이 요청의 결정이 있는지 확인한다.
-결정이 없으면(다른 항목만 처리하고 닫힌 경우) \`python3 ~/.claude/hooks/fbot-inbox.py reply --id <id> --status accepted --needs-human <H분류> --reask --body '<사람이 정할 것>'\` 로 재상신하고,
-결정이 있으면 \`reply --id <id> --status done|rejected\` 로 닫는다. «H 대기» 로 그대로 보고하지 않는다. 이후 조회: \`python3 ~/.claude/hooks/fbot-inbox.py stale-decisions --bot-id $FBOT_ID\`"
+결정이 없으면(다른 항목만 처리하고 닫힌 경우) \`python3 $HOOKS_GUIDE/fbot-inbox.py reply --id <id> --status accepted --needs-human <H분류> --reask --body '<사람이 정할 것>'\` 로 재상신하고,
+결정이 있으면 \`reply --id <id> --status done|rejected\` 로 닫는다. «H 대기» 로 그대로 보고하지 않는다. 이후 조회: \`python3 $HOOKS_GUIDE/fbot-inbox.py stale-decisions --bot-id $FBOT_ID\`"
+
+# prj3#Issue1326 ③ — 결속 cwd 가 봇 prj 의 경로 SSOT(`___pm/projects/<prj>`) 밖이면 «경고만» 한다(거부 아님). 원장 208건 대조 시 약 5% 가 정당한
+#   경로 차이(하위 repo·별도 작업 디렉토리)라 거부는 봇이 못 뜨는 오탐을 만든다. 누출된 FBOT_ID 의 타 prj 사람 세션을 사람·로그가 알아보게 하는 용도.
+_prj_n=$(q "SELECT COALESCE(prj,'') FROM bot WHERE bot_id='$ID_SQL';")
+if [[ "$_prj_n" =~ ^[0-9A-Za-z]+$ ]]; then
+  _pp=$(head -1 "${HUB_PROJECTS_DIR:-$HOME/_git/___pm/projects}/$_prj_n" 2>/dev/null | tr -d '\r[:space:]')
+  _pp="${_pp/#\~/$HOME}"
+  if [ -n "$_pp" ] && [ -d "$_pp" ]; then
+    _pp_real=$(cd "$_pp" 2>/dev/null && pwd -P); _cwd_real=$(pwd -P)
+    case "$_cwd_real/" in
+      "$_pp_real/"*) ;;
+      *)
+        printf '%s\tbot=%s\tcur_sid=%s\tcwd=%s\texpect_cwd=%s\twarn=cwd-mismatch\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$FBOT_ID" \
+          "${CLAUDE_CODE_SESSION_ID:-}" "$PWD" "$_pp" >> "${FBOT_BIND_REJECT_LOG:-$CLAUDE_DIR/data/fbot/bind-reject.log}" 2>/dev/null
+        ctx="$ctx
+
+> ⚠️ warn=cwd-mismatch — 이 세션 cwd($PWD)가 prj${_prj_n} 경로($_pp)와 다르다. 정당한 차이(하위 repo)가 아니면 FBOT_ID 가 타 세션에서 샌 것일 수 있다 — 사람 세션이면 결속을 풀고 보고하라 (prj3#Issue1326)"
+        ;;
+    esac
+  fi
+fi
 
 ctx_head="$ctx"
 [ -n "$sec_replies" ] && ctx_head="$ctx
 
 $sec_replies" && ctx="$ctx_head"
+[ -n "$sec_decisions" ] && ctx_head="$ctx_head
+
+$sec_decisions" && ctx="$ctx_head"
 [ -n "$sec_stale" ] && ctx="$ctx
 
 $sec_stale"
@@ -378,29 +506,32 @@ done
 
 # --- 상한 (prj3#Issue931) ------------------------------------------------------
 # Claude Code 는 훅 주입 문자열이 10,000자를 넘으면 파일 + 앞 2,000자 미리보기로 바꾼다 — 실은 전문이 다시 포인터가 된다.
-#   출근 몫 상한 FBOT_CHECKIN_CTX_MAX(기본 8,000 — 형제 SessionStart 훅 몫을 남긴다). 전문 절이 있을 때만 잰다(종전 출근은
-#   그대로). 넘치면 인박스 → kv → 매뉴얼 순으로 빼고 조회 안내를 남긴다 — topic 우선. 글자 수는 python 으로 잰다(bash
+#   출근 몫 상한 FBOT_CHECKIN_CTX_MAX(기본 8,000 — 형제 SessionStart 훅 몫을 남긴다). 항상 잰다(prj3#Issue1171 — brief 없는 몸체는
+#   종전에 상한 밖이라 kv 큰 총괄이 136K자가 돼 맨 끝 인박스 절째 미리보기로 바뀌었다). 넘치면 brief 가 있을 땐 인박스 → kv → 매뉴얼 순,
+#   없을 땐 인박스를 마지막에 두고 빼고 조회 안내를 남긴다 — topic 우선. 글자 수는 python 으로 잰다(bash
 #   `${#var}` 는 로캘이 C 면 바이트를 센다). 실패하면 자르지 않은 글 그대로(fail-open).
-if [ -n "$brief" ]; then
-  _fit=$(HEAD="$ctx_head" S1="$sec_manual" S2="$sec_kv" S3="$sec_inbox" S4="$sec_cheat" MAX="${FBOT_CHECKIN_CTX_MAX:-8000}" \
-         BOT="$FBOT_ID" ROLE="$role" DBP="$DB" python3 -c '
+_fit_order="2,1,3,0"          # brief(배분 지시 전문)가 있으면 topic 이 이긴다 — 인박스 → kv → 치트시트 → 매뉴얼 순으로 뺀다
+[ -z "$brief" ] && _fit_order="1,3,0,2"   # brief 없는 몸체(인박스 기상)는 인박스가 핵심 — kv → 치트시트 → 매뉴얼 → 인박스 순
+_fit=$(HEAD="$ctx_head" ORDER="$_fit_order" S1="$sec_manual" S2="$sec_kv" S3="$sec_inbox" S4="$sec_cheat" MAX="${FBOT_CHECKIN_CTX_MAX:-8000}" \
+       BOT="$FBOT_ID" ROLE="$role" DBP="$DB" HG="$HOOKS_GUIDE" python3 -c '
 import os
 mx = int(os.environ.get("MAX") or 8000)
 head = os.environ.get("HEAD", "")
 secs = [os.environ.get(k, "") for k in ("S1", "S2", "S3", "S4")]
 bot, role, dbp = os.environ.get("BOT", ""), os.environ.get("ROLE", ""), os.environ.get("DBP", "")
-hint = ["작업 매뉴얼 — `python3 ~/.claude/hooks/fbot-manual-review.py inject --role %s`" % role,
+hg = os.environ.get("HG", "")
+hint = ["작업 매뉴얼 — `python3 %s/fbot-manual-review.py inject --role %s`" % (hg, role),
         "복원된 kv — `sqlite3 %s \"SELECT key, value FROM kv WHERE ns=%s\"`" % (dbp, chr(39) + "fbot:" + bot + chr(39)),
-        "인박스 — `python3 ~/.claude/hooks/fbot-inbox.py pending --bot-id %s`" % bot,
+        "인박스 — `python3 %s/fbot-inbox.py pending --bot-id %s`" % (hg, bot),
         "명령 치트시트 — `cat ~/.claude/data/fbot/cheatsheet-manager.md`"]
 drop = []
 def render():
     out = "\n\n".join([head] + [s for s in secs if s])
     if drop:
-        out += ("\n\n> 출근 컨텍스트 상한 %d자 — 배분 지시 전문이 우선이라 아래 절을 생략했다(prj3#Issue931). 필요하면 조회:\n" % mx
+        out += ("\n\n> 출근 컨텍스트 상한 %d자를 넘어 아래 절을 생략했다(prj3#Issue931·1171). 필요하면 조회:\n" % mx
                 + "\n".join("> - " + hint[i] for i in drop))
     return out
-for i in (2, 1, 3, 0):
+for i in [int(x) for x in (os.environ.get("ORDER") or "2,1,3,0").split(",")]:
     if len(render()) <= mx:
         break
     if secs[i]:
@@ -408,6 +539,14 @@ for i in (2, 1, 3, 0):
         drop.append(i)
 print(render()[:mx])
 ' 2>/dev/null) && [ -n "$_fit" ] && ctx="$_fit"
+
+# prj3#Issue1171 — 느린 출근 기록. SessionStart dispatch 훅 상한은 10초(settings.json) — 넘으면 출근이 절 출력 전에 끊기고 fail-soft 라
+#   흔적이 없다(동시 기동 몸체 3/4 의 state 이벤트 누락 실측). 임계(기본 5초, FBOT_CHECKIN_SLOW_SECS) 이상 걸린 출근만 1줄 남긴다 —
+#   평소엔 쓰지 않아 파일이 불지 않는다. 초 단위(bash 3.2 에는 EPOCHREALTIME 이 없다)라 임계 이하는 못 본다.
+_el=$(( $(date +%s) - ${_t0:-0} ))
+if [ "$_el" -ge "${FBOT_CHECKIN_SLOW_SECS:-5}" ] 2>/dev/null; then
+  printf '%s\tbot=%s\telapsed_s=%s\tctx_chars=%s\tbrief=%s\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$FBOT_ID" "$_el" \
+    "$(printf '%s' "$ctx" | wc -m | tr -d ' ')" "${brief:+1}" >> "${FBOT_CHECKIN_SLOW_LOG:-$CLAUDE_DIR/data/fbot/checkin-slow.log}" 2>/dev/null
 fi
 
 out=$(CTX="$ctx" jq -n --arg ev SessionStart \

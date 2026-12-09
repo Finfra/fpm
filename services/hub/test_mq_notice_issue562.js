@@ -15,11 +15,16 @@
 //     ⑤ 전제: prj3 policy `handoff_no_followup_actions` 에 acked_done 포함 (policy 부재 시 skip)
 //
 //   실행: node plugins/fpm-core/services/hub/test_mq_notice_issue562.js [url]
-//         (기본 http://127.0.0.1:9876/mq — hub 가 떠 있어야 한다)
+//         (기본값 없음 — FPM_HUB_BASE 또는 URL 인자, 운영 hub 무접촉)
 //   종료: 0=전건 통과 · 1=판정 실패 · 2=페이지·스크립트 취득 실패
 'use strict';
 const vm = require('vm');
-const URL_ = process.argv[2] || 'http://127.0.0.1:9876/mq';
+// FPM_HUB_BASE — 재생목록 러너가 띄운 격리 hub(prj1#Issue662)
+const URL_ = process.argv[2] || (process.env.FPM_HUB_BASE ? process.env.FPM_HUB_BASE.replace(/\/$/, '') + '/mq' : '');
+if (!URL_) {   // 운영 hub(9876) 기본값을 두지 않는다 — 격리 강제(prj1#Issue663_9)
+  console.error('FPM_HUB_BASE 미설정 — 격리 hub 가 필요하다(운영 hub 무접촉). bash tdd/run-playlist.sh --only <id> 또는 URL 인자');
+  process.exit(2);
+}
 
 const FIX = [
   { id:'N-1', status:'done_unacked', type:'alert',     _bucket:'open', message:'통지',     result:null },
@@ -118,7 +123,8 @@ function sandbox(sent, confirms, alerts){
     `③ 예약 행 액션 = ${JSON.stringify(db)} (기대: confirm·snooze·dismiss 유지)`);
 
   // ④ 범례
-  const note = (html.match(/<div class="note" id="note">([\s\S]*?)<\/div>/) || [,''])[1];
+  // Issue702: 범례는 접힌 «버튼 설명»(<details>) 으로 바뀌었다 — 내용 계약은 같다
+  const note = (html.match(/<(?:div|details) class="note" id="note">([\s\S]*?)<\/(?:div|details)>/) || [,''])[1];
   check(note && !/버림/.test(note) && /확인<\/b>=[^·]*acked_done/.test(note),
     '④ 범례에 «버림» 이 없고 확인=acked_done 으로 적힌다');
 

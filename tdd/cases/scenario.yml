@@ -1,0 +1,67 @@
+# 3 OS 사용자 시나리오 (Issue663_9 ④) — 기능 × OS 매트릭스(data/os-matrix.yml)의 ❓ 칸을 채우는 근거
+#
+# 재생목록(tdd/playlist.md)은 저작 머신(macOS)에서만 돈다. 그래서 그 행이 근거인 기능은 Linux·Windows 칸이 영구히 ❓ 였다.
+#   여기 케이스는 같은 테스트를 **소비자 머신에서도 도는 기본 경로**(run-tdd.sh core → 플랫폼 → scenario → deploy)에 올린다.
+#   새 검사를 만들지 않는다 — 이미 있는 순수 python 테스트(hub 기동·tmux 불필요)를 3 OS 에서 돌리는 얇은 래퍼다.
+# 판정: 각 테스트가 «결과: PASS N / FAIL 0» 류 끝 줄과 rc 0 을 낸다 — expect 는 rc 로 본다.
+
+cases:
+  - id: scn-fbot-map
+    desc: 핀봇 결속·도착(spawn arrived)·해제(released) 화면 모델이 이 OS 에서 판정된다
+    why: |
+      os-matrix fbot-bind·fbot-body — 재생목록 fbot-spawn-arrived·fbot-spawn-released 행(mac 전용)을 3 OS 로 올린다.
+      Windows 는 tmux 대신 ptyhost(conpty) 경로가 따로 있어 이 케이스는 화면 계약만 본다.
+    run: python3 "$REPO_DIR/plugins/fpm-core/services/hub/test_fbot_map_issue402.py" >/dev/null 2>&1 && echo ok
+    expect: contains:ok
+
+  - id: scn-prj-send-request
+    desc: 핀봇 요청 보내기 — 적재·공석 비활성이 이 OS 에서 판정된다
+    why: os-matrix fbot-dispatch — 재생목록 prj-send-request 행(mac 전용)을 3 OS 로 올린다.
+    run: python3 "$REPO_DIR/plugins/fpm-core/services/hub/test_prj_send_issue658.py" >/dev/null 2>&1 && echo ok
+    expect: contains:ok
+
+  - id: scn-fbot-question
+    desc: 핀봇 질문 회수(집계·페이로드)가 이 OS 에서 판정된다
+    why: os-matrix fbot-dispatch — 재생목록 fbot-question-answer 행(mac 전용)을 3 OS 로 올린다.
+    run: python3 "$REPO_DIR/plugins/fpm-core/services/hub/test_fbot_question_issue561.py" >/dev/null 2>&1 && echo ok
+    expect: contains:ok
+
+  - id: scn-projects-sync
+    desc: Projects.md → projects/ 인덱스 반영(JSONC peacock 포함)이 이 OS 에서 돈다
+    why: os-matrix projects-sync — 재생목록 projects-sync-jsonc 행(mac 전용)을 3 OS 로 올린다.
+    run: python3 "$REPO_DIR/scripts/test_projects_sync_jsonc.py" >/dev/null 2>&1 && echo ok
+    expect: contains:ok
+
+  # ── 0.8.4 이벤트·발행·채널·구독·회의 (Issue732 ④) ─────────────────────
+  #   토픽 구독 탭은 소비자 hub 가 실제로 뜨는 경로(clone 의 services/hub — fpm-consumer-propagate-payload.sh)로 돈다.
+  #   plugins/fpm-core/services/hub 로 부르면 hub_core.HUB_REPO_ROOT 가 번들 루트가 되어 repo 동거본 엔진(mcp/aoa-mq)을 못 본다
+  #   — 소비자 ~/.claude 엔 mcp/ 가 없으므로 그 경로는 소비자 배치를 재현하지 못한다(Issue732 ②).
+  - id: scn-topics-ui
+    desc: hub 📡 토픽 구독 탭 — 엔진 목록·감사·prj 엣지·log·notify 쓰기·act·dispatch 거부가 이 OS 에서 판정된다
+    why: |
+      os-matrix mq-topic — 재생목록 topics-ui-server 행(mac 전용)을 3 OS 로 올린다. 엔진은 prj3 aoa-topic.py 실물 —
+      소비자는 repo 동거본(mcp/aoa-mq, 번들 재동기 사본)을 찾고 등록부는 hub 큐 폴더로 간다(Issue732 ②).
+    run: python3 "$REPO_DIR/services/hub/test_topics_ui_issue726.py" >/dev/null 2>&1 && echo ok
+    expect: contains:ok
+
+  - id: scn-job-subscribe
+    desc: /mq 잡·루틴 결과 구독자(subscribe) 해석·라벨·문서 뷰가 이 OS 에서 판정된다
+    why: os-matrix mq-job-subscribe — 재생목록 job-subscribe-server 행(mac 전용)을 3 OS 로 올린다. 실 aoa-mq-lib 이 없는 머신은 그 단언만 건너뛴다.
+    run: python3 "$REPO_DIR/plugins/fpm-core/services/hub/test_job_subscribe_issue704.py" >/dev/null 2>&1 && echo ok
+    expect: contains:ok
+
+  - id: scn-fbot-meeting
+    desc: 핀봇 지도 v2 가 회의 이벤트(fbot_event type=meeting)를 받아 활동·화면에 싣는 계약이 이 OS 에서 판정된다
+    why: |
+      os-matrix fbot-meeting — 재생목록 fbot-map-meeting 행(mac 전용)을 3 OS 로 올린다. 화면 판정은 node 로 JS 를 돌리므로
+      node 가 없는 머신은 skip(검사 안 함 — PASS 로 세지 않는다)로 신고한다.
+    run: |
+      command -v node >/dev/null 2>&1 || { echo "skip(node 미설치 — 화면 판정 JS 실행 불가)"; exit 0; }
+      python3 "$REPO_DIR/plugins/fpm-core/services/hub/test_fbot_map_meeting_issue729.py" >/dev/null 2>&1 && echo ok
+    expect: contains:ok
+
+  - id: scn-cloud-routines
+    desc: hub 스케줄 탭 «☁️ Cloud 루틴» 읽기 전용 구획 모델이 이 OS 에서 판정된다
+    why: os-matrix schedule-cloud — 재생목록 hub-cloud-routines-pane 행(mac 전용)을 3 OS 로 올린다.
+    run: python3 "$REPO_DIR/plugins/fpm-core/services/hub/test_cloud_routines_issue725.py" >/dev/null 2>&1 && echo ok
+    expect: contains:ok

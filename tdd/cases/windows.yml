@@ -16,7 +16,10 @@ cases:
     why: |
       Git Bash 는 coreutils 를 동봉해 `date -d` 가 되지만 BSD `-j` 는 안 된다.
       core.yml 의 date-parse-iso 가 fallback 으로 통과하는지 함께 본다.
-    run: date -d '2026-01-02T03:04:05' +%s
+      Windows POSIX 레이어 전용 판정 — 다른 OS 에선 skip(Issue783 B10, linux.yml gnu-date-native 와 같은 이유).
+    run: |
+      case "$(uname -s)" in MINGW*|MSYS*|CYGWIN*) ;; *) echo "skip(Windows 전용 — 이 머신 $(uname -s))"; exit 0 ;; esac
+      date -d '2026-01-02T03:04:05' +%s
     expect: nonzero-epoch
 
   - id: path-separator
@@ -121,3 +124,30 @@ cases:
       [ "$n" = "0" ] && echo ok || { echo "충돌 ${n}건:"; \
         git -C "$REPO_DIR" ls-files | tr 'A-Z' 'a-z' | sort | uniq -d | head -5; }
     expect: contains:ok
+
+  - id: scn-cdf-split-win
+    desc: FPM_RUNNER=pty 에서 cdf 분할(_fpm_split_pane)이 ptyhost(conpty) 창을 실제로 만들고 지정 디렉토리에서 명령을 실행한다
+    why: |
+      Issue663_9 ④ 사용자 시나리오 — os-matrix cdf-split 의 Windows 칸. Windows 는 tmux.exe 가 PATH 에 있어도 쓸 수 없어
+      FPM_RUNNER=pty 단독으로 ptyhost 로 가야 한다(prj1#Issue663_7 의 수동 실측을 자동 근거로 올린다).
+      scripts/test_cdf_ptyhost_issue663.sh 는 ptyhost 를 스텁으로 바꿔 분기만 본다 — 이쪽은 실물 conpty 로 끝까지 간다.
+    run: bash "$REPO_DIR/tdd/lib/scenario-cdf-split-pty.sh" 2>&1 | tail -1
+    expect: contains:ok:scn-cdf-split-win
+
+  - id: scn-board-win
+    desc: board supervisor + 큐 1건이 BOARD_PANE_MODE 우회 없이 FPM_RUNNER=pty 만으로 conpty worker 를 띄워 state done 으로 완주한다
+    why: |
+      Issue663_9 ④ — os-matrix board-runner 의 Windows 칸. tmux 소켓 기반 scn-board-{macos,linux} 는 Windows 에서 돌지 않는다.
+      Windows 에서는 tmux.exe 가 PATH 에 있어도 supervisor 가 tmux 로 가면 «worker pane 생성 실패» 가 영구 반복된다(prj3#Issue1215).
+      worker 는 합성(fake-worker.sh) — 실 claude TUI 판정은 이 케이스 밖. hub 스텁·ptyhost 디렉토리·임시 루트는 전부 격리.
+    run: bash "$REPO_DIR/tdd/lib/scenario-board-pty.sh" 2>&1 | tail -1
+    expect: contains:ok:scn-board-win
+
+  - id: scn-fbot-body-win
+    desc: ptyhost(conpty) 로 뜬 몸체 창을 fbot-state.pty_presence 가 살아 있으면 present·없으면 absent·형식 위반이면 unknown·닫으면 absent 로 읽는다
+    why: |
+      Issue663_9 ④ — os-matrix fbot-body 의 Windows 칸. Windows 는 shebang 을 해석하지 않아 ptyhost.sh 를 직접 exec 하면 OSError 가 되고,
+      창이 살아 있어도 unknown 으로 고정돼 몸체 생사 판정이 불가했다(prj3#Issue1219, 수정 a8efa13a — bash 인터프리터 명시, hooks/lib/bash-resolve.py).
+      Git Bash 가 아닌 WSL 런처가 PATH 첫 bash 일 수 있어 shutil.which 가 아니라 단일 지점 해석을 쓴다. 이 케이스는 그 판정을 실물 conpty 창으로 끝까지 본다.
+    run: bash "$REPO_DIR/tdd/lib/scenario-fbot-body-pty.sh" 2>&1 | tail -1
+    expect: contains:ok:scn-fbot-body-win

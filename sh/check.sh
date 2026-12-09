@@ -49,6 +49,7 @@ source "$MANIFEST"
 BASEPATH_FILE="$HOME/$FPM_BASEPATH_REL_HOME"
 FUNC_FILE="$REPO_DIR/$FPM_BOOTSTRAP_REL_REPO"
 MARKER="$FPM_MARKER"
+MARKER_END="$FPM_MARKER_END"
 # FPM_MKT_NAME / FPM_PLUGIN_NAME / FPM_ORG_FILES / FPM_SCAFFOLD_INDEXES 는 매니페스트가 제공
 
 # ── 인자 ──────────────────────────────────────────────────────
@@ -113,6 +114,13 @@ for RC in "$HOME/.zshrc" "$HOME/.bashrc"; do
             ok "$name: fpm 블록 + FPM_BASE=$REPO_DIR"
         else
             warn "$name: fpm 블록 있으나 FPM_BASE='$rc_base' ≠ repo($REPO_DIR)"
+        fi
+        # 번들 bin PATH 줄 (Issue692 P4 c) — fpm-do 직접 호출용. 없으면 경고만(플러그인 슬래시 경로는 PATH 불요 — 설치 재실행으로 보강)
+        #   ⚠️ 위 FPM_BASE 판정 식은 'export FPM_BASE=' 만 잡으므로 이 줄(`export PATH=…$FPM_BASE…`)과 충돌하지 않는다
+        if sed -n "\|$MARKER|,\|$MARKER_END|p" "$RC" 2>/dev/null | grep -qF "plugins/fpm-core/bin"; then
+            ok "$name: 번들 bin PATH 줄 (fpm-do)"
+        else
+            warn "$name: fpm 블록에 번들 bin PATH 줄 없음 — sh/install.sh 재실행(멱등)으로 보강"
         fi
     fi
 done
@@ -417,6 +425,15 @@ if [[ -f "$REPO_DIR/sh/fpm_editors.sh" ]]; then
     _ed_list=$(grep -E '^[[:space:]]*enabled_editors[[:space:]]*:' "$REPO_DIR/data/editor.yml" 2>/dev/null \
         | LC_ALL=C sed -E 's/^[^:]*:[[:space:]]*//; s/[[:space:]]*#.*$//' | tr ',' ' ')   # Issue456: ko 로케일에서 [[:space:]] 클래스가 주석을 못 걷어 한글 낱말을 에디터로 오인(fg1 실측 WARN 13)
     for _ed in ${_ed_list:-vscode}; do
+        # Issue762_5: orca 는 에디터 CLI 가 아니라 표장 투영 대상 — 앱 번들 유무만 본다(판 가드는 sync 가)
+        if [[ "$_ed" == orca ]]; then
+            if [[ -x "${FPM_ORCA_APP:-/Applications/Orca.app}/Contents/MacOS/Orca" ]]; then
+                ok "표장 투영 대상 Orca 앱 있음"
+            else
+                warn "enabled_editors 에 orca 가 있으나 Orca 앱 없음 — 표장 투영은 건너뜀(환경 의존)"
+            fi
+            continue
+        fi
         if ( export FPM_BASE="$REPO_DIR"; . "$REPO_DIR/sh/fpm_editors.sh" >/dev/null 2>&1; _fpm_editor_bin "$_ed" >/dev/null 2>&1 ); then
             ok "에디터 CLI 해석: $_ed"
         else
@@ -724,9 +741,11 @@ printf '\n\033[1m[15] 크로스플랫폼 이식성\033[0m\n'
 _xp_bad=0
 while IFS= read -r _f; do
     [[ -f "$_f" ]] || continue
-    _bsd=$(grep -cE 'date -j|date -v|DATE" -j|DATE" -v' "$_f" 2>/dev/null || echo 0)
+    # ⚠️ `grep -c … || echo 0` 금지 — 0 매치에서 grep 이 "0" 을 찍고 rc 1 이라 echo 가 또 찍어 "0\n0" 이 되고,
+    #    아래 산술 비교가 오류로 거짓이 되어 위반이 PASS 로 둔갑한다(Issue668). 빈값만 기본값 처리한다.
+    _bsd=$(grep -cE 'date -j|date -v|DATE" -j|DATE" -v' "$_f" 2>/dev/null); _bsd=${_bsd:-0}
     [[ "$_bsd" -eq 0 ]] && continue
-    _gnu=$(grep -cE 'date -d|DATE" -d' "$_f" 2>/dev/null || echo 0)
+    _gnu=$(grep -cE 'date( [^|;&]*)? -d |DATE" -d' "$_f" 2>/dev/null); _gnu=${_gnu:-0}
     if [[ "$_gnu" -eq 0 ]]; then
         fail "BSD 전용 date 에 GNU fallback 없음: ${_f#$REPO_DIR/} — Linux 에서 실패하고 그 실패가 0/빈값으로 둔갑한다"
         _xp_bad=$((_xp_bad+1))

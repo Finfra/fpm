@@ -1,0 +1,378 @@
+{
+ "schema": "fbot-review/1",
+ "generated": 1793280877,
+ "seq": 1793280577,
+ "stale": false,
+ "degraded": [],
+ "error": null,
+ "job": {
+  "job_id": "fbotdisp-1793273000-a1c9e2d4",
+  "issue_ref": "prj1#Issue663_11_2",
+  "title": "fbot-map 서브 엔드포인트 4종·ETag/304·seq·degraded 부분 실패",
+  "src": "fbot-lead-pm",
+  "src_title": "pm 팀장핀봇",
+  "dst": "fbot-developer-issue588",
+  "dst_title": "pm developer 워커",
+  "dst_role": "developer",
+  "prj": "1",
+  "dispatched_ts": 1793275465,
+  "done_ts": 1793278585,
+  "status": "deferred",
+  "report": {
+   "text": "서브 엔드포인트 4종(bot·flow·ledger·org)을 v1 에서 파생하는 순수 함수로 추가, ETag/304·seq·degraded 부분 실패, 원장 조회 서버 상한 3초(초과 시 마지막 캐시본 + stale). 회귀 playlist 121 red(build_bot 부재) → 136/136, 변이 4종 red.",
+   "source": "defer",
+   "ts": 1793278585
+  }
+ },
+ "isolation": {
+  "kind": "worktree",
+  "engine": "claude-w",
+  "path_hint": "…/___pm/.claude/worktrees/fbot-developer-issue588",
+  "branch": "worktree-fbot-developer-issue588",
+  "base_branch": "release/0.8.3",
+  "base_sha": "1c4597d2",
+  "head_sha": "1b122cf5",
+  "commits": 1,
+  "created_ts": 1793275525,
+  "exists": true
+ },
+ "review": {
+  "state": "ready",
+  "authority": "lead",
+  "authority_reason": "되돌릴 수 있는 병합(release 브랜치) · H 분류 없음 → 팀장 전결 범위(C)",
+  "h_class": null,
+  "decided": null
+ },
+ "stats": {
+  "files": 6,
+  "add": 1057,
+  "del": 34,
+  "by_kind": {
+   "code": {
+    "files": 2,
+    "add": 601,
+    "del": 29
+   },
+   "test": {
+    "files": 2,
+    "add": 441,
+    "del": 0
+   },
+   "ledger": {
+    "files": 1,
+    "add": 9,
+    "del": 0
+   },
+   "generated": {
+    "files": 1,
+    "add": 6,
+    "del": 5
+   }
+  }
+ },
+ "scope": {
+  "verdict": "ok",
+  "basis": "issue_spec",
+  "out_of_scope": 0,
+  "exempt": {
+   "ledger": 1,
+   "generated": 1,
+   "convention": 1
+  }
+ },
+ "files": [
+  {
+   "path": "plugins/fpm-core/services/hub/fbot_map_v2.py",
+   "status": "M",
+   "old_path": null,
+   "add": 451,
+   "del": 18,
+   "binary": false,
+   "kind": "code",
+   "in_scope": true,
+   "scope_reason": "명세 ①③ 명시",
+   "generated": false,
+   "collapsed": false,
+   "apply": "git",
+   "conflict": false,
+   "symbols": [
+    "_bots_active",
+    "_teams",
+    "_activity",
+    "build",
+    "validate"
+   ]
+  },
+  {
+   "path": "plugins/fpm-core/services/hub/server.py",
+   "status": "M",
+   "old_path": null,
+   "add": 150,
+   "del": 11,
+   "binary": false,
+   "kind": "code",
+   "in_scope": true,
+   "scope_reason": "명세 ①③ 명시",
+   "generated": false,
+   "collapsed": false,
+   "apply": "git",
+   "conflict": false,
+   "symbols": [
+    "_fbot_board_payload",
+    "_fbot_map_json_payload",
+    "Handler",
+    "_fbot_v1_worker",
+    "_fbot_v1_bounded"
+   ]
+  },
+  {
+   "path": "plugins/fpm-core/services/hub/test_fbot_map_sub_issue663_11_2.py",
+   "status": "A",
+   "old_path": null,
+   "add": 440,
+   "del": 0,
+   "binary": false,
+   "kind": "test",
+   "in_scope": true,
+   "scope_reason": "명세 검증 절 명시",
+   "generated": false,
+   "collapsed": false,
+   "apply": "git",
+   "conflict": false,
+   "symbols": [
+    "check",
+    "drow",
+    "make_v1_sub",
+    "walk_keys",
+    "kb"
+   ]
+  },
+  {
+   "path": "tdd/playlist.md",
+   "status": "M",
+   "old_path": null,
+   "add": 1,
+   "del": 0,
+   "binary": false,
+   "kind": "test",
+   "in_scope": true,
+   "scope_reason": "TDD 등록부 관례",
+   "generated": false,
+   "collapsed": false,
+   "apply": "git",
+   "conflict": false,
+   "symbols": []
+  },
+  {
+   "path": "Issue.md",
+   "status": "M",
+   "old_path": null,
+   "add": 9,
+   "del": 0,
+   "binary": false,
+   "kind": "ledger",
+   "in_scope": true,
+   "scope_reason": "장부 — 승인이 반영",
+   "generated": false,
+   "collapsed": true,
+   "apply": "issue-tx",
+   "conflict": false,
+   "symbols": []
+  },
+  {
+   "path": "plugins/fpm-core/.fpm-integrity.json",
+   "status": "M",
+   "old_path": null,
+   "add": 6,
+   "del": 5,
+   "binary": false,
+   "kind": "generated",
+   "in_scope": true,
+   "scope_reason": "자동 생성 — 병합 뒤 재생성",
+   "generated": true,
+   "collapsed": true,
+   "apply": "git",
+   "conflict": false,
+   "symbols": []
+  }
+ ],
+ "tests": {
+  "command": "bash tdd/run-tdd.sh --changed",
+  "ran_at": 1793280517,
+  "tested_sha": "1b122cf5",
+  "head_sha": "1b122cf5",
+  "verdict": "pass",
+  "total": 8,
+  "pass": 8,
+  "fail": 0,
+  "skip": 0,
+  "partial": 0,
+  "new": 1,
+  "regression": 7,
+  "evidence": [
+   "playlist 121 red(build_bot 부재) → green 136/136",
+   "변이 4종(묶음 확장·ETag 휘발 필드·구획 격리·stale 캐시) red 확인"
+  ],
+  "rows": [
+   {
+    "id": "121",
+    "name": "fbot-map-sub-endpoints",
+    "kind": "new",
+    "result": "pass",
+    "ms": 41200,
+    "note": "136/136",
+    "red_first": "observed",
+    "red_note": "build_bot 부재로 red 확인 뒤 구현",
+    "fail_excerpt": null
+   },
+   {
+    "id": "119",
+    "name": "fbot-map-v2-contract",
+    "kind": "regression",
+    "result": "pass",
+    "ms": 9800,
+    "note": "87/87",
+    "red_first": "n_a",
+    "red_note": null,
+    "fail_excerpt": null
+   },
+   {
+    "id": "115",
+    "name": "ui-smoke",
+    "kind": "regression",
+    "result": "pass",
+    "ms": 22400,
+    "note": "격리 hub 200 · 스크립트 예외 0",
+    "red_first": "n_a",
+    "red_note": null,
+    "fail_excerpt": null
+   },
+   {
+    "id": "86",
+    "name": "fbot-prj-alnum",
+    "kind": "regression",
+    "result": "pass",
+    "ms": 6100,
+    "note": "영숫자 prj id",
+    "red_first": "n_a",
+    "red_note": null,
+    "fail_excerpt": null
+   },
+   {
+    "id": "65",
+    "name": "hub-fbot-cascade",
+    "kind": "regression",
+    "result": "pass",
+    "ms": 5300,
+    "note": "판정 단일 지점",
+    "red_first": "n_a",
+    "red_note": null,
+    "fail_excerpt": null
+   },
+   {
+    "id": "20",
+    "name": "hub-fbot-org-snapshot",
+    "kind": "regression",
+    "result": "pass",
+    "ms": 7700,
+    "note": "single-flight·SWR",
+    "red_first": "n_a",
+    "red_note": null,
+    "fail_excerpt": null
+   },
+   {
+    "id": "88",
+    "name": "fbot-auto-wake",
+    "kind": "regression",
+    "result": "pass",
+    "ms": 3900,
+    "note": "auto_wake 분류",
+    "red_first": "n_a",
+    "red_note": null,
+    "fail_excerpt": null
+   },
+   {
+    "id": "82",
+    "name": "fbot-spawn-arrived",
+    "kind": "regression",
+    "result": "pass",
+    "ms": 2600,
+    "note": "스폰 유예",
+    "red_first": "n_a",
+    "red_note": null,
+    "fail_excerpt": null
+   }
+  ]
+ },
+ "merge": {
+  "target": "release/0.8.3",
+  "method": "squash",
+  "target_head_sha": "1c4597d2",
+  "behind": 0,
+  "verdict": "clean",
+  "conflicts": [],
+  "worktree_overlap": [],
+  "regen": [
+   ".fpm-integrity.json"
+  ],
+  "ledger_apply": [
+   "Issue.md"
+  ],
+  "checked_at": 1793280837
+ },
+ "issue": {
+  "ref": "prj1#Issue663_11_2",
+  "prj": "1",
+  "id": "663_11_2",
+  "title": "fbot-map 서브 엔드포인트 4종·ETag/304·seq·degraded 부분 실패",
+  "section": "🚧 진행중",
+  "parent": {
+   "ref": "prj1#Issue663_11",
+   "open_children": [
+    "663_11_3",
+    "663_11_4"
+   ]
+  },
+  "close_plan": {
+   "move_to": "✅ 완료",
+   "record_hash": true,
+   "tool": "issue-tx.py move",
+   "closes_parent": false
+  },
+  "spec_files": [
+   "plugins/fpm-core/services/hub/fbot_map_v2.py",
+   "plugins/fpm-core/services/hub/server.py",
+   "plugins/fpm-core/services/hub/test_fbot_map_sub_issue663_11_2.py"
+  ]
+ },
+ "actions": [
+  {
+   "id": "approve",
+   "enabled": true,
+   "reason": null,
+   "requires_ack": [],
+   "needs_note": false
+  },
+  {
+   "id": "reassign",
+   "enabled": true,
+   "reason": null,
+   "requires_ack": [],
+   "needs_note": true
+  },
+  {
+   "id": "reject",
+   "enabled": true,
+   "reason": null,
+   "requires_ack": [],
+   "needs_note": true
+  }
+ ],
+ "verdict": {
+  "tests": "pass",
+  "merge": "clean",
+  "scope": "ok",
+  "can_approve": true,
+  "blockers": []
+ }
+}

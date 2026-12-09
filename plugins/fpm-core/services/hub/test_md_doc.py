@@ -14,9 +14,36 @@ from urllib.parse import urlparse, quote
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import server  # noqa: E402
 import md_shell  # noqa: E402
+import open_handlers  # noqa: E402
 
 PASS = 0
 FAIL = 0
+
+# Issue770: Windows 의 os.path.expanduser("~") 는 HOME 이 아니라 USERPROFILE 을 읽는다(3.8+) — 가짜 홈을 심는 테스트는
+#   둘 다 맞춰야 서버(expanduser)가 같은 홈을 본다. POSIX 는 HOME 만 만진다(무변경)
+_ORIG_USERPROFILE = os.environ.get("USERPROFILE")
+
+
+def _set_home(path):
+    os.environ["HOME"] = path
+    if os.name == "nt":
+        os.environ["USERPROFILE"] = path
+
+
+def _restore_home(orig):
+    os.environ["HOME"] = orig
+    if os.name == "nt" and _ORIG_USERPROFILE is not None:
+        os.environ["USERPROFILE"] = _ORIG_USERPROFILE
+
+
+def _pop_home():
+    os.environ.pop("HOME", None)
+    if os.name == "nt":
+        if _ORIG_USERPROFILE is None:
+            os.environ.pop("USERPROFILE", None)
+        else:
+            os.environ["USERPROFILE"] = _ORIG_USERPROFILE
+
 
 
 def check(name, cond):
@@ -27,6 +54,15 @@ def check(name, cond):
     else:
         FAIL += 1
         print(f"  FAIL {name}")
+
+
+def pcheck_md(name, cond):
+    """md 링크 경로 계산(서버 `_md_openable_targets` ↔ 클라 md_shell `localHref`)은 `/` 로 시작하는 POSIX 절대경로 전제다 —
+    Windows 드라이브 경로(`C:\\…`)로의 확장은 서버·클라 한 쌍의 설계 변경이라 이 이슈 범위 밖(Issue770 후속). Windows 는 skip 표기"""
+    if os.name == "nt":
+        print(f"  skip {name} — Windows 드라이브 경로 미지원(서버·클라 한 쌍 · Issue770 후속)")
+    else:
+        check(name, cond)
 
 
 # --- 파일명 패턴 게이트 (_htm_output_stem / _HTM_DOC_PATH_RE) ---
@@ -304,7 +340,7 @@ os.symlink(OUT_MD, A_LINK)
 
 _orig_dirs, _orig_home = server._registered_project_dirs, os.environ.get("HOME")
 server._registered_project_dirs = lambda: [PRJ_A, HOME_X]
-os.environ["HOME"] = HOME_X
+_set_home(HOME_X)
 try:
     def _reg_snapshot():
         return (open(server.HTM_REGISTRY).read(), open(server.HTM_CLEARED).read())
@@ -371,9 +407,199 @@ try:
 finally:
     server._registered_project_dirs = _orig_dirs
     if _orig_home is None:
-        os.environ.pop("HOME", None)
+        _pop_home()
     else:
-        os.environ["HOME"] = _orig_home
+        _restore_home(_orig_home)
+
+# --- Issue721: 로컬 링크 정규화의 서버 몫 + 프로젝트 밖 상대 이미지(F) ---
+#   클라(RENDER_JS walkTokens)는 test_md_links_issue721.js 가 본다. 여기는 ① 서버가 셸에 싣는
+#   재료(home·열 수 있는 .md 목록) ② /htm-res rel 의 $HOME jail(abs 모드와 같은 등급) ③ self IP.
+F721 = os.path.realpath(os.path.join(TMP, "f721"))
+HOME_F = os.path.join(F721, "home")
+PRJ_F = os.path.join(HOME_F, "_git", "__all", "social")
+COMMON_F = os.path.join(HOME_F, "_git", "___common", "_rsc")
+for _d in (os.path.join(PRJ_F, "_doc_work", "report"), os.path.join(PRJ_F, "_doc_work", "plan"), COMMON_F):
+    os.makedirs(_d)
+F_DOC = os.path.join(PRJ_F, "_doc_work", "report", "a.md")
+F_PLAN = os.path.join(PRJ_F, "_doc_work", "plan", "p.md")
+F_ISSUE = os.path.join(PRJ_F, "Issue.md")
+F_IMG = os.path.join(COMMON_F, "hermes.png")
+F_DOT = os.path.join(COMMON_F, ".secret.png")
+F_OUT_IMG = os.path.join(F721, "outside.png")
+for _p in (F_DOC, F_PLAN, F_ISSUE):
+    open(_p, "w").write("# t\n")
+for _p in (F_IMG, F_DOT, F_OUT_IMG):
+    open(_p, "wb").write(b"\x89PNG\r\n\x1a\n")
+F_MD = ("# t\n\n[plan](../plan/p.md) [plan2](../plan/p.md#x) [iss](../../Issue.md)\n"
+        "[img](../../../../___common/_rsc/hermes.png) [ref][r1] [f](file://" + F_PLAN + ")\n"
+        "[t](~/_git/__all/social/_doc_work/plan/p.md) [w](https://ex.com/a.md)\n\n[r1]: ../plan/p.md\n")
+
+_orig_dirs, _orig_home = server._registered_project_dirs, os.environ.get("HOME")
+server._registered_project_dirs = lambda: [PRJ_F]
+_set_home(HOME_F)
+try:
+    opened = server._md_openable_targets(F_MD, F_DOC)
+    pcheck_md("721 ① 상대 .md 중 서버가 여는 경로(_doc_work)만 목록에", F_PLAN in opened)
+    check("721 ① Issue.md(_doc_work 밖)는 목록 밖 → 클라가 vscode 로", F_ISSUE not in opened)
+    check("721 ① 비 md·http 는 목록 밖", all(p.endswith(".md") and p.startswith("/") for p in opened))
+    check("721 ① 중복 없음(같은 대상 여러 표기)", len(opened) == len(set(opened)))
+
+    page = md_shell.render_md_shell(F_MD, "t", F_DOC, "N", home=HOME_F, md_open=opened)
+    pcheck_md("721 ① 셸이 md-links cfg(home·mdOpen)를 싣는다",
+          b'id="md-links"' in page and HOME_F.encode() in page.split(b'id="md-links"')[1][:2000])
+    check("721 ① hubRenderMd 에 cfg 를 넘긴다", b"window.hubRenderMd(document.getElementById('md-root'), md, docAbs, links)" in page)
+
+    r = _get_md(f"/md-doc?path={quote(F_DOC, safe='')}")
+    check("721 ① /md-doc 응답 셸에 home 주입", r._status == 200 and b'id="md-links"' in r.raw)
+    open(F_DOC, "w").write(F_MD)
+    r = _get_md(f"/md-doc?raw=1&path={quote(F_DOC, safe='')}")
+    pcheck_md("721 ① raw(라이브 인라인) 응답도 md_open·home 동봉",
+          r.json_responses and r.json_responses[0][0] == 200
+          and F_PLAN in r.json_responses[0][1].get("md_open", [])
+          and r.json_responses[0][1].get("home") == HOME_F)
+
+    def _res(rel, ip="127.0.0.1"):
+        h = _FakeHandler()
+        h.client_address = (ip, 0)
+        h._handle_htm_res(urlparse(f"/htm-res?doc={quote(F_DOC, safe='')}&rel={quote(rel, safe='')}"))
+        return h
+    r = _res("../../../../___common/_rsc/hermes.png")
+    check("721 F 프로젝트 밖·$HOME 안 상대 이미지 → 200", r._status == 200 and r.raw.startswith(b"\x89PNG"))
+    r = _res("../../../../___common/_rsc/hermes.png", ip="192.168.0.9")
+    check("721 F 같은 요청이라도 self 아닌 클라 → 403(abs 모드와 같은 등급)",
+          r.json_responses and r.json_responses[0][0] == 403)
+    server.SELF_IPS.add("100.64.0.7")
+    try:
+        r = _res("../../../../___common/_rsc/hermes.png", ip="100.64.0.7")
+        check("721 F 자기 tailscale IP(self) 클라 → 200", r._status == 200)
+        h = _FakeHandler()
+        h.client_address = ("100.64.0.7", 0)
+        h._handle_htm_res(urlparse(f"/htm-res?doc={quote(F_DOC, safe='')}&abs={quote(F_IMG, safe='')}"))
+        check("721 F abs 모드도 self IP 허용(hub 는 tailscale 호스트명으로 열린다)", h._status == 200)
+    finally:
+        server.SELF_IPS.discard("100.64.0.7")
+    r = _res("../../../../___common/_rsc/.secret.png")
+    check("721 F $HOME jail 이어도 dotfile → 403(민감 경로 게이트 유지)",
+          r.json_responses and r.json_responses[0][0] == 403)
+    r = _res("../../../../../../outside.png")
+    check("721 F $HOME 밖 rel → 403", r.json_responses and r.json_responses[0][0] == 403)
+finally:
+    server._registered_project_dirs = _orig_dirs
+    if _orig_home is None:
+        _pop_home()
+    else:
+        _restore_home(_orig_home)
+
+# --- Issue722: /open-local — 로컬 링크를 소속 프로젝트 VSCode 창에서 연다 ---
+#   종전 `vscode://file<폴더>` 는 VSCode 가 항상 새 창을 띄웠다. 서버가 프로젝트 창을 먼저 보장(전면화)한 뒤
+#   파일은 그 창에서 열고, 폴더는 그 창만 전면화한다. 응답 204 → 브라우저는 문서 페이지에 머문다.
+O722 = os.path.realpath(os.path.join(TMP, "o722"))
+HOME_O = os.path.join(O722, "home")
+PRJ_O = os.path.join(HOME_O, "_git", "proj")
+SUB_O = os.path.join(PRJ_O, "src", "sub")
+os.makedirs(SUB_O)
+FILE_O = os.path.join(PRJ_O, "src", "a.ts")
+LOOSE_DIR = os.path.join(HOME_O, "loose")
+os.makedirs(LOOSE_DIR)
+LOOSE_FILE = os.path.join(LOOSE_DIR, "b.txt")
+OUT_FILE = os.path.join(O722, "outside.txt")
+for _p in (FILE_O, LOOSE_FILE, OUT_FILE):
+    open(_p, "w").write("x\n")
+
+def _vsuri(p):
+    """기대 URI — POSIX 는 `vscode://file<abs>`, Windows 는 `vscode://file/C:/x/a.ts`(서버 함수를 재사용하지 않고 직접 적어 동어반복을 피한다)"""
+    return "vscode://file" + (("/" + p.replace("\\", "/")) if os.name == "nt" else p)
+
+
+_calls = []
+_saved = {k: getattr(server, k) for k in ("_open_editor_then_uri", "_open_target", "_resolve_project_root", "_reveal_in_file_manager")}
+_saved_editor_file = open_handlers.EDITOR_SETTING_FILE
+server._open_editor_then_uri = lambda ws, ed, uri, delay=0.4: _calls.append(("ws+uri", ws, ed, uri))
+server._open_target = lambda target, editor=None, what="": _calls.append(("open", target, editor))
+server._resolve_project_root = lambda p: {"path": PRJ_O} if (p == PRJ_O or p.startswith(PRJ_O + os.sep)) else {}
+# 기본 에디터 고정은 소유 모듈의 설정 경로 패치로 — 부재 파일 = vscode. `server._default_editor` 재바인딩은
+# open_handlers 의 읽기(_editor_app_name)에 닿지 않는다(Issue727 · hub-patch-check 패치 지점 위반).
+open_handlers.EDITOR_SETTING_FILE = os.path.join(O722, "absent-editor.yml")
+server._reveal_in_file_manager = lambda p, delay=0.0, what="": _calls.append(("fm", p, delay > 0))
+_orig_home2 = os.environ.get("HOME")
+_set_home(HOME_O)
+
+
+class _Hdr(dict):
+    def get(self, k, d=None):
+        return dict.get(self, k, d)
+
+
+def _ol(path=None, line=None, ip="127.0.0.1", site=None, raw_q=None):
+    _calls.clear()
+    h = _FakeHandler()
+    h.client_address = (ip, 0)
+    h.headers = _Hdr({"Sec-Fetch-Site": site} if site else {})
+    q = raw_q if raw_q is not None else ("path=" + quote(path, safe="") + (f"&line={line}" if line else ""))
+    h._handle_open_local(urlparse("/open-local?" + q))
+    return h
+
+
+def _code(h):
+    return h._status if h._status is not None else (h.json_responses[0][0] if h.json_responses else None)
+
+
+try:
+    r = _ol(FILE_O)
+    check("722 프로젝트 안 파일 → 204 + 프로젝트 창 보장 후 vscode://file 로 그 창에서",
+          _code(r) == 204 and _calls == [("ws+uri", PRJ_O, "vscode", _vsuri(FILE_O))])
+    r = _ol(FILE_O, line=42)
+    check("722 line=42 → vscode://file<abs>:42", _code(r) == 204 and _calls and _calls[0][3] == _vsuri(FILE_O) + ":42")
+    r = _ol(SUB_O)
+    check("722 프로젝트 안 폴더 → 프로젝트 창 전면화(루트로 정규화) 후 지연을 두고 Finder 로 그 폴더",
+          _code(r) == 204 and _calls == [("open", PRJ_O, "vscode"), ("fm", SUB_O, True)])
+    r = _ol(PRJ_O + "/")
+    check("722 프로젝트 루트 폴더(끝 /) → 같은 창 + Finder", _code(r) == 204 and _calls == [("open", PRJ_O, "vscode"), ("fm", PRJ_O, True)])
+    r = _ol(LOOSE_FILE)
+    check("722 미등록 위치 파일 → 에디터로 직접(종전 동작)", _code(r) == 204 and _calls == [("open", LOOSE_FILE, "vscode")])
+    r = _ol(LOOSE_DIR)
+    check("722 미등록 위치 폴더 → Finder 만(에디터 새 창 안 띄움)", _code(r) == 204 and _calls == [("fm", LOOSE_DIR, False)])
+    r = _ol(FILE_O, site="same-origin")
+    check("722 Sec-Fetch-Site same-origin → 허용", _code(r) == 204)
+    r = _ol(FILE_O, site="none")
+    check("722 Sec-Fetch-Site none(주소창 직접) → 허용", _code(r) == 204)
+    r = _ol(FILE_O, site="cross-site")
+    check("722 Sec-Fetch-Site cross-site → 403, 실행 0(타 사이트가 링크로 찌르기 차단)", _code(r) == 403 and not _calls)
+    r = _ol(FILE_O, ip="192.168.0.9")
+    check("722 같은 머신 아닌 클라 → 403, 실행 0", _code(r) == 403 and not _calls)
+    r = _ol(OUT_FILE)
+    check("722 $HOME 밖 → 403, 실행 0", _code(r) == 403 and not _calls)
+    r = _ol(os.path.join(HOME_O, "_git", "proj", "..", "..", "..", "outside.txt"))
+    check("722 .. 로 $HOME 탈출 → 403", _code(r) == 403 and not _calls)
+    r = _ol(os.path.join(PRJ_O, "nope.txt"))
+    check("722 없는 경로 → 404, 실행 0", _code(r) == 404 and not _calls)
+    r = _ol(raw_q="path=relative/x.txt")
+    check("722 상대경로 → 400", _code(r) == 400 and not _calls)
+    r = _ol(raw_q="")
+    check("722 path 없음 → 400", _code(r) == 400 and not _calls)
+    r = _ol(FILE_O, raw_q="path=" + quote(FILE_O, safe="") + "&line=4x")
+    check("722 line 숫자 아님 → 줄 없이 연다", _code(r) == 204 and _calls and _calls[0][3] == _vsuri(FILE_O))
+finally:
+    for k, v in _saved.items():
+        setattr(server, k, v)
+    open_handlers.EDITOR_SETTING_FILE = _saved_editor_file
+    if _orig_home2 is None:
+        _pop_home()
+    else:
+        _restore_home(_orig_home2)
+
+# --- Issue722: 파일 관리자 열기 명령 조립 — 번들 폴더(.app 등)는 실행되지 않게 reveal(-R) ---
+import platform as _pf
+_orig_sys = _pf.system
+try:
+    _pf.system = lambda: "Darwin"
+    check("722 fm macOS 일반 폴더 → open <dir>", server._file_manager_cmd("/u/x/_rsc") == ["open", "/u/x/_rsc"])
+    check("722 fm macOS .app 폴더 → open -R(실행 방지)", server._file_manager_cmd("/u/x/A.app") == ["open", "-R", "/u/x/A.app"])
+    check("722 fm macOS .xcodeproj → open -R", server._file_manager_cmd("/u/x/P.xcodeproj") == ["open", "-R", "/u/x/P.xcodeproj"])
+    _pf.system = lambda: "Linux"
+    check("722 fm Linux → xdg-open <dir>", server._file_manager_cmd("/u/x/_rsc") == ["xdg-open", "/u/x/_rsc"])
+finally:
+    _pf.system = _orig_sys
 
 print()
 print(f"PASS={PASS} FAIL={FAIL}")

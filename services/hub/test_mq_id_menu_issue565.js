@@ -32,7 +32,7 @@ function fetchPage(url){
   });
 }
 function pageFromSource(){
-  const src = fs.readFileSync(path.join(__dirname, 'server.py'), 'utf8');
+  const src = ['server.py'].concat(fs.readdirSync(__dirname).filter(f => /^hub_page_.*\.py$/.test(f)).sort()).map(f => fs.readFileSync(path.join(__dirname, f), 'utf8')).join('');
   const m = src.match(/_MQ_PAGE_HTML = r"""([\s\S]*?)"""/);
   return m ? m[1] : '';
 }

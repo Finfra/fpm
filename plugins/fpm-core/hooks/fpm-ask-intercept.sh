@@ -32,15 +32,20 @@
 
 set -u
 
-. "$HOME/.claude/hooks/hub-scope.sh"
+# prj3#Issue1192 — 형제 hook 은 자기 위치 기준으로 부른다. 플러그인 전용 설치(prj3 체크아웃 없음·Windows)에는
+#   `$HOME/.claude/hooks` 가 없다. 개발 머신(prj3)에서는 같은 값이 나온다. fork 0(hot path 비용 불변).
+_HOOKS_SELF="${BASH_SOURCE[0]:-$0}"; case "$_HOOKS_SELF" in */*) _HOOKS_SELF="${_HOOKS_SELF%/*}" ;; *) _HOOKS_SELF="$PWD" ;; esac
+. "$_HOOKS_SELF/hub-scope.sh"
 
 # prj3#Issue845 ③: `$(cat)` 대신 내장 리다이렉트(외부 exec 0). 폼 lib(ask-common → hub-browser 의 awk 선로드)는
 #   게이트 통과 뒤에만 source 한다 — off 분기(음성)에는 쓰이지 않는다.
-input=$(< /dev/stdin)
+_HSD="${BASH_SOURCE[0]:-$0}"; case "$_HSD" in */*) _HSD="${_HSD%/*}" ;; *) _HSD="." ;; esac
+. "$_HSD/lib/hook-stdin.sh" 2>/dev/null || hook_read_stdin() { printf -v "$1" '%s' "$(cat)"; }   # prj3#Issue1250 — Windows 의 /dev/stdin 열기 실패 대비
+hook_read_stdin input
 
 # Issue360_4: cwd·session_id 파싱을 판정 단일 지점 hook-input.sh 로 위임(jq 1회, 3.7ms).
 #   종전엔 python3 를 cwd·session_id 각각 기동해 no-op 경로에서만 프로세스 2개를 태웠다.
-. "$HOME/.claude/hooks/hook-input.sh"
+. "$_HOOKS_SELF/hook-input.sh"
 hook_input_parse "$input"
 cwd="$HOOK_CWD"
 
@@ -59,18 +64,18 @@ _ask_say() {
   [ -n "$cwd" ] && [ -d "$cwd" ] && cd "$cwd" 2>/dev/null
   # 수면 모드·카테고리 off 게이트는 hook-say.sh 가 자체 처리한다.
   # prj3#Issue845 ③: 프로젝트명은 `{P}` 로 넘겨 hook-say 가 게이트 통과 뒤 1회 해소한다(무음 경로 jq·grep 0).
-  "$HOME/.claude/hooks/hook-say.sh" waiting_ask "{P}에서 응답 대기"
+  "$_HOOKS_SELF/hook-say.sh" waiting_ask "{P}에서 응답 대기"
   exit 0
 }
 
 # prj3#Issue912: 폼 경로가 꺼진 채 채팅 UI 로 넘기면 안 되는 클라이언트 — Zed(ACP).
 #   브리지(claude-agent-acp)는 AskUserQuestion 을 ACP form elicitation 으로 넘기는데 Zed 1.22.0 이 폼을
 #   그리지 않아 «Awaiting Confirmation.» 만 남고 세션이 멈췄다(2026-10-04 실측). 사람이 볼 수 없는 질문이다.
-#   클라이언트 판정은 Zed 마커 단일 지점(lib/zed-detect.sh, Issue289)을 쓴다 — 외부 exec 0(Issue845 하한 가드).
+#   클라이언트 판정은 호스트 판정기 단일 지점(lib/host-detect.sh — Issue289 의 Zed 마커를 이어받음, prj3#Issue1372_1)을 쓴다 — 외부 exec 0(Issue845 하한 가드).
 #   hub on 분기(외부 브라우저 폼)는 Zed 에서도 보이므로 여기서 다루지 않는다.
 _ask_zed_plain() {
-  . "$HOME/.claude/hooks/lib/zed-detect.sh" 2>/dev/null || return 0
-  zed_is_marked "$HOOK_SESSION_ID" || return 0
+  . "$_HOOKS_SELF/lib/host-detect.sh" 2>/dev/null || return 0
+  host_is zed "$HOOK_SESSION_ID" || return 0
   printf '%s\n' '{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"## Zed 세션 — AskUserQuestion 폼이 화면에 그려지지 않는다 (prj3#Issue912)\n\n이 세션의 클라이언트(Zed ACP)는 질문 폼을 렌더하지 않아 사용자가 볼 수도 답할 수도 없다. 도구로 다시 부르지 말고 같은 질문을 **채팅 본문에 평문으로** 쓰고 턴을 끝낸다.\n\n- 질문마다 번호(1. 2.)와 보기 번호(1) 2) 3))를 붙이고 권장 보기에 (권장) 표시\n- 끝 줄에 답 형식 예시: `1-1, 2-2` 또는 자유 서술\n- 답을 받기 전에는 그 결정에 걸린 작업을 진행하지 않는다"}}'
   exit 0
 }
@@ -93,8 +98,9 @@ ASK_TIMEOUT_MARK="${HUB_ASK_TIMEOUT_DIR:-$HOME/.claude/.hub-ask-timeout}/${HOOK_
 [ -n "${HOOK_SESSION_ID:-}" ] && [ -e "$ASK_TIMEOUT_MARK" ] && exit 0
 
 # prj3#Issue545 — 번들(플러그인) 설치본은 ~/.claude/hooks/lib 가 없다. 자기 옆의 lib/ 로 폴백한다
-FPM_LIB_DIR="$HOME/.claude/hooks/lib"
-[ -d "$FPM_LIB_DIR" ] || FPM_LIB_DIR="$(cd "$(dirname "${BASH_SOURCE[0]:-$0}")" 2>/dev/null && pwd)/lib"
+# prj3#Issue1205 ② — 우선순위는 자기 위치(`_HOOKS_SELF`)다. HOME 쪽을 먼저 보면 두 설치가 공존하는 머신에서 다른 버전의 lib 를 source 한다
+FPM_LIB_DIR="$_HOOKS_SELF/lib"
+[ -d "$FPM_LIB_DIR" ] || FPM_LIB_DIR="$HOME/.claude/hooks/lib"
 . "$FPM_LIB_DIR/ask-common.sh"   # Issue424_2: 공용 컨텍스트 5블록 (SID·이름/색·OUT_DIR·서버·브라우저)
 
 # Issue360_4: 위 hook_input_parse 가 이미 뽑아 둔 값을 재사용(python3 재기동 제거).
@@ -187,6 +193,7 @@ RENDER_TARGET=$(grep -E '^[[:space:]]*render_target:' "$HUB_SETTING_FILE" 2>/dev
 QUESTIONS_JSON="$questions_json" \
   OUT_DIR="$OUT_DIR" \
   SID="$SID" \
+  FULL_SESSION_ID="$session_id" \
   HTM_OPEN_CMD="$HTM_OPEN_CMD" \
   PROJECT_NAME="$PROJECT_NAME" \
   PROJECT_COLOR="$PROJECT_COLOR" \
@@ -195,6 +202,7 @@ QUESTIONS_JSON="$questions_json" \
   CWD_HASH="$CWD_HASH" \
   INBOX_DIR="$INBOX_DIR" \
   PROJECT_CWD="$cwd" \
+  FPM_FORM_TEMPLATE="$_HOOKS_SELF/fpm-ask-form-template.js" \
   RENDER_HOST="$RENDER_HOST" \
   RENDER_TARGET="$RENDER_TARGET" \
   HUB_LINK_TARGET="$HUB_LINK_TARGET" \
@@ -206,6 +214,11 @@ questions_json = os.environ.get('QUESTIONS_JSON', '[]')
 _tmp_ns = os.path.join(os.environ.get('FPM_TMP_ROOT') or ('/tmp' if os.name == 'posix' else __import__('tempfile').gettempdir()), '___pm')  # prj3#Issue499 — /tmp 리터럴은 Windows 에서 셸과 갈라진다(W3)
 out_dir = os.environ.get('OUT_DIR', _tmp_ns)
 sid = os.environ.get('SID', '')
+# prj3#Issue1409: SID 는 inbox 폴더 축이라 32자로 잘린다(36자 UUID 와 불일치) — hub 모달의 «질문한 세션» 표기·세션 열기는
+#   잘리지 않은 세션 id 로 한다(prj1#Issue782). 형식 밖이면 싣지 않는다(서버가 400 으로 등록을 거부하므로)
+full_session_id = os.environ.get('FULL_SESSION_ID', '')
+if not __import__('re').fullmatch(r'[A-Za-z0-9_-]{1,128}', full_session_id):
+    full_session_id = ''
 project_name = os.environ.get('PROJECT_NAME', 'unknown')
 project_color = os.environ.get('PROJECT_COLOR', 'hsl(220,30%,90%)')
 server_port = os.environ.get('SERVER_PORT', '9876')
@@ -279,7 +292,7 @@ sid_quoted = shlex.quote(sid) if sid else "''"
 # Issue68: 폼 JS 템플릿 SSOT — hooks/fpm-ask-form-template.js 단일 출처에서 읽어 placeholder 치환
 # Issue132: {OPEN_PROJECT_URL} + {PROJECT_CWD_JSON} 치환 (전송 후 해당 세션으로 버튼)
 open_project_url = f"http://127.0.0.1:{server_port}/open-project"
-form_js = (open(os.path.expanduser('~/.claude/hooks/fpm-ask-form-template.js'), encoding='utf-8').read()
+form_js = (open(os.environ['FPM_FORM_TEMPLATE'], encoding='utf-8').read()
            .replace('{ANSWER_URL}', answer_url)
            .replace('{LOOPBACK_BASE}', loopback_base)
            .replace('{OPEN_PROJECT_URL}', open_project_url)
@@ -381,7 +394,7 @@ if a_pair:
     _frag = os.path.join(_tmp_ns, f"ask-frag-{sid or 'nosid'}.html")
     def _jl(v):   # 지시문에 그대로 실리는 python 리터럴 — 한글이 \uXXXX 로 뭉개지지 않게
         return _json.dumps(v, ensure_ascii=False)
-    _dp, _sidj, _cwdj = _jl(a_pair), _jl(sid), _jl(cwd)
+    _dp, _sidj, _cwdj, _fsidj = _jl(a_pair), _jl(sid), _jl(cwd), _jl(full_session_id)
     _ttlj, _regj, _orgj = _jl(ask_title), _jl(_origin + '/ask-register'), _jl(_origin)
     _reg_py = (
         "mkdir -p " + _tmp_ns + "\n"
@@ -389,7 +402,7 @@ if a_pair:
         "import json, os, sys, urllib.request\n"
         "frag = open(os.environ['ASK_FRAG'], encoding='utf-8').read()\n"
         "body = json.dumps({'doc_path': " + _dp + ", 'form_html': frag,\n"
-        "                   'sid': " + _sidj + ", 'cwd': " + _cwdj + ",\n"
+        "                   'sid': " + _sidj + ", 'session_id': " + _fsidj + ", 'cwd': " + _cwdj + ",\n"
         "                   'title': " + _ttlj + "}).encode('utf-8')\n"
         "req = urllib.request.Request(" + _regj + ", data=body, method='POST',\n"
         "                             headers={'Content-Type': 'application/json'})\n"
@@ -398,8 +411,13 @@ if a_pair:
         "        j = json.load(r)\n"
         "except Exception as e:\n"
         "    print('ASK_REGISTER_FAIL ' + repr(e)); sys.exit(1)\n"
-        "print('ASK_URL ' + " + _orgj + " + j['url'])\n"
         "print('ASK_ID ' + j['id'])\n"
+        "# prj3#Issue1255: delivered 가 정확히 True 면 /hub 대시보드가 중앙 모달로 받았다 → ASK_URL 을 내지 않는다(새 탭 금지).\n"
+        "# False·키 없음(ask_inpage_modal off 또는 구 서버)은 종전대로 ASK_URL 을 낸다.\n"
+        "if j.get('delivered') is True:\n"
+        "    print('ASK_DELIVERED true')\n"
+        "else:\n"
+        "    print('ASK_URL ' + " + _orgj + " + j['url'])\n"
         "PY"
     )
     _log_cmd = (
@@ -424,8 +442,11 @@ if a_pair:
         f"   - `Write` 로 `{_frag}` 에 저장 — `_doc_work/htm/` 밖이라 registry 에 등록되지 않는 전송용 임시 조각\n\n"
         "**M2. 등록** (`POST /ask-register`. doc_path·sid·cwd·title 은 이미 채워져 있으니 그대로 실행):\n"
         "```bash\n" + _reg_py + "\n```\n"
-        "   - 성공 → `ASK_URL <열 주소>` 1줄 출력 / 실패 → `ASK_REGISTER_FAIL …` + exit 1\n\n"
-        "**M3. a 문서 open** — §2 와 **같은 표면**, URL 만 바뀐다(Issue180 이중 표면 금지 / Issue153 새 탭):\n"
+        "   - 성공 → `ASK_ID <id>` + (`ASK_URL <열 주소>` **또는** `ASK_DELIVERED true`) 출력 / 실패 → `ASK_REGISTER_FAIL …` + exit 1\n"
+        "   - `ASK_DELIVERED true` = 떠 있는 `/hub` 대시보드가 질문을 중앙 모달로 받았다(prj3#Issue1255) — **M3 를 건너뛴다**. "
+        "새 탭·`/open-simple-browser` 모두 열지 않는다(열면 모달과 이중 표면). 채팅에 1줄만 고지: '질문을 /hub 대시보드 모달로 보냈습니다'. "
+        "§3 채팅 안내의 4번 `저장 경로` 는 생략하고 곧바로 §4(polling)·§5 로 간다 — `/answer` 회수는 그대로\n\n"
+        "**M3. a 문서 open** — **`ASK_URL` 이 출력됐을 때만**(`ASK_DELIVERED` 면 건너뜀). §2 와 **같은 표면**, URL 만 바뀐다(Issue180 이중 표면 금지 / Issue153 새 탭):\n"
         # prj3#Issue500: vscode 표면은 /open-simple-browser 가 ask 필드를 받는다(prj1 개정) —
         #   외부 open 우회(이중 표면) 없이 같은 패널에 모달이 얹힌다.
         + ("```bash\n"

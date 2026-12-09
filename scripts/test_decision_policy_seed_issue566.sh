@@ -35,6 +35,7 @@ echo "[A] fpm-bundle-sync.sh 가 정책을 repo 템플릿으로 싣는다"
 R="$SB/repo"; H="$SB/home"; L="$H/.claude"
 mkdir -p "$R/scripts" "$R/plugins/fpm-core/services/hub" "$R/data/template" "$L/data"
 cp "$REPO/scripts/fpm-bundle-sync.sh" "$R/scripts/"
+mkdir -p "$R/sh" && cp "$REPO/sh/fbot-python.sh" "$R/sh/"   # Issue663_13 — bundle-sync 의 python 해석 의존
 echo "# hub" > "$R/plugins/fpm-core/services/hub/server.py"
 mkdir -p "$R/services" && ln -s ../plugins/fpm-core/services/hub "$R/services/hub"
 echo "placeholder" > "$R/data/template/keep.txt"

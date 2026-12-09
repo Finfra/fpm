@@ -378,7 +378,7 @@ MERMAID_JS = r"""
     var mm = window.mermaid;
     if (!mm) return;
     try {
-      mm.initialize({ startOnLoad: false, theme: darkBg() ? 'dark' : 'neutral' });
+      mm.initialize({ startOnLoad: false, theme: darkBg() ? 'dark' : 'default' });
     } catch (e) { console.error('mermaid initialize failed', e); }
     // 노드는 호출 시점에 한 번만 잡는다 — 라이브 뷰는 블록마다 run() 을 부른다
     var nodes = [].filter.call((root || document).querySelectorAll('.mermaid'), function (el) {
@@ -447,6 +447,76 @@ RENDER_JS = """
     });
   }
 
+  // Issue721: md 로컬 파일 링크 → VSCode 프리뷰와 같은 대상. marked walkTokens 에서 부르므로
+  // **sanitize 전**에 바뀐다 — 뒤에서 하면 file: href 는 DOMPurify 가 이미 지운 뒤다(거짓 링크).
+  // 산출은 `/md-doc?path=`(서버가 열 수 있다고 준 .md) 또는 `/open-local?path=<abs>[&line=N]` 둘뿐이고,
+  // 결과도 그대로 sanitize 를 통과해야 하므로 허용 스킴은 넓어지지 않는다.
+  // Issue722: 종전 산출 `vscode://file<abs>` 는 폴더면 VSCode 가 **항상 새 창**을 띄웠다(URL 로 창 지정 불가).
+  //   서버 브리지 `/open-local` 이 소속 프로젝트 창을 먼저 보장한 뒤 그 창에서 연다 — 명시 `vscode://file/<abs>` 도 같은 길.
+  //   opts.home   — 서버가 주입한 홈(`~` 확장용 · 하드코딩 금지, 없으면 `~` 표기는 원형 유지)
+  //   opts.mdOpen — 서버가 «/md-doc 로 열린다» 고 판정한 절대경로 목록(server._md_openable_targets)
+  //   opts.base   — 기준 문서가 없을 때(라이브 텍스트 블록) 상대 링크의 기준 폴더 = 세션 프로젝트 cwd (Issue736)
+  //   opts.sid    — 문서·라이브 뷰의 세션 — `/open-local` 이 그 세션의 호스트(Orca 등)로 연다 (Issue762_4)
+  function normPath(p) {
+    var out = [];
+    p.split('/').forEach(function (s) {
+      if (!s || s === '.') return;
+      if (s === '..') { out.pop(); return; }
+      out.push(s);
+    });
+    return '/' + out.join('/');
+  }
+  function dec(s) { try { return decodeURIComponent(s); } catch (e) { return s; } }
+  function localTarget(abs, frag, opts) {
+    if (/\\.md$/i.test(abs) && (opts.mdOpen || []).indexOf(abs) >= 0) {
+      return '/md-doc?path=' + encodeURIComponent(abs);
+    }
+    var m = /^#L(\\d+)/i.exec(frag || '');
+    return openLocal(abs, m ? m[1] : '', opts.sid);
+  }
+  function openLocal(abs, line, sid) {
+    return '/open-local?path=' + encodeURIComponent(abs) + (line ? '&line=' + line : '')
+      + (sid ? '&sid=' + encodeURIComponent(sid) : '');
+  }
+  function localHref(href, docAbs, opts) {
+    opts = opts || {};
+    if (!href) return href;
+    var home = (opts.home || '').replace(/\\/+$/, '');
+    var low = href.toLowerCase();
+    var i = href.search(/[?#]/);
+    var path = i < 0 ? href : href.slice(0, i);
+    var frag = i < 0 ? '' : href.slice(i);
+    if (low.indexOf('vscode://file/') === 0) {
+      // vscode://file/<abs>[:줄[:열]] — `~` 는 홈을 알 때만 펼친다(모르면 원형 유지·추측 금지)
+      var v = /^vscode:\\/\\/file(\\/[^?#]*?)(?::(\\d+)(?::\\d+)?)?$/i.exec(path);
+      if (!v) return href;
+      var vp = dec(v[1]);
+      if (vp.indexOf('/~/') === 0) {
+        if (!home) return href;
+        vp = home + vp.slice(2);
+      }
+      return openLocal(normPath(vp), v[2] || '', opts.sid);
+    }
+    if (low.indexOf('file://') === 0) {
+      // file:///~/… · file://~/… — `~` 는 셸만 펼친다. 홈을 모르면 추측하지 않고 원형 유지
+      var t = /^file:\\/\\/\\/?~(\\/[^?#]*)$/i.exec(path);
+      if (t) return home ? localTarget(normPath(home + dec(t[1])), frag, opts) : href;
+      var m = /^file:\\/\\/(localhost)?(\\/[^?#]*)$/i.exec(path);
+      return m ? localTarget(normPath(dec(m[2])), frag, opts) : href;
+    }
+    if (path.indexOf('~/') === 0) {
+      return home ? localTarget(normPath(home + dec(path.slice(1))), frag, opts) : href;
+    }
+    // 스킴 있음·루트(/)·프로토콜 상대(//)·앵커·쿼리 — hub 경로이거나 로컬 파일이 아니다
+    if (/^[a-z][a-z0-9+.\\-]*:/i.test(href) || /^[\\/#?]/.test(href)) return href;
+    if (!path) return href;
+    var base = (opts.base || '').replace(/\\/+$/, '');
+    var dir = docAbs ? docAbs.slice(0, docAbs.lastIndexOf('/')) : base;
+    if (!dir) return href;   // 기준 문서도 기준 폴더도 모르면 추측하지 않는다
+    return localTarget(normPath(dir + '/' + dec(path)), frag, opts);
+  }
+  window.hubLinks = { href: localHref };
+
   // ```mermaid 코드펜스 → <pre class="mermaid"> 승격 (Issue256 서버 규칙의 클라 판)
   function promoteMermaid(root) {
     var found = false;
@@ -461,7 +531,7 @@ RENDER_JS = """
     return found;
   }
 
-  window.hubRenderMd = function (el, mdText, docAbs) {
+  window.hubRenderMd = function (el, mdText, docAbs, links) {
     // graceful degradation — CDN 실패 시 원문 평문 노출 (fail-soft)
     if (!window.marked || !window.DOMPurify) {
       var pre = document.createElement('pre');
@@ -470,7 +540,10 @@ RENDER_JS = """
       el.appendChild(pre);
       return;
     }
-    var raw = window.marked.parse(mdText, { gfm: true, breaks: false });
+    // Issue721: 링크 토큰(참조형 [x][id] 포함 — marked 가 href 로 해소한 뒤)만 sanitize 전에 정규화
+    var raw = window.marked.parse(mdText, { gfm: true, breaks: false, walkTokens: function (t) {
+      if (t.type === 'link' && t.href) t.href = localHref(t.href, docAbs, links);
+    } });
     var clean = window.DOMPurify.sanitize(raw, {
       ALLOWED_TAGS: ALLOWED_TAGS, ALLOWED_ATTR: ALLOWED_ATTR,
       ALLOW_DATA_ATTR: false, ALLOWED_URI_REGEXP: ALLOWED_URI_REGEXP
@@ -499,11 +572,18 @@ RENDER_JS = MERMAID_JS + RENDER_JS
 
 
 # Issue542: 세션 버튼 에디터 메타 — 아이콘(/editor-icon/<ed>.png)이 404 면 emoji 로 폴백
-_EDITOR_META = {"vscode": ("VSCode", "\U0001F19A"), "zed": ("Zed", "\U0001F169")}
+# Issue762_3: 값은 «열기 면» 단일 출처 open_handlers.HOST_FACE 에서 온다
+# Issue771: 세션 버튼 대상 호스트 = 에디터 + Orca. terminal 은 세션 버튼 얼굴이 없다(에디터 탭도 앱도 없음 —
+#   기본 에디터 얼굴 + 앱 포커스로 둔다. `render_header` 가 vscode 로 떨군다) — 판정 규칙은 host-contract «열기»
+from open_handlers import HOST_FACE as _HOST_FACE  # noqa: E402
+_EDITOR_META = {h: (f["name"], f["badge"]) for h, f in _HOST_FACE.items() if f["kind"] == "editor"}
+_SESSION_FACE_META = {h: (f["name"], f["badge"]) for h, f in _HOST_FACE.items() if f["kind"] == "editor" or h == "orca"}
 
 # Issue542: 헤더 클릭 바인딩. md/라이브 셸 CSP 는 `script-src 'nonce-…'` 라 인라인 onclick·
 #   onerror 가 **차단**된다(종전 🆚 세션·📁 배지가 무동작이던 원인) → nonce 스크립트로 붙인다.
 #   ⚠️ 본문에 `<` 를 쓰지 말 것 — 테스트가 `<script nonce>…open-session` 한 덩어리로 찾는다.
+# Issue713: ✕ 닫기 버튼도 여기서 붙인다(인라인 onclick 은 CSP 에 막혀 죽은 버튼이었다). window.close 는
+#   serve 시 주입되는 CLOSE_SHIM 이 override 한 것(iframe → 쉘 탭 닫기 · 단독 → close 후 /hub 착지)을 탄다.
 HEADER_JS = """(function(){
 var h=document.querySelector('header');if(!h)return;
 function post(u,b){return fetch(u,{method:'POST',headers:{'Content-Type':'application/json'},
@@ -511,15 +591,19 @@ body:JSON.stringify(b)}).then(function(r){return r.json().then(function(j){
 if(!r.ok)throw new Error(j.error||('HTTP '+r.status));return j;});});}
 var pb=h.querySelector('.proj-badge[data-cwd]');
 if(pb)pb.addEventListener('click',function(e){e.preventDefault();
-post('/open-project',{cwd:pb.dataset.cwd}).then(function(j){if(j.uri)window.location.href=j.uri;})
+var hs=h.querySelector('.sess-link[data-sid]');
+post('/open-project',{cwd:pb.dataset.cwd,sid:hs?hs.dataset.sid:''}).then(function(j){if(j.uri)window.location.href=j.uri;})
 .catch(function(err){alert('프로젝트 열기 실패: '+err.message);});});
+var cb=h.querySelector('.close-btn');
+if(cb)cb.addEventListener('click',function(e){e.preventDefault();window.close();});
 var sl=h.querySelector('.sess-link[data-sid]');if(!sl)return;
 var ico=sl.querySelector('img.sess-ico');
 function fb(){if(ico&&ico.parentNode){ico.replaceWith(document.createTextNode(ico.dataset.fallback||''));ico=null;}}
 if(ico){ico.addEventListener('error',fb);if(ico.complete&&ico.naturalWidth===0)fb();}
 sl.addEventListener('click',function(e){e.preventDefault();
 post('/open-session',{cwd:sl.dataset.cwd,sid:sl.dataset.sid}).then(function(j){
-if(j.uri){if(j.folder_uri){try{window.open(j.folder_uri);}catch(_){}}window.location.href=j.uri;}})
+if(j.uri){if(j.folder_uri){try{window.open(j.folder_uri);}catch(_){}}window.location.href=j.uri;}
+else if(j.status==='viewer'){if(j.view_url)window.open(j.view_url,'_blank');else alert('세션 이동 실패: '+(j.reason||'뷰어 없음'));}})
 .catch(function(err){alert('세션 이동 실패: '+err.message);});});
 })();"""
 
@@ -564,8 +648,8 @@ def render_header(title: str, proj_cwd: str, proj_label: str, sid: str = "",
     sess = ""
     if sid:
         sid_esc = html.escape(sid)
-        ed = editor if editor in _EDITOR_META else "vscode"
-        ed_name, ed_emoji = _EDITOR_META[ed]
+        ed = editor if editor in _SESSION_FACE_META else "vscode"
+        ed_name, ed_emoji = _SESSION_FACE_META[ed]
         tip = (f"{ed_name} 에서 이 세션 열기" if can_open
                else f"{ed_name} 앱으로 이동 (세션 직접 열기 미지원)")
         text = " 열기" if can_open else ""
@@ -587,8 +671,7 @@ def render_header(title: str, proj_cwd: str, proj_label: str, sid: str = "",
         f'    <a class="proj-badge" href="#" title="클릭 → 에디터로 {label} 열기" '
         f'data-cwd="{cwd_esc}">\U0001F4C1 {label}</a>\n'
         f"{sess}"
-        '    <button type="button" class="close-btn" title="이 문서 탭 닫기" '
-        'onclick="window.close()">✕</button>\n'
+        '    <button type="button" class="close-btn" title="이 문서 탭 닫기">✕</button>\n'
         "  </nav>\n"
         "</header>"
     )
@@ -612,6 +695,9 @@ LIVE_CSS = """
 .turn.latest { border-color: #0969da; box-shadow: 0 0 0 1px rgba(9,105,218,.18); }
 .turn.folded .turn-body { display: none; }
 .turn.folded .turn-head { cursor: pointer; }
+.turn.has-doc > .turn-head::before { content: "\U0001f4d6"; width: 1.3rem;
+  flex: 0 0 auto; }
+.turn.has-doc.folded > .turn-head::before { content: "\U0001f4c4"; }
 .act { display: inline-flex; align-items: center; gap: .35rem; font-size: .82rem;
   color: #57606a; background: #f0f1f3; border-radius: 999px;
   padding: .1rem .6rem; margin: .15rem .3rem .15rem 0; }
@@ -709,6 +795,7 @@ LIVE_JS = """
     body.className = 'turn-body';
     d.appendChild(head); d.appendChild(body);
     root.appendChild(d);
+    body._turn = d;
     curTurn = body;
     return body;
   }
@@ -760,7 +847,7 @@ LIVE_JS = """
     var holder = document.createElement('div');
     logBody(b.ts).appendChild(holder);
     var t0 = (window.performance && performance.now) ? performance.now() : 0;
-    window.hubRenderMd(holder, b.text, '');
+    window.hubRenderMd(holder, b.text, '', { home: CFG.home || '', base: CFG.base || '', sid: CFG.sid || '' });
     if (t0) checkDegrade(performance.now() - t0);
   }
 
@@ -770,6 +857,7 @@ LIVE_JS = """
     // 문서가 이 턴의 본문이다 — 앞선 로그 단위는 접고, 뒤에 오는 로그도 접힌 채 시작한다
     tb._hasDoc = true;
     tb._log = null;
+    if (tb._turn) tb._turn.classList.add('has-doc');   // 턴 머리에 펼침 아이콘(Issue674)
     [].forEach.call(tb.querySelectorAll('.unit.log'), function (u) { u.classList.add('folded'); });
     var d = unit(tb, 'doc doc-inline', false);
     var link = document.createElement('a');
@@ -797,7 +885,7 @@ LIVE_JS = """
       var md = j.md.replace(/^---\\r?\\n[\\s\\S]*?\\r?\\n---\\r?\\n/, '');
       var stick = atBottom();
       var t0 = (window.performance && performance.now) ? performance.now() : 0;
-      window.hubRenderMd(holder, md, j.path || b.text);
+      window.hubRenderMd(holder, md, j.path || b.text, { home: j.home || '', mdOpen: j.md_open || [], sid: CFG.sid || '' });
       if (t0) checkDegrade(performance.now() - t0);
       if (stick) toBottom();
     }
@@ -945,7 +1033,7 @@ def render_live_shell(title: str, proj_cwd: str, proj_label: str, sid: str,
                       cwd_hash: str, token: str, nonce: str,
                       display: str = "auto", degrade: dict = None,
                       editor: str = "vscode", can_open: bool = True,
-                      issue_map_cwd: str = "") -> bytes:
+                      issue_map_cwd: str = "", home: str = "") -> bytes:
     """Issue353_2 M2-c: 라이브 뷰 셸 — 아카이브 셸과 **동일한 CSS·렌더 파이프라인**.
 
     `SHELL_CSS` 와 `RENDER_JS`(`window.hubRenderMd`)를 그대로 재사용하고 라이브 전용
@@ -961,6 +1049,11 @@ def render_live_shell(title: str, proj_cwd: str, proj_label: str, sid: str,
         "docRaw": "/md-doc?raw=1&path=",
         "bye": f"/s/{cwd_hash}/{sid}/bye?token={token}",
         "sid": sid,
+        # Issue736: 텍스트 블록의 상대 링크 기준 — 세션 응답 링크는 «워크스페이스 루트 상대»(VSCode 채팅 규약)라
+        #   프로젝트 cwd 가 기준이다. 없으면 브라우저가 `/s/{h}/{sid}/` 기준으로 풀어 token 이 빠진 경로로 간다.
+        #   mdOpen 판정 목록이 없으므로 `.md` 도 `/open-local`(VSCode)로 — VSCode 채팅 클릭과 같은 동작.
+        "base": proj_cwd or "",
+        "home": home or "",   # 서버 주입(render_md_shell 과 같은 규약 — 하드코딩 금지)
         "display": display,
         "degrade": {
             "nodes": int(degrade.get("nodes", 12000)),
@@ -1000,8 +1093,12 @@ def render_live_shell(title: str, proj_cwd: str, proj_label: str, sid: str,
 def render_md_shell(md_text: str, title: str, doc_abs: str, nonce: str,
                     proj_cwd: str = "", proj_label: str = "",
                     editor: str = "vscode", can_open: bool = True,
-                    issue_map_cwd: str = "") -> bytes:
+                    issue_map_cwd: str = "", home: str = "",
+                    md_open: list = None) -> bytes:
     """md 아카이브 문서용 완성 셸 HTML.
+
+    Issue721: `home`(`~` 확장)·`md_open`(서버가 `/md-doc` 로 열 수 있다고 판정한 .md 절대경로)을
+    `md-links` JSON 으로 실어 `hubRenderMd` 의 링크 정규화(`localHref`)에 넘긴다.
 
     Issue634: `issue_map_cwd`(서버가 `_issue_map_openable` 로 판정한 프로젝트 루트)를 주면
     헤더에 🗺️ 버튼(풍선 = 이슈맵 그림 + 이동)을 싣는다. 빈 값이면 버튼 없음.
@@ -1017,6 +1114,8 @@ def render_md_shell(md_text: str, title: str, doc_abs: str, nonce: str,
     md_json = md_json.replace("<", "\\u003c")
     t = html.escape(title)
     doc_json = json.dumps(doc_abs).replace("<", "\\u003c")
+    links_json = json.dumps({"home": home, "mdOpen": list(md_open or []),
+                             "sid": str(meta.get("sid", "") or "")}).replace("<", "\\u003c")   # Issue762_4
     header = render_header(title, proj_cwd, proj_label, meta.get("sid", ""), editor, can_open,
                            issue_map_cwd)
     page = f"""<!doctype html>
@@ -1034,6 +1133,7 @@ def render_md_shell(md_text: str, title: str, doc_abs: str, nonce: str,
 <div id="md-root"></div>
 <script type="application/json" id="md-src">{md_json}</script>
 <script type="application/json" id="md-meta">{doc_json}</script>
+<script type="application/json" id="md-links">{links_json}</script>
 <script src="{CDN_MARKED}"></script>
 <script src="{CDN_PURIFY}"></script>
 <script src="{CDN_HLJS}"></script>
@@ -1045,7 +1145,8 @@ def render_md_shell(md_text: str, title: str, doc_abs: str, nonce: str,
 (function () {{
   var md = JSON.parse(document.getElementById('md-src').textContent);
   var docAbs = JSON.parse(document.getElementById('md-meta').textContent);
-  window.hubRenderMd(document.getElementById('md-root'), md, docAbs);
+  var links = JSON.parse(document.getElementById('md-links').textContent);
+  window.hubRenderMd(document.getElementById('md-root'), md, docAbs, links);
 }})();
 </script>
 </body>

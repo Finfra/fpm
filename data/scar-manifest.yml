@@ -94,6 +94,7 @@ payloads:
         - fpm-pm-query
         - fpm-pm-update
         - fpm-show
+        - issue-closer-g        # 이슈 종결 공통 절차 — 원본 prj3 commands/(번들 전용 아님, 이름 일치 동기). fpm-do 완료 회수·issue-tx 와 한 벌 (prj1#Issue692 P6 · Q4)
       skills:
         - fbot-icon             # 핀봇 아이콘 카탈로그+결정론 SVG 생성기 (prj3#Issue436)
         - fbot-scout            # 발굴핀봇 — role 신설·아카이브·부활 전담(agents 우선→웹검색 폴백) (prj3#Issue479, 개명 prj3#Issue610)
@@ -172,6 +173,57 @@ payloads:
         - lib/session-end.py   # 퇴근 사유 판정 (prj1#Issue561 동반 반입)
         - lib/shcmd.py   # 쓰기 가드 명령 판정 (prj1#Issue561 동반 반입)
         - lib/zed-detect.sh
+        - lang-anchor.sh   # 번들 훅 의존 동반 반입 (prj1#Issue663_1)
+        - nudge-state-reset.sh   # 번들 훅 의존 동반 반입 (prj1#Issue663_1)
+        - openclaw-inbound-context.sh   # 번들 훅 의존 동반 반입 (prj1#Issue663_1)
+        - pm-do-safety-context.sh   # 번들 훅 의존 동반 반입 (prj1#Issue663_1)
+        - py-baseline-check.sh   # 번들 훅 의존 동반 반입 (prj1#Issue663_1)
+        - fbot-instinct-gate.py   # 번들 훅 의존 동반 반입 (prj1#Issue663_1)
+        - fbot-registry-health.py   # 번들 훅 의존 동반 반입 (prj1#Issue663_1)
+        - hook-input.sh   # 번들 훅 의존 동반 반입 (prj1#Issue663_1)
+        - hook-say.sh   # 번들 훅 의존 동반 반입 (prj1#Issue663_1)
+        - hub-scope.sh   # 번들 훅 의존 동반 반입 (prj1#Issue663_1)
+        - sleep-state.sh   # 번들 훅 의존 동반 반입 (prj1#Issue663_1)
+        - schedule.sh   # 번들 훅 의존 동반 반입 (prj1#Issue663_1)
+        - lib/openclaw-session.sh   # 번들 훅 의존 동반 반입 (prj1#Issue663_1)
+        - lib/fbot-db.py   # 번들 훅 의존 동반 반입 (prj1#Issue663_1)
+        - lib/fbot-aoa-dir.py   # 번들 훅 의존 동반 반입 (prj1#Issue663_1)
+        - lib/fbot-db.init   # 번들 훅 의존 동반 반입 (prj1#Issue663_1)
+        - lib/selection.py   # 번들 훅 의존 동반 반입 (prj1#Issue663_1)
+        - lib/jev-image.py   # 번들 훅 의존 동반 반입 (prj1#Issue663_1)
+        - lib/ptyhost.sh   # hub 내장 pty 관리자 호출 단일 지점 — 핀봇 몸체 기동·board·fbot-state 가 부름 (prj3#Issue1190 · prj1#Issue663_7)
+        - lib/hooks-dir.sh   # 번들 훅 의존 동반 반입 (prj1#Issue663_7 재동기)
+        - lib/hooks-dir.py   # 번들 훅 의존 동반 반입 (prj1#Issue663_7 재동기)
+        - lib/fbot-issue-key.py   # 번들 훅 의존 동반 반입 (prj1#Issue663_7 재동기)
+        - lib/native-sessions.py   # 번들 훅 의존 동반 반입 (prj1#Issue663_7 재동기)
+        - lib/aoa-mq-dir.py   # 번들 훅 의존 동반 반입 (prj1#Issue663_1)
+        - lib/fbot-isolation.py   # 번들 훅 의존 동반 반입 (prj1#Issue663_7 재동기, fbot-lead.py 의존)
+        - lib/fbot-diff-authority.py   # diff 리뷰 authority 판정 — fbot-lead.py 지연 적재, 정책은 data/aoa/diff-review-authority.yml·data/decision-authority.yml 동반 (prj3#Issue1191 · prj1#Issue663_14)
+        - lib/fbot-review-export.py   # 번들 훅 의존 동반 반입 (prj1#Issue663_1)
+        - lib/bash-resolve.py   # 번들 훅 의존 동반 반입 (prj1#Issue663_1)
+        - lib/hub-browser.sh   # 번들 훅 의존 동반 반입 (prj1#Issue663_1)
+        - lib/hook-stdin.sh   # 번들 훅 의존 동반 반입 (prj1#Issue663_1)
+        - session-send.sh   # fpm-do 완료 알림 발신 — fpm-do 필수 경로 (prj1#Issue692 P3 · Q7)
+        - session-inbox.sh   # 수신 세션 다음 프롬프트에 알림 주입 — fpm-do 필수 경로 (prj1#Issue692 P3 · Q7)
+        - fbot-env-scrub.sh   # 위임 몸체 환경 정화 — fpm-do 가 단일 지점 재사용 (prj1#Issue692 P3 · Q7)
+        - lib/aoa-signal.py   # 번들 훅 의존 동반 반입 (prj1#Issue663_1)
+        - lib/fbot-escalation.py   # 번들 훅 의존 동반 반입 (prj1#Issue663_1)
+        - lib/host-detect.sh   # 호스트 판정 단일 지점 — 세션 등록·문서 주소 열기 hook 이 source (prj3#Issue1372_1 · prj1#Issue762_2)
+        - lib/host-caps.yml   # 호스트 능력표 원본 — 호스트 × 칸 = native·fallback·none (prj3#Issue1372_2 · prj1#Issue762_3)
+        - lib/host-caps.sh   # 능력표 읽기(셸) — host_cap <호스트> <칸> (prj3#Issue1372_2 · prj1#Issue762_3)
+        - lib/host-caps.py   # 능력표 읽기(파이썬) — hub 서버가 import (prj3#Issue1372_2 · prj1#Issue762_3)
+        - lib/orca-adapter.sh   # Orca 공개 CLI 어댑터 — Orca 를 부르는 유일한 자리 (prj3#Issue1372_3 · prj1#Issue762_4)
+        - lib/delegated-body.sh   # «위임받은 몸체» 판정 pm-do|handoff 단일 함수 (prj3#Issue1372_4 · prj1#Issue762_8)
+        - fpm-handoff-mark.sh   # 지시문 끝 handoff 표식 → 세션 마커 (prj3#Issue1372_4 · prj1#Issue762_8)
+        - lib/fbot-tick-failwatch.py   # 번들 훅 의존 동반 반입 (prj1#Issue663_1)
+      # bin / sh (prj1#Issue692 P3) — 번들 안 실행체. 위 4개 목록과 파일 규약이 다르다: `bin/<이름>` · `sh/<이름>` 그대로(확장자 포함).
+      #   `bin` 은 prj3 가 아닌 **별도 git repo(~/.bin)** 에서 오므로 아래 bin_origin_rel_home 이 원본 기준점이다.
+      #   `sh` 는 prj3(~/.claude/sh)에서 오며 번들 안 `sh/../hooks/lib/issue-completion.py` 상대 해석이 성립하는 배치를 유지한다.
+      bin:
+        - fpm-do
+        - fpm-contract   # 위임 계약 명령 brief·await — 호스트가 수송, 계약은 fpm (prj3#Issue1372_4 · prj1#Issue762_8)
+      sh:
+        - issue-tx.py
     # ── hooks 정본 판정 (Issue412 ①, 2026-08-29) ─────────────────────────────
     #   **정본은 prj3(`~/.claude/hooks/`) 이고 번들은 사본이다.** 근거:
     #     ① 이름 일치 27건이 **전건 내용 일치**이고 prj3 가 상위집합(prj3 전용 45건)
@@ -182,12 +234,39 @@ payloads:
     #      (페이로드 소스)이고, 아래는 *"어디서 저작되는가"*(저작 원본)다. 두 개념이 한 키에
     #      겹쳐 보였던 것이 Issue412 가 "선언과 실운영이 어긋난다" 고 본 이유다.
     hooks_origin_rel_home: ".claude/hooks"
+    # bin 원본 기준점 (prj1#Issue692 P3, Q1) — `fpm-do` 의 저작 원본은 prj3 가 아니라 `~/.bin`(별도 git repo)이다.
+    #   동기(scripts/fpm-bundle-sync.sh)는 **파일 단위**로 원본을 지킨다: `git -C ~/.bin status --porcelain -- fpm-do` 가
+    #   비어야 싣는다(그 repo 의 다른 파일 미커밋은 무관). 싣고 나면 원본 커밋 해시를 bin_pin_rel_repo 에 `bin/<이름> <sha>` 로 박는다.
+    #   테스트·격리용 덮어쓰기: env FPM_DO_ORIGIN=<fpm-do 절대 경로>.
+    bin_origin_rel_home: ".bin"
+    bin_pin_rel_repo: "data/releases/bundle-bin-ref"
+    # sh 원본 기준점 — prj3 HEAD 스냅샷에서 읽는다(hooks 와 같은 규약).
+    sh_origin_rel_home: ".claude/sh"
+    # 셸 PATH 노출 (P4 c) — install.sh 가 rc 블록(# >>> fpm functions >>>)에 `$FPM_BASE/<이 값>` 을 PATH 로 추가한다.
+    #   값은 설치 위치 무관(FPM_BASE 기준). uninstall 은 블록째 제거하므로 대칭. 문서화용 — gen-install-manifest 가 파생하지 않는다
+    #   (install.sh 에 같은 값이 상수로 있고 scripts/test_bundle_ledger_issue692.sh 가 둘의 일치를 본다).
+    bin_path_rel_repo: "plugins/fpm-core/bin"
     # 번들 전용 훅 — prj3 에 대응 원본이 **없는 것이 정상**인 배포 전용 자산.
     #   여기 없는데 원본에도 없으면 orphan(폐기된 훅의 잔재)이다. 종전엔 이 판정 근거가
     #   fpm-bundle-sync.sh **주석**에만 있어 기계가 읽지 못했다(Issue412 ④).
     hooks_bundle_only:
       - fpm-browser-open.sh   # 배포 전용 브라우저 오픈 헬퍼 (prj1 저작)
       - hooks.json            # 플러그인 훅 등록 매니페스트 — 번들 고유 산출물
+    # 번들 전용 commands·skills (Issue661, prj3#Issue1140_4 D12) — **번들 전용 선언의 정본은 이 파일 하나다.**
+    #   종전엔 hooks 만 위 선언이 있었고, commands·skills 5건은 prj3 `data/scar-ownership.yml`
+    #   `known.fpm_core_only` 에만 손으로 적혀 목록이 두 곳으로 갈렸다(prj3 는 분류만 소유 — Q4).
+    #   prj3 `scar-ownership.py` 는 `hooks_bundle_only` 와 같은 방식으로 이 키들을 읽어 비대칭 예외로 쓴다(키 이름·
+    #   순회 방식 호환: 목록·맵 모두 순회하면 이름이 나온다). 검사: `sh/scar-hooks-check.sh` (check.sh 항목 12-2).
+    # commands — 원본이 번들(plugins/fpm-core) 자신이라 값이 없다 (prj1 직접 저작, prj3 에 동명 파일이 있으면 위반)
+    commands_bundle_only:
+      - fpm-cdf          # prj1 저작 번들 전용 커맨드
+      - fpm-hub-server   # prj1 저작 번들 전용 커맨드
+    # skills — `이름: "원본 기준점:경로"`. 원본이 있으면 `scripts/fpm-bundle-sync.sh` 의 `sync_skill <번들명> <원본>`
+    #   하드코딩과 **같아야 한다**(검사가 대조 — 한쪽만 고치면 FAIL). 기준점: `repo:`=prj1 repo 루트 · `claude:`=~/.claude(prj3)
+    skills_bundle_only:
+      fpm-cdf:       "repo:.claude/skills/cdf"      # 원본 이름이 다르다(cdf → fpm-cdf)
+      fpm-pm:        "repo:.claude/skills/pm"       # 원본 이름이 다르다(pm → fpm-pm)
+      fpm-issue-map: "claude:skills/issue-map"      # prj3 skills/issue-map 의 개명본 (Issue338)
 
   # 경로 2: 원격 서버 ~/.claude 플랫파일 배포 (고객/타 서버 — claude CLI 플러그인 미가용 환경).
   #   install/update: rsync src → dest, rsync_delete: true 로 orphan prune (★ 버그 해법)
@@ -220,7 +299,7 @@ payloads:
       - rules/issue-g.md
       - rules/language-rules.md
       - rules/naming-rules.md
-      - rules/opus-4-8-execution-rules.md
+      - rules/execution-rules.md
       - _doc_arch/rules-ondemand/change-detect-rules.md
       - _doc_arch/rules-ondemand/md-rules.md
       - _doc_arch/rules-ondemand/nptir-rules.md
@@ -279,7 +358,8 @@ consumers:
           yml 직독(파생물 미경유 — scar-flatfile-sync.sh 와 같은 이유).
   - script: scripts/fpm-bundle-sync.sh
     reads: []
-    note: yml 을 읽지 않는다(경로 하드코딩). 번들 hooks/commands/agents/services 의 유일한 writer.
+    note: yml 을 읽지 않는다(경로 하드코딩). 번들 hooks/commands/agents/services/bin/sh 의 유일한 writer.
+          bin(fpm-do)은 원본 ~/.bin 파일 단위 dirty 가드·커밋 핀(data/releases/bundle-bin-ref) — Issue692.
           위 checker 가 이 스크립트를 조치 경로로 지목하므로 함께 적어 둔다.
   - script: sh/scar-flatfile-sync.sh
     reads: [payloads.flat_file]

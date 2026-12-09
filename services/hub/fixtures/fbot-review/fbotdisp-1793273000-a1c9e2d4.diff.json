@@ -1,0 +1,932 @@
+{
+ "plugins/fpm-core/services/hub/fbot_map_v2.py": {
+  "path": "plugins/fpm-core/services/hub/fbot_map_v2.py",
+  "hunks_total": 8,
+  "hunks": [
+   {
+    "old_start": 9,
+    "old_lines": 6,
+    "new_start": 9,
+    "new_lines": 8,
+    "header": "prj1#Issue663_11_1. 정본 계약은 `_doc_work/design/fbot-map/data-contract.md",
+    "lines": [
+     {
+      "t": " ",
+      "o": 9,
+      "n": 9,
+      "s": "판정은 서버가 한다(C7) — 화면은 상태를 추론하지 않는다: h_class 파싱·stuck.kind/actions·activity.visible·teams.title."
+     },
+     {
+      "t": " ",
+      "o": 10,
+      "n": 10,
+      "s": "\"\"\""
+     },
+     {
+      "t": " ",
+      "o": 11,
+      "n": 11,
+      "s": "import datetime"
+     },
+     {
+      "t": "+",
+      "o": null,
+      "n": 12,
+      "s": "import hashlib"
+     },
+     {
+      "t": "+",
+      "o": null,
+      "n": 13,
+      "s": "import json"
+     },
+     {
+      "t": " ",
+      "o": 12,
+      "n": 14,
+      "s": "import re"
+     },
+     {
+      "t": " ",
+      "o": 13,
+      "n": 15,
+      "s": ""
+     },
+     {
+      "t": " ",
+      "o": 14,
+      "n": 16,
+      "s": "SCHEMA = \"fbot-map/2\""
+     }
+    ]
+   },
+   {
+    "old_start": 35,
+    "old_lines": 6,
+    "new_start": 37,
+    "new_lines": 19,
+    "header": "LIM = {\"title\": 64, \"ask\": 140, \"task\": 100, \"detail\": 90, \"summary\": 120, \"stuc",
+    "lines": [
+     {
+      "t": " ",
+      "o": 35,
+      "n": 37,
+      "s": "ACTIVITY_MAX = 30"
+     },
+     {
+      "t": " ",
+      "o": 36,
+      "n": 38,
+      "s": "OPTIONS_MAX = 4"
+     },
+     {
+      "t": " ",
+      "o": 37,
+      "n": 39,
+      "s": ""
+     },
+     {
+      "t": "+",
+      "o": null,
+      "n": 40,
+      "s": "# 서브 엔드포인트(663_11_2) — data-contract §4"
+     },
+     {
+      "t": "+",
+      "o": null,
+      "n": 41,
+      "s": "PHASES = (\"dispatched\", \"received\", \"working\", \"reported\", \"closed\")          # 진행 단계 5(닫힌 집합)"
+     },
+     {
+      "t": "+",
+      "o": null,
+      "n": 42,
+      "s": "_PHASE_OF_EVENT = {\"dispatch\": 0, \"assigned\": 1, \"state:working\": 2, \"defer\": 3, \"done\": 3, \"close\": 4}"
+     },
+     {
+      "t": "+",
+      "o": null,
+      "n": 43,
+      "s": "_CLOSED_STATUS = (\"done\", \"cancelled\", \"reaped\", \"logged\")"
+     },
+     {
+      "t": "+",
+      "o": null,
+      "n": 44,
+      "s": "VIA = (\"ledger\", \"inferred\")"
+     },
+     {
+      "t": "+",
+      "o": null,
+      "n": 45,
+      "s": "LEDGER_KINDS = (\"dispatch\", \"request\", \"event\")"
+     },
+     {
+      "t": "+",
+      "o": null,
+      "n": 46,
+      "s": "ORG_SOURCES = (\"central\", \"inherited\", \"override\")"
+     },
+     {
+      "t": "+",
+      "o": null,
+      "n": 47,
+      "s": "FLOW_NODES_MAX = 120          # §2 flow ≤ 50KB — 노드당 약 400B"
+     },
+     {
+      "t": "+",
+      "o": null,
+      "n": 48,
+      "s": "LEDGER_LIMIT_DEFAULT, LEDGER_LIMIT_MAX = 50, 100"
+     },
+     {
+      "t": "+",
+      "o": null,
+      "n": 49,
+      "s": "LEDGER_SINCE_DEFAULT_S = 3 * 86400"
+     },
+     {
+      "t": "+",
+      "o": null,
+      "n": 50,
+      "s": "BOT_EVENTS_MAX, BOT_RECENT_MAX = 30, 10"
+     },
+     {
+      "t": "+",
+      "o": null,
+      "n": 51,
+      "s": "SUB_LIM = {\"issue\": 120, \"note\": 80, \"current_task\": 600, \"directing_issue\": 120}"
+     },
+     {
+      "t": "+",
+      "o": null,
+      "n": 52,
+      "s": ""
+     },
+     {
+      "t": " ",
+      "o": 38,
+      "n": 53,
+      "s": "_STATE_ORDER = {s: i for i, s in enumerate((\"working\", \"waiting_input\", \"waiting_child\", \"checkin\", \"checkout\"))}   # 작업 중 카드 정렬 순"
+     },
+     {
+      "t": " ",
+      "o": 39,
+      "n": 54,
+      "s": ""
+     },
+     {
+      "t": " ",
+      "o": 40,
+      "n": 55,
+      "s": "LABELS_EXTRA = {"
+     }
+    ]
+   }
+  ],
+  "total_lines": 526,
+  "truncated": true,
+  "head_sha": "1b122cf5"
+ },
+ "plugins/fpm-core/services/hub/server.py": {
+  "path": "plugins/fpm-core/services/hub/server.py",
+  "hunks_total": 5,
+  "hunks": [
+   {
+    "old_start": 8646,
+    "old_lines": 23,
+    "new_start": 8646,
+    "new_lines": 107,
+    "header": "def _fbot_board_payload(full: dict, org: dict, extras: dict = None, inbox: dict",
+    "lines": [
+     {
+      "t": " ",
+      "o": 8646,
+      "n": 8646,
+      "s": "            \"labels\": {\"state\": FBOT_STATE_LABEL, \"emoji\": FBOT_STATE_EMOJI, \"sign\": _FBOT_FLOW_SIGN}}"
+     },
+     {
+      "t": " ",
+      "o": 8647,
+      "n": 8647,
+      "s": ""
+     },
+     {
+      "t": " ",
+      "o": 8648,
+      "n": 8648,
+      "s": ""
+     },
+     {
+      "t": "+",
+      "o": null,
+      "n": 8649,
+      "s": "FBOT_MAP_BUDGET_S = 3.0           # data-contract §7 — 원장 조회 서버 상한. 넘으면 마지막 캐시본 + stale"
+     },
+     {
+      "t": "+",
+      "o": null,
+      "n": 8650,
+      "s": "_FBOT_V1_LOCK = threading.Lock()"
+     },
+     {
+      "t": "+",
+      "o": null,
+      "n": 8651,
+      "s": "_FBOT_V1_CACHE = {}               # (root, prj) → {\"body\": 마지막 성공 v1 | None, \"run\": 진행 중/마지막 조회}"
+     },
+     {
+      "t": "+",
+      "o": null,
+      "n": 8652,
+      "s": ""
+     },
+     {
+      "t": "+",
+      "o": null,
+      "n": 8653,
+      "s": ""
+     },
+     {
+      "t": "+",
+      "o": null,
+      "n": 8654,
+      "s": "def _fbot_v1_worker(key, root, org_prj, run):"
+     },
+     {
+      "t": "+",
+      "o": null,
+      "n": 8655,
+      "s": "    try:"
+     },
+     {
+      "t": "+",
+      "o": null,
+      "n": 8656,
+      "s": "        body = _fbot_board_data(root, org_prj)"
+     },
+     {
+      "t": "+",
+      "o": null,
+      "n": 8657,
+      "s": "        with _FBOT_V1_LOCK:"
+     },
+     {
+      "t": "+",
+      "o": null,
+      "n": 8658,
+      "s": "            _FBOT_V1_CACHE.setdefault(key, {\"body\": None, \"run\": None})[\"body\"] = body"
+     },
+     {
+      "t": "+",
+      "o": null,
+      "n": 8659,
+      "s": "        run[\"body\"] = body"
+     },
+     {
+      "t": "+",
+      "o": null,
+      "n": 8660,
+      "s": "    except Exception as e:"
+     },
+     {
+      "t": "+",
+      "o": null,
+      "n": 8661,
+      "s": "        run[\"err\"] = e"
+     },
+     {
+      "t": "+",
+      "o": null,
+      "n": 8662,
+      "s": "    finally:"
+     },
+     {
+      "t": "+",
+      "o": null,
+      "n": 8663,
+      "s": "        run[\"done\"].set()"
+     },
+     {
+      "t": "+",
+      "o": null,
+      "n": 8664,
+      "s": ""
+     },
+     {
+      "t": "+",
+      "o": null,
+      "n": 8665,
+      "s": ""
+     },
+     {
+      "t": "+",
+      "o": null,
+      "n": 8666,
+      "s": "def _fbot_v1_bounded(root: str, org_prj, budget=None):"
+     },
+     {
+      "t": "+",
+      "o": null,
+      "n": 8667,
+      "s": "    \"\"\"v1 원장 본문을 서버 상한(기본 3초) 안에 받는다 → (body, stale). prj1#Issue663_11_2."
+     },
+     {
+      "t": "+",
+      "o": null,
+      "n": 8668,
+      "s": ""
+     },
+     {
+      "t": "+",
+      "o": null,
+      "n": 8669,
+      "s": "    * 조회는 키(root·prj)당 1개만 돈다(single-flight) — 느린 조회 위에 새 조회를 쌓지 않는다"
+     },
+     {
+      "t": "+",
+      "o": null,
+      "n": 8670,
+      "s": "    * 상한 초과: 마지막 성공본이 있으면 (그 본문, True), 없으면 TimeoutError — 빈 화면을 «정상» 으로 내보내지 않는다"
+     },
+     {
+      "t": "+",
+      "o": null,
+      "n": 8671,
+      "s": "    * 조회 예외는 stale 로 가리지 않고 그대로 올린다(호출부가 error 봉투로 낸다)\"\"\""
+     },
+     {
+      "t": "+",
+      "o": null,
+      "n": 8672,
+      "s": "    budget = FBOT_MAP_BUDGET_S if budget is None else budget"
+     },
+     {
+      "t": "+",
+      "o": null,
+      "n": 8673,
+      "s": "    key = (root or \"\", \"\" if org_prj is None else str(org_prj))"
+     },
+     {
+      "t": "+",
+      "o": null,
+      "n": 8674,
+      "s": "    with _FBOT_V1_LOCK:"
+     },
+     {
+      "t": "+",
+      "o": null,
+      "n": 8675,
+      "s": "        ent = _FBOT_V1_CACHE.setdefault(key, {\"body\": None, \"run\": None})"
+     },
+     {
+      "t": "+",
+      "o": null,
+      "n": 8676,
+      "s": "        run = ent[\"run\"]"
+     },
+     {
+      "t": "+",
+      "o": null,
+      "n": 8677,
+      "s": "        if run is None or run[\"done\"].is_set():"
+     },
+     {
+      "t": "+",
+      "o": null,
+      "n": 8678,
+      "s": "            run = {\"done\": threading.Event(), \"body\": None, \"err\": None}"
+     },
+     {
+      "t": "+",
+      "o": null,
+      "n": 8679,
+      "s": "            ent[\"run\"] = run"
+     }
+    ]
+   },
+   {
+    "old_start": 10890,
+    "old_lines": 7,
+    "new_start": 10974,
+    "new_lines": 7,
+    "header": "class Handler(BaseHTTPRequestHandler):",
+    "lines": [
+     {
+      "t": " ",
+      "o": 10890,
+      "n": 10974,
+      "s": "                         i18n.t(\"apiGuide.back\", lang))"
+     },
+     {
+      "t": " ",
+      "o": 10891,
+      "n": 10975,
+      "s": "        return True"
+     },
+     {
+      "t": " ",
+      "o": 10892,
+      "n": 10976,
+      "s": ""
+     },
+     {
+      "t": "-",
+      "o": 10893,
+      "n": null,
+      "s": "    def _send_json(self, status: int, body: dict):"
+     },
+     {
+      "t": "+",
+      "o": null,
+      "n": 10977,
+      "s": "    def _send_json(self, status: int, body: dict, extra_headers: dict = None):"
+     },
+     {
+      "t": " ",
+      "o": 10894,
+      "n": 10978,
+      "s": "        # Issue616_1: 문서 라우트 오류를 브라우저가 열었으면 사람용 오류 화면"
+     },
+     {
+      "t": " ",
+      "o": 10895,
+      "n": 10979,
+      "s": "        _p = getattr(self, \"path\", \"\") or \"\""
+     },
+     {
+      "t": " ",
+      "o": 10896,
+      "n": 10980,
+      "s": "        if (status >= 400 and _p.startswith(self._HUMAN_ERR_PREFIXES) and self._wants_html()):"
+     }
+    ]
+   }
+  ],
+  "total_lines": 202,
+  "truncated": true,
+  "head_sha": "1b122cf5"
+ },
+ "plugins/fpm-core/services/hub/test_fbot_map_sub_issue663_11_2.py": {
+  "path": "plugins/fpm-core/services/hub/test_fbot_map_sub_issue663_11_2.py",
+  "hunks_total": 1,
+  "hunks": [
+   {
+    "old_start": 0,
+    "old_lines": 0,
+    "new_start": 1,
+    "new_lines": 440,
+    "header": "",
+    "lines": [
+     {
+      "t": "+",
+      "o": null,
+      "n": 1,
+      "s": "#!/usr/bin/env python3"
+     },
+     {
+      "t": "+",
+      "o": null,
+      "n": 2,
+      "s": "# test_fbot_map_sub_issue663_11_2.py — Issue663_11_2 회귀 테스트 (fbot-map 서브 엔드포인트 4종·ETag/304·부분 실패)"
+     },
+     {
+      "t": "+",
+      "o": null,
+      "n": 3,
+      "s": "#"
+     },
+     {
+      "t": "+",
+      "o": null,
+      "n": 4,
+      "s": "# ⚠️ 글로벌 SCAR 아님 (___pm 프로젝트 소유). 짝: test_fbot_map_v2_issue663_11.py (목록 계약 v2)"
+     },
+     {
+      "t": "+",
+      "o": null,
+      "n": 5,
+      "s": "# 왜: 663_11_1 이 «지금 뷰» 목록을 ≤100KB 로 줄이며 이력(배분 2,252건·체인·퇴근 봇 405명)을 «요청 시» 로 미뤘다."
+     },
+     {
+      "t": "+",
+      "o": null,
+      "n": 6,
+      "s": "#   data-contract §2·§4·§7 의 그 서브 엔드포인트를 고정한다. 지키는 것:"
+     },
+     {
+      "t": "+",
+      "o": null,
+      "n": 7,
+      "s": "#     ① bot·flow·ledger·org 4종은 v1 에서 파생하는 순수 함수 — 예산(≤30/50/60/20KB)·닫힌 집합·길이 상한·커서 이음"
+     },
+     {
+      "t": "+",
+      "o": null,
+      "n": 8,
+      "s": "#     ② 부분 실패는 구획 단위(degraded) — 한 구획이 죽어도 200 으로 나머지를 주고, 실패는 on_error 로 드러난다"
+     },
+     {
+      "t": "+",
+      "o": null,
+      "n": 9,
+      "s": "#     ③ ETag/304 — seq 만으로는 mq 결정 추가가 304 에 가려지므로 내용 해시(휘발 필드는 분 단위)"
+     },
+     {
+      "t": "+",
+      "o": null,
+      "n": 10,
+      "s": "#     ④ 원장 조회 서버 상한 3초 — 넘으면 마지막 캐시본 + stale:true"
+     },
+     {
+      "t": "+",
+      "o": null,
+      "n": 11,
+      "s": "#   운영 hub(9876)는 건드리지 않는다 — 합성 v1 픽스처 + 임시 포트(127.0.0.1:0) 서버만."
+     },
+     {
+      "t": "+",
+      "o": null,
+      "n": 12,
+      "s": "#"
+     },
+     {
+      "t": "+",
+      "o": null,
+      "n": 13,
+      "s": "# 실행: python3 plugins/fpm-core/services/hub/test_fbot_map_sub_issue663_11_2.py"
+     },
+     {
+      "t": "+",
+      "o": null,
+      "n": 14,
+      "s": "import copy"
+     },
+     {
+      "t": "+",
+      "o": null,
+      "n": 15,
+      "s": "import json"
+     },
+     {
+      "t": "+",
+      "o": null,
+      "n": 16,
+      "s": "import os"
+     },
+     {
+      "t": "+",
+      "o": null,
+      "n": 17,
+      "s": "import sys"
+     },
+     {
+      "t": "+",
+      "o": null,
+      "n": 18,
+      "s": "import threading"
+     },
+     {
+      "t": "+",
+      "o": null,
+      "n": 19,
+      "s": "import time"
+     },
+     {
+      "t": "+",
+      "o": null,
+      "n": 20,
+      "s": "import urllib.error"
+     },
+     {
+      "t": "+",
+      "o": null,
+      "n": 21,
+      "s": "import urllib.request"
+     },
+     {
+      "t": "+",
+      "o": null,
+      "n": 22,
+      "s": ""
+     },
+     {
+      "t": "+",
+      "o": null,
+      "n": 23,
+      "s": "HERE = os.path.dirname(os.path.abspath(__file__))"
+     },
+     {
+      "t": "+",
+      "o": null,
+      "n": 24,
+      "s": "sys.path.insert(0, HERE)"
+     },
+     {
+      "t": "+",
+      "o": null,
+      "n": 25,
+      "s": ""
+     },
+     {
+      "t": "+",
+      "o": null,
+      "n": 26,
+      "s": "from test_fbot_map_v2_issue663_11 import make_v1, NOW, LONG  # noqa: E402"
+     },
+     {
+      "t": "+",
+      "o": null,
+      "n": 27,
+      "s": ""
+     },
+     {
+      "t": "+",
+      "o": null,
+      "n": 28,
+      "s": "PASS = FAIL = 0"
+     },
+     {
+      "t": "+",
+      "o": null,
+      "n": 29,
+      "s": ""
+     },
+     {
+      "t": "+",
+      "o": null,
+      "n": 30,
+      "s": ""
+     },
+     {
+      "t": "+",
+      "o": null,
+      "n": 31,
+      "s": "def check(name, cond, detail=\"\"):"
+     },
+     {
+      "t": "+",
+      "o": null,
+      "n": 32,
+      "s": "    global PASS, FAIL"
+     },
+     {
+      "t": "+",
+      "o": null,
+      "n": 33,
+      "s": "    if cond:"
+     },
+     {
+      "t": "+",
+      "o": null,
+      "n": 34,
+      "s": "        PASS += 1"
+     }
+    ]
+   }
+  ],
+  "total_lines": 440,
+  "truncated": true,
+  "head_sha": "1b122cf5"
+ },
+ "tdd/playlist.md": {
+  "path": "tdd/playlist.md",
+  "hunks_total": 1,
+  "hunks": [
+   {
+    "old_start": 137,
+    "old_lines": 6,
+    "new_start": 137,
+    "new_lines": 7,
+    "header": "date: 2026.09.26",
+    "lines": [
+     {
+      "t": " ",
+      "o": 137,
+      "n": 137,
+      "s": "| 117 | `cdf-ptyhost` | `hooks/lib/ptyhost.sh` 가 scar-manifest hooks[] 에 선언되고 번들에 실려 번들 배치에서 env 없이 ptyhost.py 를 찾는다 · cdf 다중 분할(`_fpm_split_pane`)이 tmux 실행 파일 "
+     },
+     {
+      "t": " ",
+      "o": 138,
+      "n": 138,
+      "s": "| 116 | `hub-ptyhost` | hub 내장 pty 관리자 `ptyhost.py` — 화면 모델(Ink 식 «커서 위로+줄 지우기» 재그리기 후에도 지금 보이는 화면만 capture)·백엔드 선택 단일 지점(도구 가용성: posix/conpty/pipe/tmux, pipe 는"
+     },
+     {
+      "t": " ",
+      "o": 139,
+      "n": 139,
+      "s": "| 120 | `pm-new-lead-staffing` | pm-new «G-C» 절이 «PM 자동 배치 금지» 대신 불변식(등록 prj 전부 팀장)을 말하고 충원(`fbot-org.py staff-local --prj N` dry-run → `--apply`)·확인(`check-pm "
+     },
+     {
+      "t": "+",
+      "o": null,
+      "n": 140,
+      "s": "| 121 | `fbot-map-sub-endpoints` | `/fbot-map/` 하위 bot·flow·ledger·org 서브 엔드포인트가 v1 에서 파생하는 순수 함수(`build_bot`·`build_flow`·`build_ledger`·`build_org`)로 계약 예산(≤3"
+     },
+     {
+      "t": " ",
+      "o": 140,
+      "n": 141,
+      "s": ""
+     },
+     {
+      "t": " ",
+      "o": 141,
+      "n": 142,
+      "s": "# 규약"
+     },
+     {
+      "t": " ",
+      "o": 142,
+      "n": 143,
+      "s": ""
+     }
+    ]
+   }
+  ],
+  "total_lines": 7,
+  "truncated": false,
+  "head_sha": "1b122cf5"
+ },
+ "Issue.md": {
+  "path": "Issue.md",
+  "hunks_total": 1,
+  "hunks": [
+   {
+    "old_start": 93,
+    "old_lines": 2,
+    "new_start": 93,
+    "new_lines": 11,
+    "header": "date: 2026-03-27",
+    "lines": [
+     {
+      "t": " ",
+      "o": 93,
+      "n": 93,
+      "s": "* 결과: ① `fbot_map_v2.py` — `build(v1, now, scope, prj_names)` 순수 함수(봉투·counts·my_turn{decisions·questions·escalations}·stuck·held·bots_active·teams·activity≤30·"
+     },
+     {
+      "t": "+",
+      "o": null,
+      "n": 94,
+      "s": "#### Issue663_11_2: fbot-map 서브 엔드포인트 4종·ETag/304·`seq`·`degraded` 부분 실패 (등록: 2026-10-29, 출처: Issue663_11 분할, depends: Issue663_11_1)"
+     },
+     {
+      "t": "+",
+      "o": null,
+      "n": 95,
+      "s": "* 목적: 663_11_1 이 «지금 뷰» 목록을 ≤100KB 로 줄이며 뺀 이력(배분 2,252건·체인·퇴근 봇 405명)을 **요청 시** 돌려주는 서브 엔드포인트를 만든다. 같은 v1 원장에서 서버가 파생하고(순수 함수), 화면 분리(663_11_4)가 v2 계약만 먹도록 304·"
+     },
+     {
+      "t": "+",
+      "o": null,
+      "n": 96,
+      "s": "* 구현 명세:"
+     },
+     {
+      "t": "+",
+      "o": null,
+      "n": 97,
+      "s": "    - ① `fbot_map_v2.py` 순수 함수 4종 — `build_bot(v1, bot_id, now)`(§4-1 정체·지금·보고 라인 chain·몸체 body·맡긴 배분·받은 요청 개수+최근 10건·이벤트 30건) · `build_flow(v1, job_id, now)`(§"
+     },
+     {
+      "t": "+",
+      "o": null,
+      "n": 98,
+      "s": "    - ② `build` 부분 실패 — 구획(`my_turn`·`stuck`·`bots_active`·`teams`·`activity`) 단위 try/except, 실패 구획은 빈 값 + `degraded` 에 키(조용히 삼키지 않도록 `on_error` 콜백으로 서버가 로그). `"
+     },
+     {
+      "t": "+",
+      "o": null,
+      "n": 99,
+      "s": "    - ③ `server.py` — `/fbot-map/bot/{id}.json`·`/flow/{id}.json`·`/ledger.json`·`/org.json` 라우트 + `/fbot-map.json?v=2` 포함 전부 `ETag`+`Cache-Control: no-cache`, "
+     },
+     {
+      "t": "+",
+      "o": null,
+      "n": 100,
+      "s": "    - ④ 범위 밖: 화면 분리(663_11_4)·diff 리뷰(663_11_3). §5-1(decision `title`/`ask`/`options`)은 prj3 상신 계약 변경이 필요해 휴리스틱 유지 + prj3 개선 이슈 등록만"
+     },
+     {
+      "t": "+",
+      "o": null,
+      "n": 101,
+      "s": "    - 검증(TDD red 먼저): `plugins/fpm-core/services/hub/test_fbot_map_sub_issue663_11_2.py` — 합성 v1 픽스처로 형태·닫힌 집합·길이 상한·예산(bot ≤30KB·flow ≤50KB·ledger ≤60KB/쪽·org "
+     },
+     {
+      "t": "+",
+      "o": null,
+      "n": 102,
+      "s": ""
+     },
+     {
+      "t": " ",
+      "o": 94,
+      "n": 103,
+      "s": "### Issue663_12: P0-1 회귀 — 번들이 구문 오류 prj3 HEAD 를 실음 + bundle-sync 컴파일 게이트 (등록: 2026-10-27, 출처: prj6 oracle 세션 실측 통지 oracle-47) ✅"
+     }
+    ]
+   }
+  ],
+  "total_lines": 11,
+  "truncated": false,
+  "head_sha": "1b122cf5"
+ },
+ "plugins/fpm-core/.fpm-integrity.json": {
+  "path": "plugins/fpm-core/.fpm-integrity.json",
+  "hunks_total": 3,
+  "hunks": [
+   {
+    "old_start": 2,
+    "old_lines": 10,
+    "new_start": 2,
+    "new_lines": 10,
+    "header": "",
+    "lines": [
+     {
+      "t": " ",
+      "o": 2,
+      "n": 2,
+      "s": "  \"schema_version\": 1,"
+     },
+     {
+      "t": " ",
+      "o": 3,
+      "n": 3,
+      "s": "  \"plugin\": \"fpm-core\","
+     },
+     {
+      "t": " ",
+      "o": 4,
+      "n": 4,
+      "s": "  \"version\": \"0.8.3\","
+     },
+     {
+      "t": "-",
+      "o": 5,
+      "n": null,
+      "s": "  \"git_sha\": \"df6ed8d0021075684cca286b3f7d011697eb74fc\","
+     },
+     {
+      "t": "-",
+      "o": 6,
+      "n": null,
+      "s": "  \"generated_at\": \"2026-10-29T12:32:09Z\","
+     },
+     {
+      "t": "+",
+      "o": null,
+      "n": 5,
+      "s": "  \"git_sha\": \"1c4597d2dffe07817ca1a67cf03c3000bce0abe8\","
+     },
+     {
+      "t": "+",
+      "o": null,
+      "n": 6,
+      "s": "  \"generated_at\": \"2026-10-29T12:56:07Z\","
+     },
+     {
+      "t": " ",
+      "o": 7,
+      "n": 7,
+      "s": "  \"algorithm\": \"sha256\","
+     },
+     {
+      "t": "-",
+      "o": 8,
+      "n": null,
+      "s": "  \"file_count\": 256,"
+     },
+     {
+      "t": "+",
+      "o": null,
+      "n": 8,
+      "s": "  \"file_count\": 257,"
+     },
+     {
+      "t": " ",
+      "o": 9,
+      "n": 9,
+      "s": "  \"files\": {"
+     },
+     {
+      "t": " ",
+      "o": 10,
+      "n": 10,
+      "s": "    \"CLAUDE.md\": \"41fb473876d12e570fa68a4c0e7c81dee86fd4f324ead66fe27e167d2cb8e6a9\","
+     },
+     {
+      "t": " ",
+      "o": 11,
+      "n": 11,
+      "s": "    \".claude-plugin/plugin.json\": \"70b927b264e0593d6f274fadbd92d33e88a446950f62eb142e209530e036a630\","
+     }
+    ]
+   }
+  ],
+  "total_lines": 36,
+  "truncated": true,
+  "head_sha": "1b122cf5"
+ }
+}

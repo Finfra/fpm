@@ -18,12 +18,13 @@
 #   aoa-mq-handoff.sh hold <id> [--note "..."]   # 보류 → <id>.json.hold rename (목록에서 제외)
 #   aoa-mq-handoff.sh unhold <id>          # 보류 해제 (.hold → .json)
 #   aoa-mq-handoff.sh count                # 미소비 건수만 출력 (hook·tick 용, 숫자 1줄)
-#   aoa-mq-handoff.sh promote <id> [--note "..."] [--dry-run]   # 승격 → 대상 prj Request.md 📥 접수 Req<N> (prj3#Issue26 · Issue1096)
+#   aoa-mq-handoff.sh promote <id> [--note "..."] [--dry-run]   # 승격 → 대상 prj Request.md 📥 접수 Req<N> — 없으면 fallback (prj3#Issue26 · Issue1096 · Issue1261)
 #   aoa-mq-handoff.sh promote-stale [--days N] [--dry-run]      # stale 초과분 일괄 승격 (tick 용, prj3#Issue26)
 #   aoa-mq-handoff.sh audit [--restore]    # 승격분이 대상 장부(Request.md · 옛 Issue.md)에 아직 있는지 감사 (유실분 재등록)
 #   aoa-mq-handoff.sh audit --dismiss <id> --note "..."         # 유실분 무효 판정 종결 (감사 대상 제외, prj3#Issue504)
 #
-# 보장: 큐(queue/·queue_done/)는 건드리지 않음 — handoff/ 하위만 읽기·이동.
+# 보장: 큐 queue/ 는 건드리지 않음 — handoff/ 하위 읽기·이동 + queue_done/<id>.json 에 실행 역참조
+#   `execution{state: consumed|promoted, ts, to}` 만 되적는다(prj3#Issue1184 — «확정» 이 응답인지 실행인지 가르는 유일한 표식).
 #   삭제 대신 z_consumed/ 이관(감사 추적 보존). silent 실패 금지 — 오류는 stderr + exit≠0.
 #
 # 승격(promote) 규약 (prj3#Issue26 — F1 "고립 우편함" 해소):
@@ -34,7 +35,7 @@
 #     못 찾으면 AOA_MQ_CWD(미설정 시 ~/.claude) 의 Request.md 로 fallback (유실 금지 — 조용한 drop 없음)
 #   · 삽입 위치: `# 📥 접수` 섹션 말미에 `## Req<N>:` 블록. 번호는 `issue-tx --file Request.md alloc`
 #     원자 발급 — 종전(🌱 이슈후보, 번호 없음)의 «headless 채번 충돌» 우려는 alloc 락이 해소한다
-#   · Request.md 가 없으면 data/template/Request.md 로 만든다(접수 등록과 같은 C 등급)
+#   · Request.md 가 없으면 만들지 않는다 — fallback Request.md 에 «원 대상» 을 적어 접수, fallback 도 없으면 실패(미소비) (prj3#Issue1261)
 #   · Request.md 는 제품 repo git 이력 밖이다(2026-10-15 사용자 결정) — 접수할 때 대상 repo `.gitignore` 에
 #     `Request.md`·`_doc_work/request_OLD.md` 가 없으면 덧붙인다. 커밋하지 않는다
 #   · 승격 후 handoff 는 z_consumed/ 이관 (promoted_to = `<경로> 📥 접수 Req<N>` · consumed_note 기록)
@@ -46,6 +47,7 @@ set -u
 MQ_DIR="${AOA_MQ_DIR:-$HOME/.claude/data/aoa/mq}"
 HANDOFF="$MQ_DIR/handoff"
 CONSUMED="$HANDOFF/z_consumed"
+QDONE="$MQ_DIR/queue_done"
 
 die() { echo "aoa-mq-handoff ERROR: $*" >&2; exit 1; }
 JQ=$(command -v jq || echo /usr/bin/jq)
@@ -124,6 +126,21 @@ age_days() { # $1=file → 경과 일수
   echo $(( (NOW_EPOCH - m) / 86400 ))
 }
 
+mark_execution() { # $1=id $2=state(consumed|promoted) [$3=to] — queue_done/<id>.json 에 실행 역참조 (prj3#Issue1184)
+  # 왜: 큐의 confirmed 는 «응답이 있었다» 까지만이다. 세션이 소비했는지·접수대장으로 승격만 됐는지가
+  #   큐 쪽에 없어서, 승격 8건이 confirmed 로 남은 채 접수대장 4건이 3주 넘게 미처리였다(zarxiv P10 §5.3).
+  #   원 항목이 없으면(옛 종결·수동 정리) 경고만 — handoff 소비 자체를 막을 이유는 아니다.
+  local id="$1" st="$2" to="${3:-}" f="$QDONE/$1.json" tmp
+  [ -f "$f" ] || { echo "⚠️ queue_done 원 항목 없음 — execution 미기록: $id" >&2; return 0; }
+  tmp="$f.tmp.$$"
+  if "$JQ" --arg st "$st" --arg ts "$NOW_ISO" --arg to "$to" \
+      '.execution = ({state:$st, ts:$ts} + (if $to=="" then {} else {to:$to} end))' "$f" > "$tmp" 2>/dev/null; then
+    mv "$tmp" "$f"
+  else
+    rm -f "$tmp"; echo "⚠️ execution 기록 실패(jq): $id" >&2
+  fi
+}
+
 resolve() { # $1=id → 파일 경로 (없으면 die)
   local id="$1" f="$HANDOFF/$1.json"
   [ -f "$f" ] || f="$HANDOFF/$1"
@@ -134,13 +151,13 @@ resolve() { # $1=id → 파일 경로 (없으면 die)
 # ── 승격 (promote) 지원 (prj3#Issue26) ──────────────────────────────────
 PROJECTS_MD="$HOME/_git/___pm/Projects.md"
 # 해석 실패 시 최후 착지점 — 유실 금지가 목적이므로 반드시 실재하는 곳이어야 한다.
+#   대상 repo 에 Request.md 가 없을 때도 여기로 온다 — 접수대장은 사용자 허락 없이 만들지 않는다 (prj3#Issue1261)
 FALLBACK_REQ="${AOA_MQ_CWD:-$HOME/.claude}/Request.md"
-# 접수대장 양식·채번 도구 — 이 스크립트가 사는 SCAR 트리 기준(HOME 을 바꿔도 같은 도구를 쓴다)
+# 채번 도구 — 이 스크립트가 사는 SCAR 트리 기준(HOME 을 바꿔도 같은 도구를 쓴다)
 SCAR_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
-REQ_TEMPLATE="$SCAR_ROOT/data/template/Request.md"
 ISSUE_TX="$SCAR_ROOT/sh/issue-tx.py"
 
-target_request_md() { # $1=source → 대상 Request.md 경로 (해석 실패 시 fallback) — 파일이 아직 없어도 repo 가 있으면 그곳
+target_request_md() { # $1=source → 대상 Request.md 경로 (해석 실패 시 fallback) — «의도한» 경로라 파일이 없을 수 있다. 실제 접수 경로는 resolve_request_md 가 정한다(Issue1261)
   local src="$1" cand path
   cand="${src#claude@}"                       # claude@social → social
   [ -n "$cand" ] || { printf '%s' "$FALLBACK_REQ"; return; }
@@ -170,13 +187,19 @@ target_request_md() { # $1=source → 대상 Request.md 경로 (해석 실패 �
   printf '%s' "$FALLBACK_REQ"
 }
 
-ensure_request_md() { # $1=Request.md 경로 — 없으면 양식으로 만든다
-  local p="$1" d prj
-  [ -f "$p" ] && return 0
-  d=$(dirname "$p"); [ -d "$d" ] || mkdir -p "$d" || return 1
-  [ -f "$REQ_TEMPLATE" ] || { echo "Request.md 양식 없음: $REQ_TEMPLATE" >&2; return 1; }
-  prj=$(basename "$d")
-  sed -e "s/{{프로젝트명}}/$prj/g" -e "s/{{날짜}}/$("$DATE" +%Y.%m.%d)/g" "$REQ_TEMPLATE" > "$p"
+# 접수대장은 사용자 허락 없이 만들지 않는다 (prj3#Issue1261 — 구 ensure_request_md 의 양식 생성 제거).
+#   대상 repo 에 Request.md 가 없으면 fallback 으로 받고, 원 대상은 헤더 `요청:` 에 남긴다(조용한 drop 금지)
+resolve_request_md() { # $1=의도한 Request.md → stdout 실제 접수 경로
+  if [ -f "$1" ]; then printf '%s' "$1"; else printf '%s' "$FALLBACK_REQ"; fi
+}
+request_src_note() { # $1=요청 출처 $2=의도 경로 $3=실제 경로 → stdout 헤더 `요청:` 값
+  if [ "$2" = "$3" ]; then printf '%s' "$1"
+  else printf '%s · 원 대상 %s (Request.md 없음 — 사용자 허락 시 이관)' "$1" "$(dirname "$2")"; fi
+}
+require_request_md() { # $1=Request.md 경로 — 없으면 실패(만들지 않는다)
+  [ -f "$1" ] && return 0
+  echo "Request.md 없음: $1 — 접수대장은 사용자 허락 없이 만들지 않는다 (prj3#Issue1261)" >&2
+  return 1
 }
 
 # 대상 repo 가 Request.md·request_OLD.md 를 무시하게 한다 — 제품 이력에 운영 접수가 섞이지 않게 (Issue1096 결정)
@@ -196,7 +219,7 @@ ensure_request_ignored() { # $1=Request.md 경로
 # 섹션이 없으면 실패 — 임의 섹션 신설 금지(대상 파일 구조를 헤집지 않음). 채번 전에 섹션부터 확인한다.
 append_request() { # $1=Request.md $2=제목 1줄 $3=요청 출처 $4=handoff id → stdout 번호
   local p="$1" n
-  ensure_request_md "$p" || return 1
+  require_request_md "$p" || return 1
   ensure_request_ignored "$p"
   grep -q '^# 📥 접수' "$p" || { echo "📥 접수 섹션 없음: $p" >&2; return 3; }
   n=$(python3 "$ISSUE_TX" --file "$p" alloc) || return 1
@@ -230,14 +253,16 @@ request_title() { # $1=파일 → `[mq] <요지>`
 }
 
 promote_one() { # $1=파일 $2=note $3=dry(1|0) → stdout 요약 1줄
-  local f="$1" note="${2:-}" dry="${3:-0}" id src target line num base
+  local f="$1" note="${2:-}" dry="${3:-0}" id src intended target line num base
   id=$("$JQ" -r '.id' "$f"); src=$("$JQ" -r '.source // "-"' "$f")
-  target=$(target_request_md "$src")
+  intended=$(target_request_md "$src")
+  target=$(resolve_request_md "$intended")
   if [ "$dry" = "1" ]; then
-    echo "DRY $id → $target"
+    echo "DRY $id → $target$([ "$target" != "$intended" ] && printf ' (원 대상 %s — Request.md 없음)' "$intended")"
     return 0
   fi
-  num=$(append_request "$target" "$(request_title "$f")" "$src" "$id") || die "Request.md 접수 실패: $id → $target"
+  num=$(append_request "$target" "$(request_title "$f")" "$(request_src_note "$src" "$intended" "$target")" "$id") \
+    || die "Request.md 접수 실패: $id → $target"
   # 도착 검증 (prj3#Issue26 후속): append 성공 보고를 믿지 않고 대상 파일에서 marker 를 되읽는다.
   # 실패 시 handoff 를 소비하지 않고 중단 — 도착 못 한 항목을 z_consumed 로 치우면 조용한 유실이 된다
   grep -Fq "handoff $id" "$target" \
@@ -253,6 +278,7 @@ promote_one() { # $1=파일 $2=note $3=dry(1|0) → stdout 요약 1줄
   else
     rm -f "$tmp"; die "jq 갱신 실패 — 승격 기록 중단: $base"
   fi
+  mark_execution "$id" promoted "$target 📥 접수 Req$num"
   echo "승격 $id → $target (📥 접수 Req$num)"
 }
 
@@ -326,6 +352,7 @@ case "$CMD" in
     else
       rm -f "$tmp"; die "jq 갱신 실패 — 이관 중단: $base"
     fi
+    mark_execution "${base%.json}" consumed
     echo "소비 완료 → $CONSUMED/$base"
     echo "잔여 미소비: $(pending_files | wc -l | tr -d ' ')건"
     ;;
@@ -479,8 +506,9 @@ case "$CMD" in
       if [ "$restore" = 1 ]; then
         # 재접수는 언제나 Request.md — 옛 `Issue.md 🌱 이슈후보` 승격분도 같은 디렉터리 Request.md 로 간다
         #   (Issue1098 · 업무는 Issue.md 에 두지 않는다 — Issue1096 경계). 옛 위치는 migrated_from 에 남긴다
-        rq="$(dirname "$tgt")/Request.md"
-        n=$(append_request "$rq" "$(request_title "$cf")" "$("$JQ" -r '.source // "-"' "$cf")" "$id") \
+        #   그 디렉터리에 Request.md 가 없으면 만들지 않고 fallback 으로 (prj3#Issue1261)
+        rq0="$(dirname "$tgt")/Request.md"; rq=$(resolve_request_md "$rq0")
+        n=$(append_request "$rq" "$(request_title "$cf")" "$(request_src_note "$("$JQ" -r '.source // "-"' "$cf")" "$rq0" "$rq")" "$id") \
           || { echo "✗ $id  재등록 실패: $rq" >&2; continue; }
         grep -Fq "handoff $id" "$rq" \
           || { echo "✗ $id  재등록 후에도 marker 부재: $rq" >&2; continue; }

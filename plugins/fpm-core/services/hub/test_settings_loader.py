@@ -12,6 +12,7 @@ import tempfile
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import server  # noqa: E402
+import settings  # noqa: E402  # Issue699 U3: HUB_SETTING_FILE 은 settings 소유 — 패치도 거기로
 
 PASS = 0
 FAIL = 0
@@ -44,7 +45,7 @@ def with_sample(content):
     fd, path = tempfile.mkstemp(suffix=".yml")
     with os.fdopen(fd, "w", encoding="utf-8") as f:
         f.write(content)
-    server.HUB_SETTING_FILE = path
+    settings.HUB_SETTING_FILE = path
     return path
 
 

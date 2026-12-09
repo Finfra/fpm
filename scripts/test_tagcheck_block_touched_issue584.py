@@ -28,7 +28,11 @@ import tempfile
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 CHK = os.path.join(HERE, 'precommit-tagcheck.py')
-TX = os.path.expanduser('~/.claude/sh/issue-tx.py')
+# issue-tx.py — 저작 머신은 prj3 공유본, 소비자(prj3 가 없는 머신)는 번들 사본(plugins/fpm-core/sh/issue-tx.py)이다.
+#   번들 사본은 prj3 공유본과 같은 파일을 싣는다 — 소비자엔 ~/.claude/sh 가 없어 하드코딩하면 e2e 가 «파일 없음 rc 2» 로 죽는다(Issue769)
+TX = next((c for c in (os.path.expanduser('~/.claude/sh/issue-tx.py'),
+                       os.path.join(HERE, '..', 'plugins', 'fpm-core', 'sh', 'issue-tx.py'))
+           if os.path.isfile(c)), os.path.expanduser('~/.claude/sh/issue-tx.py'))
 I = 'Issue'
 PASS = FAIL = 0
 
@@ -245,9 +249,14 @@ case('1057 회귀: 한글 경로 파일의 다룬 번호는 통과',
      BASE, TOUCH10, {'문서/코드.sh': f'# ({I}10)\n'}, 0)
 
 
-def e2e(name, cmd, want):
+def e2e(name, cmd, want, needs_tx=False):
     """pre-commit 에 검사기를 배선한 격리 repo 에서 실제 커밋 경로(issue-tx commit / 맨 git commit)를 돌린다."""
     global PASS, FAIL
+    if needs_tx and os.name == 'nt':
+        # issue-tx.py(prj3 원본)가 POSIX fcntl 에 의존해 Windows 네이티브에선 못 돈다 — 실패가 «거부» 로 읽혀
+        #   거부 기대 케이스가 거짓 통과하므로 둘 다 건너뛴다(Issue770 · prj3 후속)
+        print(f'  skip {name} (Windows: issue-tx fcntl 의존)')
+        return
     tmp = tempfile.mkdtemp(prefix='tagcheck-e2e-')
     try:
         run(tmp, 'git', 'init', '-q')
@@ -283,11 +292,11 @@ def e2e(name, cmd, want):
 
 
 e2e('ⓒ e2e: issue-tx commit --issues 10 (Issue.md 무변경) 은 커밋된다',
-    [sys.executable, TX, '--file', 'Issue.md', 'commit', '--issues', '10', '-m', 'work', 'code.sh'], 0)
+    [sys.executable, TX, '--file', 'Issue.md', 'commit', '--issues', '10', '-m', 'work', 'code.sh'], 0, needs_tx=True)
 e2e('ⓒ e2e: 선언 없는 맨 git commit 은 여전히 거부',
     ['sh', '-c', 'git add code.sh && git commit -q -m work'], 1)
 e2e('ⓒ e2e: 다른 번호를 선언한 issue-tx commit 은 거부',
-    [sys.executable, TX, '--file', 'Issue.md', 'commit', '--issues', '11', '-m', 'work', 'code.sh'], 1)
+    [sys.executable, TX, '--file', 'Issue.md', 'commit', '--issues', '11', '-m', 'work', 'code.sh'], 1, needs_tx=True)
 
 print(f'\n결과: PASS {PASS} / FAIL {FAIL}')
 sys.exit(1 if FAIL else 0)

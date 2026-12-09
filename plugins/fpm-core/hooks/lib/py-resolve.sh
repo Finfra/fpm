@@ -157,3 +157,36 @@ py_resolve() {
   fi
   printf '%s\n' "$_PYR_P"
 }
+
+# ── 상주 생성기 전용 — 버전 고정 핀 · 필수 모듈 점검 (prj3#Issue1392) ───────────────────────
+# 실측 2026-11-14: brew 가 /opt/homebrew/bin/python3 를 3.14 → 3.15(PyYAML 없음)로 옮기자, plist 에 그 경로를 박아 둔
+#   fbot tick 의 reap·sweep·watch 가 10일간 rc=2. «이름이 버전을 보장하지 않는 경로» 를 영속 설정에 박은 것이 원인이다.
+#   세션 경로(py_resolve)는 매번 다시 풀므로 해당 없다 — launchd·systemd 생성기처럼 **한 번 풀어 박는** 호출처만 쓴다.
+#
+# py_pin_versioned <인터프리터>
+#   stdout  `python3`·`python` 처럼 버전 유동 이름이면 같은 디렉토리의 `python<M>.<m>` (있으면) — 없으면 원 경로 + 경고(비차단)
+#   realpath(Cellar/…/3.14.2) 로 풀지 않는다 — 패치 업그레이드마다 경로가 사라진다. `python3.14` 는 brew·uv 모두 마이너 안에서 안정
+py_pin_versioned() {
+  local p="$1" b d v
+  b="${p##*/}"; d="${p%/*}"
+  case "$b" in
+    python3.[0-9]*|python[0-9].[0-9]*) printf '%s\n' "$p"; return 0 ;;
+  esac
+  v="$(_pyr_ver "$p")" && _pyr_mm "$v" && [ -x "$d/python${_PYR_X}.${_PYR_Y}" ] && {
+    printf '%s\n' "$d/python${_PYR_X}.${_PYR_Y}"; return 0; }
+  printf '[py-resolve] ⚠️ %s 는 버전 유동 이름인데 같은 디렉토리에 버전 고정 이름(python%s)이 없다 — brew 승격 시 바뀔 수 있음\n' \
+    "$p" "${_PYR_X:-3}.${_PYR_Y:-x}" >&2
+  printf '%s\n' "$p"
+}
+
+# py_require_modules <인터프리터> <모듈…>
+#   rc 0 전부 import 됨 · rc 3 하나라도 실패 → stderr 에 `<인터프리터> 에 <모듈> 없음` (원인 1줄 포함)
+py_require_modules() {
+  local p="$1" m err miss=""; shift
+  for m in "$@"; do
+    err="$("$p" -c "import $m" 2>&1)" || miss="${miss:+$miss, }$m(${err##*$'\n'})"
+  done
+  [ -z "$miss" ] && return 0
+  printf '[py-resolve] ⛔ %s 에 필수 모듈 없음 — %s\n' "$p" "$miss" >&2
+  return 3
+}

@@ -40,6 +40,7 @@ R="$SB/repo"; H="$SB/home"; L="$H/.claude"; B="$R/plugins/fpm-core"
 mkdir -p "$R/scripts" "$R/sh" "$B/services/hub" "$B/hooks/lib" "$B/data/fbot/icons" \
          "$L/hooks/lib" "$L/data/fbot/icons"
 cp "$REPO/scripts/fpm-bundle-sync.sh" "$R/scripts/"
+mkdir -p "$R/sh" && cp "$REPO/sh/fbot-python.sh" "$R/sh/"   # Issue663_13 — bundle-sync 의 python 해석 의존
 cp "$REPO/sh/gen-integrity-manifest.sh" "$R/sh/"
 echo "# hub" > "$B/services/hub/server.py"
 mkdir -p "$R/services" && ln -s ../plugins/fpm-core/services/hub "$R/services/hub"

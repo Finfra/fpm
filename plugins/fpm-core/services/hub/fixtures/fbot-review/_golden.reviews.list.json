@@ -1,0 +1,71 @@
+{
+ "schema": "fbot-review-list/1",
+ "generated": 1793280877,
+ "seq": 1793280577,
+ "counts": {
+  "ready": 3,
+  "human": 1,
+  "lead": 2,
+  "chief": 0
+ },
+ "rows": [
+  {
+   "job_id": "fbotdisp-1793273000-c05d8a71",
+   "issue_ref": "prj3#Issue1203",
+   "title": "release/0.8.4 → main 병합 준비 — 출고 점검표 갱신",
+   "dst_title": "claude developer 워커",
+   "src_title": "claude 팀장핀봇",
+   "files": 4,
+   "add": 88,
+   "del": 12,
+   "tests": "pass",
+   "tests_total": 12,
+   "merge": "clean",
+   "scope": "ok",
+   "authority": "human",
+   "h_class": "배포",
+   "state": "ready",
+   "ready_ts": 1793280337,
+   "report_line": "출고 점검표 4항목 갱신 · deploy 게이트 12행 green · main 병합 대기",
+   "_synthetic": true
+  },
+  {
+   "job_id": "fbotdisp-1793273000-a1c9e2d4",
+   "issue_ref": "prj1#Issue663_11_2",
+   "title": "fbot-map 서브 엔드포인트 4종·ETag/304·seq·degraded 부분 실패",
+   "dst_title": "pm developer 워커",
+   "src_title": "pm 팀장핀봇",
+   "files": 6,
+   "add": 1057,
+   "del": 34,
+   "tests": "pass",
+   "tests_total": 8,
+   "merge": "clean",
+   "scope": "ok",
+   "authority": "lead",
+   "state": "ready",
+   "ready_ts": 1793278597,
+   "report_line": "서브 엔드포인트 4종(bot·flow·ledger·org)을 v1 에서 파생하는 순수 함수로 추가, ETag/304·seq·degraded 부분 실패, 원장 조회 서…",
+   "h_class": null
+  },
+  {
+   "job_id": "fbotdisp-1793273000-b7e03f19",
+   "issue_ref": "prj1#Issue663_11_2",
+   "title": "fbot-map 서브 엔드포인트 4종·ETag/304·seq·degraded 부분 실패",
+   "dst_title": "pm developer 워커",
+   "src_title": "pm 팀장핀봇",
+   "files": 7,
+   "add": 1060,
+   "del": 35,
+   "tests": "fail",
+   "tests_total": 8,
+   "merge": "conflict",
+   "scope": "warn",
+   "authority": "lead",
+   "state": "ready",
+   "ready_ts": 1793279857,
+   "report_line": "서브 엔드포인트 4종(bot·flow·ledger·org)을 v1 에서 파생하는 순수 함수로 추가, ETag/304·seq·degraded 부분 실패, 원장 조회 서…",
+   "h_class": null
+  }
+ ]
+}

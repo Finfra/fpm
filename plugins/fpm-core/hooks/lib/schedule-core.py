@@ -22,6 +22,13 @@ import shlex
 import sys
 import time
 
+# prj3#Issue1196 — 안내 문구 속 hooks 경로 해석 단일 지점(lib/hooks-dir.py). `~/.claude/hooks` 하드코딩은 플러그인 전용 설치에서 깨진다
+import importlib.util as _ilh
+_hdsp = _ilh.spec_from_file_location("hooks_dir", os.path.join(os.path.dirname(os.path.abspath(__file__)), "hooks-dir.py"))
+_hdmod = _ilh.module_from_spec(_hdsp)
+_hdsp.loader.exec_module(_hdmod)
+HOOKS_GUIDE = _hdmod.guide_dir()
+
 try:
     import yaml
 except ImportError:
@@ -83,6 +90,58 @@ STEP_KINDS = {
     "sh":     ("run",),      # 기존 run: 과 동일
 }
 MAX_JOB_DEPTH = 3            # job 스텝 중첩 hop 상한
+
+# ── 실행 백엔드 — local(기본) | routine (prj3#Issue1291) ─────────────────
+#   `backend: routine` 잡은 Cloud 루틴(`/schedule`)이 클라우드에서 돈다 — 프롬프트 전용·최소 1시간·로컬 접근 없음.
+#   선언·이벤트 판정·ledger·실패 판정은 계속 여기(schedule.sh)고, 루틴은 «실행 백엔드 하나» 일 뿐이다(흡수가 아니라 공존).
+#   🔴 이 파일은 루틴을 **발화하지 않는다**(/fire 금지 — 토픽 구독 발화는 dispatch 등급 가드를 우회하는 두 번째 경로, Issue1291).
+#      실행 결과는 prj1#Issue725/prj3#Issue1294 스냅샷의 last_run 을 ledger 로 옮겨 적는 것(reconcile)뿐이다.
+BACKENDS = ("local", "routine")
+ROUTINE_ID_RE = re.compile(r"^[A-Za-z0-9_\-]+$")
+ROUTINE_SNAPSHOT_MAX_AGE_H = 48        # 스냅샷이 이보다 묵으면 run 판정을 믿지 않는다(갱신 잡 prj3#Issue1294 는 일 1회)
+
+
+def _routine_snapshot_path():
+    return os.environ.get("CLOUD_ROUTINES_SNAPSHOT") or os.path.expanduser("~/_git/___pm/data/hub/cloud-routines.json")
+
+
+def _routine_max_age_s():
+    try:
+        return float(os.environ.get("SCHEDULE_ROUTINE_SNAPSHOT_MAX_AGE_H") or ROUTINE_SNAPSHOT_MAX_AGE_H) * 3600
+    except ValueError:
+        return ROUTINE_SNAPSHOT_MAX_AGE_H * 3600
+
+
+def load_routine_snapshot(now=None):
+    """Cloud 루틴 스냅샷 → {state: ok|missing|corrupt, path, captured_ts, captured_at, age_s, stale, error, routines}.
+
+    부재·손상은 **예외가 아니라 상태**다 — status 는 죽지 않고 화면이 사유를 보여 준다.
+    run 판정(`_run_routine_job`)은 ok 가 아니면 실패로 드러낸다(침묵 금지).
+    """
+    import json
+    now = time.time() if now is None else now
+    path = _routine_snapshot_path()
+    out = {"state": "ok", "path": path, "captured_ts": None, "captured_at": None, "age_s": None,
+           "stale": False, "error": None, "routines": [], "max_age_h": _routine_max_age_s() / 3600}
+    try:
+        with open(path, encoding="utf-8") as f:
+            d = json.load(f)
+    except FileNotFoundError:
+        out.update(state="missing", error="스냅샷 파일 없음")
+        return out
+    except (OSError, ValueError) as e:
+        out.update(state="corrupt", error="스냅샷 읽기 실패: %s" % e)
+        return out
+    rs = d.get("routines") if isinstance(d, dict) else None
+    ts = d.get("captured_ts") if isinstance(d, dict) else None
+    if not isinstance(rs, list) or isinstance(ts, bool) or not isinstance(ts, (int, float)):
+        out.update(state="corrupt", error="스냅샷 형태 손상(routines 배열·captured_ts 숫자 필요)")
+        return out
+    out.update(routines=[r for r in rs if isinstance(r, dict) and r.get("id")],
+               captured_ts=int(ts), captured_at=d.get("captured_at"),
+               age_s=max(0, int(now - ts)))
+    out["stale"] = out["age_s"] > _routine_max_age_s()
+    return out
 
 # schedule-run.sh 종료코드 계약 — 래퍼와 한 벌이다(hooks/schedule-run.sh 머리 주석)
 RC_OK, RC_FAILED, RC_TIMEOUT, RC_BUSY, RC_SKIP = 0, 10, 11, 12, 13
@@ -150,6 +209,22 @@ def _validate_jobs(jobs, src_jobs=None):
     for name, j in jobs.items():
         j = _job_dict(j)
         has_run, has_steps = "run" in j, "steps" in j
+        backend = j.get("backend", "local")
+        if backend not in BACKENDS:
+            die("잡 `%s` 의 backend 는 %s 중 하나다: %r" % (name, "|".join(BACKENDS), backend))
+        if backend == "routine":
+            # prj3#Issue1291 — 실행은 클라우드 루틴이라 로컬 실행체(run/steps)가 없다. 루틴 id 가 정본이다
+            if has_run or has_steps:
+                die("루틴 잡 `%s` 에 run/steps 가 있다 — backend: routine 은 실행체가 클라우드 루틴이다(run·steps 와 함께 못 쓴다)" % name)
+            rid = j.get("routine")
+            if not (isinstance(rid, str) and rid.strip() and ROUTINE_ID_RE.match(rid.strip())):
+                die("루틴 잡 `%s` 에 유효한 `routine:` 루틴 id 가 없다: %r" % (name, rid))
+            if j.get("on_error", "stop") not in ("stop", "continue"):
+                die("잡 `%s` 의 on_error 는 stop|continue 다: %r" % (name, j.get("on_error")))
+            _sub_parse(name, j)
+            continue
+        if "routine" in j:
+            die("잡 `%s` 에 `routine:` 이 있는데 backend 가 routine 이 아니다 — `backend: routine` 을 달거나 `routine:` 을 뺀다" % name)
         if has_run and has_steps:
             die("잡 `%s` 에 run 과 steps 가 함께 있다 — 한 잡의 정본은 하나다" % name)
         if not has_run and not has_steps:
@@ -162,6 +237,7 @@ def _validate_jobs(jobs, src_jobs=None):
             die("잡 `%s` 의 result 는 glob 문자열 또는 비어 있지 않은 문자열 목록이다: %r" % (name, r))
         if j.get("on_error", "stop") not in ("stop", "continue"):
             die("잡 `%s` 의 on_error 는 stop|continue 다: %r" % (name, j.get("on_error")))
+        _sub_parse(name, j)            # prj3#Issue1258: subscribe 구조 — 모르는 이벤트·채널은 fail-loud
         if not has_steps:
             continue
         steps = j["steps"]
@@ -183,6 +259,9 @@ def _validate_jobs(jobs, src_jobs=None):
                 ref = st["ref"]
                 if ref not in jobs:
                     die("잡 `%s` 스텝 #%d 가 없는 잡을 지목한다: %s" % (name, n, ref))
+                if _job_dict(jobs[ref]).get("backend") == "routine":
+                    die("잡 `%s` 스텝 #%d 가 루틴 잡을 지목한다: %s — 루틴 잡은 스텝으로 부를 수 없다(실행은 클라우드 루틴, 로컬 reconcile 만 있다)"
+                        % (name, n, ref))
                 if src_jobs.get(name, "system") == "system" and src_jobs.get(ref) == "user":
                     die("시스템 잡 `%s` 가 사용자 잡을 지목한다: %s — 참조는 user → system 단방향이다"
                         % (name, ref))
@@ -829,6 +908,496 @@ def cmd_catchup(argv):
     print("catchup: %s" % ("보충 %d건" % n_run if not dry else "dry 종료"))
 
 
+# ── 잡 구독 — subscribe: 선언 (prj3#Issue1258) ──────────────────────────
+#   잡 결과·실패를 누가 받는지가 mq target·to_bot·Discord 전역 policy·failwatch 전역 3연속·desc 산문에
+#   흩어져 «아무도 안 받음» 이 의도인지 누락인지 기계가 구분하지 못했다. 잡 단위 `subscribe:` 로 선언하고
+#   **해석은 `subscribers_of` 한 곳**이다 — failwatch(fail·stale)·잡 종료(success·result)·status --json·
+#   `schedule.sh subscribers` 가 모두 이것을 부른다. 설계 SSOT: _doc_arch/schedule-arch/05-subscribe.md
+#
+#   · 선언하면 선언한 것만, 미선언이면 종전 동작(fail → mq-alert, 전역 N) + `check` 경고, `none` = 명시적 무통지
+SUB_EVENTS = ("fail", "success", "result", "stale")
+SUB_PLAIN = ("mq-alert", "discord", "topic")
+#   `topic` = Issue1287 토픽 채널로의 **브리지**(prj3#Issue1293). 받는 곳의 판정은 둘로 나뉘지 않는다 —
+#   «이 잡이 어느 이벤트를 밖으로 알리나» 는 여기 subscribers_of 한 곳, «그 토픽을 누가 받나» 는 aoa-topic 등록부 한 곳.
+#   수렴(mq-alert·session 채널을 토픽으로 대체)은 하지 않는다: 시스템 잡 5종의 종전 동작과 ACK 가능한 할 일(mq-alert)을 건드리지 않는다
+SUB_TOPIC = {"fail": "schedule.job.failed", "stale": "schedule.job.stale",
+             "success": "schedule.job.succeeded", "result": "schedule.job.result"}
+SUB_AFTER_RE = re.compile(r"^(\d+)([dh])$")
+
+
+def _failwatch_n():
+    """전역 fail 임계 — env SCHEDULE_FAILWATCH_N > 기본 3. 잡별 `fail.n` 이 이것을 덮는다."""
+    try:
+        n = int(os.environ.get("SCHEDULE_FAILWATCH_N") or FAILWATCH_N)
+    except ValueError:
+        n = FAILWATCH_N
+    return max(1, n)
+
+
+def _sub_channel_ok(ch):
+    if not isinstance(ch, str):
+        return False
+    if ch in SUB_PLAIN:
+        return True
+    if ch.startswith("digest:"):
+        return bool(ch[len("digest:"):].strip())
+    if ch.startswith("session:"):
+        return re.fullmatch(r"prj[0-9]+[a-z]?", ch[len("session:"):]) is not None
+    if ch.startswith("bot:"):
+        return re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._-]*", ch[len("bot:"):]) is not None
+    return False
+
+
+def _sub_channels(where, v):
+    """채널 목록 검증 → 중복 제거한 목록. 비어 있거나 모르는 채널이면 fail-loud."""
+    if not isinstance(v, list) or not v:
+        die("%s 의 채널은 비어 있지 않은 목록이다: %r" % (where, v))
+    out = []
+    for ch in v:
+        if not _sub_channel_ok(ch):
+            die("%s 에 알 수 없는 채널: %r — mq-alert·discord·topic·digest:<절>·session:prj<N>·bot:<id> 중 하나다"
+                % (where, ch))
+        if ch not in out:
+            out.append(ch)
+    return out
+
+
+def _sub_parse(name, j):
+    """잡의 `subscribe:` → None(미선언) | {"none": bool, "events": {이벤트: 정규형}}. 구조 위반은 fail-loud."""
+    j = _job_dict(j)
+    if "subscribe" not in j:
+        return None
+    raw = j["subscribe"]
+    where = "잡 `%s` 의 subscribe" % name
+    if isinstance(raw, str) and raw == "none":
+        return {"none": True, "events": {}}
+    if not isinstance(raw, dict) or not raw:
+        die("%s 는 `none` 또는 비어 있지 않은 이벤트 매핑이다: %r" % (where, raw))
+    if "none" in raw:
+        die("%s 의 none 은 다른 키와 함께 쓸 수 없다 — 무통지는 `subscribe: none` 만" % where)
+    events = {}
+    for ev, v in raw.items():
+        w = "%s.%s" % (where, ev)
+        if ev not in SUB_EVENTS:
+            die("%s 에 알 수 없는 이벤트: %r — %s 중 하나다" % (where, ev, "·".join(SUB_EVENTS)))
+        if ev == "fail":
+            if isinstance(v, dict):
+                extra = set(v) - {"n", "to"}
+                if extra:
+                    die("%s 에 알 수 없는 키: %s (n·to 만)" % (w, ", ".join(sorted(map(str, extra)))))
+                n = v.get("n")
+                if n is not None and (isinstance(n, bool) or not isinstance(n, int) or n < 1):
+                    die("%s 의 n 은 1 이상의 정수다: %r" % (w, n))
+                events[ev] = {"n": n, "to": _sub_channels(w, v.get("to"))}
+            else:
+                events[ev] = {"n": None, "to": _sub_channels(w, v)}
+        elif ev == "stale":
+            if not isinstance(v, dict) or set(v) != {"after", "to"}:
+                die("%s 는 {after: <N>d|<N>h, to: […]} 형식이다: %r" % (w, v))
+            m = SUB_AFTER_RE.match(str(v["after"]).strip())
+            if not m or int(m.group(1)) < 1:
+                die("%s 의 after 형식이 아니다: %r (8d·12h 처럼 단위 필수)" % (w, v["after"]))
+            secs = int(m.group(1)) * (86400 if m.group(2) == "d" else 3600)
+            events[ev] = {"after": str(v["after"]).strip(), "after_s": secs, "to": _sub_channels(w, v["to"])}
+        else:
+            events[ev] = {"to": _sub_channels(w, v)}
+    if j.get("backend") == "routine":
+        # prj3#Issue1291 — 루틴 잡은 로컬 산출물이 없다: stale 은 마지막 성공 ledger 줄이 기준(_routine_last_success), result 는 의미가 없다
+        if "result" in events:
+            die("%s 의 result 구독은 루틴 잡에 쓸 수 없다 — 로컬 산출물이 없다(결과 통지는 success·fail)" % where)
+    elif ("stale" in events or "result" in events) and not _result_globs(j):
+        die("%s 의 result·stale 은 잡에 `result:` 산출물 glob 이 있어야 판정한다" % where)
+    return {"none": False, "events": events}
+
+
+def subscribers_of(name, job):
+    """**판정 단일 지점** — 잡의 구독을 이벤트별로 해석한다.
+
+    fail: {n, to, source}  success·result: {to}  stale: {after, after_s, to}
+    미선언 잡은 fail 만 종전 동작(전역 N·mq-alert, source=default)이고 나머지는 비어 있다.
+    """
+    sub = _sub_parse(name, job)
+    n_def = _failwatch_n()
+    ev = {"fail": {"n": n_def, "to": [], "source": "declared"},
+          "success": {"to": []}, "result": {"to": []},
+          "stale": {"after": None, "after_s": None, "to": []}}
+    if sub is None:
+        ev["fail"] = {"n": n_def, "to": ["mq-alert"], "source": "default"}
+        return {"declared": False, "none": False, "events": ev}
+    for k, v in sub["events"].items():
+        if k == "fail":
+            ev["fail"] = {"n": v["n"] or n_def, "to": list(v["to"]), "source": "declared"}
+        else:
+            ev[k].update(v)
+    return {"declared": True, "none": sub["none"], "events": ev}
+
+
+def _digest_sections():
+    """07:03 digest 가 싣는 절의 **등록부** → 정렬된 목록. 키가 없으면 None(= 검사하지 않는다).
+
+    선언 파일(시스템·사용자) 최상위의 `digest_sections: [강모, 잡모, 정보]` 의 합집합이다.
+    `digest:<절>` 구독의 절 이름이 이 목록에 없으면 «알 수 없는 절» 이다 — 오타가 조용히
+    아무 데도 안 실리는 침묵 실패를 막는다 (prj3#Issue1266). 읽는 곳은 여기 한 곳이다.
+    """
+    found, names = False, set()
+    for path in (YML, USER_YML):
+        if not path or not os.path.exists(path):
+            continue
+        try:
+            with open(path, encoding="utf-8") as f:
+                d = yaml.safe_load(f) or {}
+        except (OSError, yaml.YAMLError):
+            continue                     # 파싱 실패는 load() 가 이미 fail-loud 로 잡는다
+        if not isinstance(d, dict) or "digest_sections" not in d:
+            continue
+        v = d["digest_sections"]
+        if not isinstance(v, list) or not all(isinstance(x, str) and x.strip() for x in v):
+            die("digest_sections 는 절 이름 문자열 목록이다: %s (%r)" % (path, v))
+        found = True
+        names |= {x.strip() for x in v}
+    return sorted(names) if found else None
+
+
+def digest_unknown(jobs):
+    """`digest:<절>` 구독 중 등록부에 없는 절 → {절: [잡…]}. 등록부 키가 없으면 빈 매핑."""
+    known = _digest_sections()
+    out = {}
+    if known is None:
+        return out
+    for jn in sorted(jobs):
+        ev = subscribers_of(jn, jobs[jn])["events"]
+        for k in SUB_EVENTS:
+            for ch in ev[k]["to"]:
+                if ch.startswith("digest:"):
+                    sec = ch[len("digest:"):].strip()
+                    if sec not in known and jn not in out.setdefault(sec, []):
+                        out[sec].append(jn)
+    return out
+
+
+def _enqueue_cmd():
+    return (os.environ.get("SCHEDULE_NOTIFY") or os.environ.get("SCHEDULE_FAILWATCH_NOTIFY")
+            or os.path.join(ROOT, "mcp", "aoa-mq", "aoa-mq-enqueue.sh"))
+
+
+def _discord_send(msg):
+    """Discord 직접 발신 — mq policy 의 discord_account·discord_target. knob SCHEDULE_DISCORD_SEND 가 우선(테스트)."""
+    import subprocess
+    knob = os.environ.get("SCHEDULE_DISCORD_SEND")
+    if knob:
+        cmd = [knob, msg]
+    else:
+        pol = os.path.join(os.environ.get("AOA_MQ_DIR") or os.path.join(ROOT, "data", "aoa", "mq"), "policy.yml")
+        try:
+            with open(pol, encoding="utf-8") as f:
+                d = yaml.safe_load(f) or {}
+        except (OSError, yaml.YAMLError):
+            d = {}
+        acct, tgt = d.get("discord_account"), d.get("discord_target")
+        if not acct or not tgt:
+            print("subscribe: discord 발신 정보 없음(policy.yml discord_account·discord_target)", file=sys.stderr)
+            return False
+        cmd = ["openclaw", "message", "send", "--channel", "discord", "--account", str(acct),
+               "--target", str(tgt), "--message", msg]
+    try:
+        p = subprocess.run(cmd, capture_output=True, text=True, timeout=60)
+    except (OSError, subprocess.TimeoutExpired) as e:
+        print("subscribe: discord 발신 실패(%s)" % e, file=sys.stderr)
+        return False
+    if p.returncode != 0:
+        print("subscribe: discord 발신 실패 rc=%d %s" % (p.returncode, p.stderr.strip()), file=sys.stderr)
+    return p.returncode == 0
+
+
+def _topic_publish(msg, source, ctx):
+    """`topic` 채널 — 이벤트 종류별 토픽(SUB_TOPIC)으로 aoa-topic publish. ctx={event, key}. 전달 → True·실패 → False.
+    rc 0(전달)·5(일부 전달 실패 — 이벤트는 원장에 남았고 같은 키는 1회 보장) 는 전달로 본다. 그 밖(미등록·비활성 3·원장 없음 4·인자 2)은 실패 →
+    호출자가 상태를 남기지 않아 다음 회차에 같은 key 로 재시도한다."""
+    import subprocess
+    topic = SUB_TOPIC.get((ctx or {}).get("event"))
+    if not topic:
+        print("subscribe: topic 채널은 이벤트 문맥이 필요하다(ctx=%r)" % (ctx,), file=sys.stderr)
+        return False
+    knob = os.environ.get("SCHEDULE_TOPIC_PUBLISH")
+    base = [knob] if knob else [sys.executable, os.path.join(ROOT, "mcp", "aoa-mq", "aoa-topic.py")]
+    cmd = base + ["publish", topic, "--message", msg, "--source", source]
+    if ctx.get("key"):
+        cmd += ["--key", ctx["key"]]
+    try:
+        p = subprocess.run(cmd, capture_output=True, text=True, timeout=60)
+    except (OSError, subprocess.TimeoutExpired) as e:
+        print("subscribe: topic %s 발행 실패(%s)" % (topic, e), file=sys.stderr)
+        return False
+    if p.returncode not in (0, 5):
+        print("subscribe: topic %s 발행 실패 rc=%d %s" % (topic, p.returncode, (p.stderr or p.stdout).strip()), file=sys.stderr)
+        return False
+    return True
+
+
+def _deliver(ch, msg, source, ctx=None):
+    """채널 1곳으로 전달 → True(전달)·False(실패)·None(pull 채널 — 보낼 것이 없다)."""
+    import subprocess
+    if ch.startswith("digest:"):
+        return None                                    # digest 가 `subscribers` 를 읽어 싣는다
+    if ch == "topic":
+        return _topic_publish(msg, source, ctx)
+    if ch == "discord":
+        return _discord_send(msg)
+    cmd = [_enqueue_cmd(), "--message", msg, "--alert", "--source", source]
+    if ch.startswith("session:"):
+        cmd += ["--target", ch[len("session:"):]]
+    elif ch.startswith("bot:"):
+        cmd += ["--to-bot", ch[len("bot:"):]]
+    try:
+        p = subprocess.run(cmd, capture_output=True, text=True, timeout=60)
+    except (OSError, subprocess.TimeoutExpired) as e:
+        print("subscribe: %s 통지 실패(%s)" % (ch, e), file=sys.stderr)
+        return False
+    if p.returncode != 0:
+        print("subscribe: %s 통지 실패 rc=%d %s" % (ch, p.returncode, p.stderr.strip()), file=sys.stderr)
+    return p.returncode == 0
+
+
+def _deliver_all(channels, msg, source, ctx=None):
+    """채널 전부로 전달. 하나라도 전달됐거나 push 채널이 없으면 True — 일부 실패로 재전송하면 도배가 된다."""
+    res = [_deliver(ch, msg, source, ctx) for ch in channels]
+    pushed = [r for r in res if r is not None]
+    return (not pushed) or any(pushed)
+
+
+def _subscribe_fire(name, job, res, t_start):
+    """잡 1회 종료 시점의 success·result 구독 전달. 잡을 절대 깨뜨리지 않는다(통지는 부수 효과)."""
+    if res.get("rc") != RC_OK:
+        return
+    try:
+        ev = subscribers_of(name, job)["events"]
+        if ev["success"]["to"]:
+            _deliver_all(ev["success"]["to"],
+                         "[스케줄 완료] 잡 %s 성공 (%ds)" % (name, int(time.time() - t_start)),
+                         "schedule-subscribe",
+                         {"event": "success", "key": "schedule:%s:success:%d" % (name, int(t_start))})
+        if ev["result"]["to"]:
+            latest = _result_latest(_result_globs(job))
+            if latest and latest["mtime"] >= t_start - 1:
+                _deliver_all(ev["result"]["to"],
+                             "[스케줄 결과] 잡 %s 가 새 결과를 남겼다: %s" % (name, latest["path"]),
+                             "schedule-subscribe",
+                             {"event": "result", "key": "schedule:%s:result:%d" % (name, int(latest["mtime"]))})
+    except (Exception, SystemExit) as e:
+        print("subscribe: %s 종료 통지 실패(%s)" % (name, e), file=sys.stderr)
+
+
+def _sub_view(name, job, with_job=False):
+    d = subscribers_of(name, job)
+    if with_job:
+        d = dict(d, job=name)
+    return d
+
+
+def cmd_subscribers(argv):
+    """`subscribers <잡>|--all [--json] [--event fail|success|result|stale]` — 구독 해석의 유일한 조회 문."""
+    import json
+    _, jobs, _ = load()
+    ev_opt = _opt(argv, "--event")
+    if ev_opt is not None and ev_opt not in SUB_EVENTS:
+        die("--event 는 %s 중 하나다: %s" % ("|".join(SUB_EVENTS), ev_opt))
+    pos = [a for i, a in enumerate(argv)
+           if not a.startswith("--") and not (i > 0 and argv[i - 1] == "--event")]
+    if "--all" in argv:
+        names = sorted(jobs)
+    elif len(pos) == 1:
+        if pos[0] not in jobs:
+            die("subscribers: 선언에 없는 잡: %s" % pos[0])
+        names = pos
+    else:
+        die("subscribers <잡> | --all [--json] [--event E]")
+    views = {n: _sub_view(n, jobs[n], with_job=True) for n in names}
+    if "--json" in argv:
+        if "--all" in argv:
+            # prj3#Issue1266: digest 가 절 등록부·모르는 절을 같은 호출에서 받는다 — 판정은 여기 한 곳
+            print(json.dumps({"jobs": views, "digest_sections": _digest_sections(),
+                              "digest_unknown": digest_unknown(jobs)}, ensure_ascii=False))
+        else:
+            print(json.dumps(views[names[0]], ensure_ascii=False))
+        return
+    for n in names:
+        v = views[n]
+        if ev_opt:
+            for ch in v["events"][ev_opt]["to"]:
+                print(ch)
+            continue
+        state = "무통지(none)" if v["none"] else ("선언" if v["declared"] else "미선언(종전 동작)")
+        print("%s  [%s]" % (n, state))
+        for k in SUB_EVENTS:
+            e = v["events"][k]
+            if not e["to"]:
+                continue
+            extra = (" n=%s" % e["n"]) if k == "fail" else (" after=%s" % e["after"]) if k == "stale" else ""
+            print("  %-7s%s → %s" % (k, extra, ", ".join(e["to"])))
+
+
+# ── 연속 실패 통지 (prj3#Issue1202) ─────────────────────────────────────
+#   schedule-run.sh 는 rc≠0 을 ledger 에만 남기고, 미발화 감사(missed_slots)는 «발화했는가» 만 본다 —
+#   발화는 했지만 매번 실패하는 잡은 아무도 몰랐다(aoa-mq-tick 이 rc=2 를 2164회·9일 — prj3#Issue1201).
+#   **판정 단일 지점은 이 함수 하나**다. t-5m 바인딩의 schedule-failwatch 잡이 `failwatch` 로 부른다.
+#
+#   · 잡 단위로 센다(이벤트가 달라도 같은 잡). 현재 선언에 있는 잡만 — 폐기된 잡의 옛 실패는 제외.
+#     `<잡>#<n>` 스텝 줄은 잡 줄이 따로 있어 제외한다
+#   · 실패 = rc=<0 아닌 정수> · rc=timeout. rc=0 은 연속을 끊고(해소), 그 밖(skip·pause·resume 등)은
+#     세지도 끊지도 않는다 — lock-busy 는 실패가 아니고, 멈춤 전환 줄은 잡 결과가 아니다
+#   · 연속 실패가 N(잡의 subscribe fail.n > env SCHEDULE_FAILWATCH_N > 3)에 닿으면 1회 통지,
+#     해소 전에는 2N·4N… 에서만 재통지. 통지 채널은 잡의 subscribe fail.to (미선언 = mq-alert) (prj3#Issue1258)
+#   · 상태(통지한 연속 길이)는 ledger 옆 failwatch-state.json — 해소되면 잡 항목을 지워 리셋한다
+#   · stale 구독(prj3#Issue1258)은 같은 회차에서 판정한다 — 상태는 subscribe-state.json
+FAILWATCH_N = 3
+FAILWATCH_STALE_S = 7 * 86400   # 마지막 줄이 이보다 오래된 연속 실패는 «지금 고칠 일» 이 아니다(수동 실행 잡의 옛 실패)
+
+
+def _failwatch_streaks(rows):
+    """ledger 행 → {잡: 말미 연속 실패 수}. rc=0 이면 0 으로 리셋, 그 밖의 비실패 줄은 건너뛴다."""
+    streak = {}
+    for r in rows:
+        job, rc = r["job"], r["rc"].strip()
+        if "#" in job:
+            continue
+        if rc == "0":
+            streak[job] = 0
+        elif rc == "timeout" or (rc.isdigit() and rc != "0"):
+            streak[job] = streak.get(job, 0) + 1
+    return streak
+
+
+def _failwatch_notify(job, n, last_ts, channels=("mq-alert",)):
+    msg = ("[스케줄 실패] 잡 %s 가 연속 %d회 rc≠0 (최근 %s) — ledger: %s · 로그: data/schedule/log/%s.err"
+           % (job, n, last_ts, LEDGER, job))
+    return _deliver_all(list(channels), msg, "schedule-failwatch",
+                        {"event": "fail", "key": "schedule:%s:fail:%s" % (job, last_ts)})
+
+
+def _routine_last_success(job_name):
+    """루틴 잡의 마지막 성공(rc=0) ledger 줄 → {path, mtime}. 없으면 None."""
+    import datetime
+    best = None
+    for r in _ledger_rows():
+        if r["job"] == job_name and r["rc"] == "0" and "backend=routine" in r["detail"]:
+            try:
+                best = datetime.datetime.fromisoformat(r["ts"]).timestamp()
+            except ValueError:
+                continue
+    return None if best is None else {"path": "ledger:%s (루틴 run 성공 기록)" % job_name, "mtime": best}
+
+
+def _stale_scan(jobs, now, dry):
+    """stale 구독 판정 — 결과 파일이 after 보다 오래되면 통지(에피소드당 1회, 이후 2배·4배… 백오프)."""
+    import json
+    state_path = os.path.join(os.path.dirname(LEDGER), "subscribe-state.json")
+    try:
+        with open(state_path, encoding="utf-8") as f:
+            state = json.load(f)
+    except (OSError, ValueError):
+        state = {}
+    new_state, sent = {}, 0
+    for name in sorted(jobs):
+        j = _job_dict(jobs[name])
+        if _is_paused(j):
+            continue
+        st = subscribers_of(name, j)["events"]["stale"]
+        if not st["to"]:
+            continue
+        latest = _result_latest(_result_globs(j))
+        if latest is None and j.get("backend") == "routine":
+            latest = _routine_last_success(name)        # 루틴 잡은 로컬 산출물이 없다 — 마지막 성공 run 기록 시각이 기준 (prj3#Issue1291)
+        if latest is None:
+            continue                                    # 산출한 적 없는 잡은 기준이 없다
+        age = now.timestamp() - latest["mtime"]
+        if age < st["after_s"]:
+            continue                                    # 해소(또는 미달) — 항목을 안 남겨 리셋
+        prev = state.get(name) or {}
+        same = abs(float(prev.get("mtime", -1)) - latest["mtime"]) < 1
+        k = int(prev.get("k", 0)) if same else 0
+        if age >= st["after_s"] * (2 ** k):
+            tag = "stale: %s 결과가 %.1f일째 갱신되지 않음(기준 %s)" % (name, age / 86400, st["after"])
+            if dry:
+                print(tag + " — 통지 대상(--dry 라 통지 안 함)")
+            else:
+                msg = ("[스케줄 낡음] 잡 %s 의 결과가 %.1f일째 갱신되지 않았다(기준 %s) — 최신: %s"
+                       % (name, age / 86400, st["after"], latest["path"]))
+                if _deliver_all(st["to"], msg, "schedule-failwatch",
+                                {"event": "stale", "key": "schedule:%s:stale:%d:%d" % (name, int(latest["mtime"]), k)}):
+                    print(tag + " → 통지")
+                    k += 1
+                    sent += 1
+        new_state[name] = {"mtime": latest["mtime"], "k": k}
+    if not dry:
+        os.makedirs(os.path.dirname(state_path), exist_ok=True)
+        tmp = state_path + ".tmp"
+        with open(tmp, "w", encoding="utf-8") as f:
+            json.dump(new_state, f, ensure_ascii=False, indent=1, sort_keys=True)
+        os.replace(tmp, state_path)
+    return sent
+
+
+def cmd_failwatch(argv):
+    """`failwatch [--dry] [--now ISO]` — 연속 N회 rc≠0 인 잡을 구독 채널로 통지(백오프·해소 시 리셋) + stale 구독 판정."""
+    import datetime
+    import json
+    n = _failwatch_n()
+    dry = "--dry" in argv
+    rows = _ledger_rows()
+    _, jobs, _ = load()                                # 선언 로드 실패는 die() — fail-loud
+    # 선언에서 빠진 잡의 과거 실패(ex 폐기된 disk-check 12연속)는 지금 고칠 대상이 아니라 노이즈다
+    streak = {j: c for j, c in _failwatch_streaks(rows).items() if j in jobs}
+    last_ts = {}
+    for r in rows:
+        last_ts[r["job"]] = r["ts"]
+    now = _parse_now(argv)
+    for j in list(streak):                             # 마지막 줄이 7일 넘게 묵은 연속 실패는 제외
+        try:
+            age = (now - datetime.datetime.fromisoformat(last_ts[j])).total_seconds()
+        except ValueError:
+            continue
+        if age > FAILWATCH_STALE_S:
+            del streak[j]
+    state_path = os.path.join(os.path.dirname(LEDGER), "failwatch-state.json")
+    try:
+        with open(state_path, encoding="utf-8") as f:
+            state = json.load(f)
+    except (OSError, ValueError):
+        state = {}
+    new_state, sent = {}, 0
+    for job, cnt in sorted(streak.items()):
+        fcfg = subscribers_of(job, jobs[job])["events"]["fail"]
+        if not fcfg["to"] or cnt < fcfg["n"]:
+            continue                                   # 구독 없음 · 해소(또는 미달) — 항목을 안 남겨 리셋
+        n_job = fcfg["n"]                              # 잡별 fail.n 이 전역 N 을 덮는다 (prj3#Issue1258)
+        last = int(state.get(job, 0))
+        if last > cnt:                                 # 원장 정리 등으로 연속이 줄었다 — 다시 센다
+            last = 0
+        due = n_job if last == 0 else last * 2         # 백오프: N → 2N → 4N …
+        if cnt >= due:
+            tag = "failwatch: %s 연속 %d회 rc≠0" % (job, cnt)
+            if dry:
+                print(tag + " — 통지 대상(--dry 라 통지 안 함)")
+                new_state[job] = last
+                continue
+            if _failwatch_notify(job, cnt, last_ts.get(job, "?"), fcfg["to"]):
+                print(tag + " → 통지")
+                new_state[job] = cnt
+                sent += 1
+            else:
+                new_state[job] = last                  # 통지 실패 — 다음 회차에 다시 시도
+        else:
+            new_state[job] = last
+    if not dry:
+        os.makedirs(os.path.dirname(state_path), exist_ok=True)
+        tmp = state_path + ".tmp"
+        with open(tmp, "w", encoding="utf-8") as f:
+            json.dump(new_state, f, ensure_ascii=False, indent=1, sort_keys=True)
+        os.replace(tmp, state_path)
+    sent += _stale_scan(jobs, now, dry)
+    print("failwatch: 통지 %d건 (N=%d)" % (sent, n) if not dry else "failwatch: dry 종료 (N=%d)" % n)
+
+
 def ev_win_text(ev):
     return str(ev.get("catchup")).strip()
 
@@ -949,6 +1518,32 @@ def cmd_check(argv):
             if st.get("kind") in LLM_STEP_KINDS and not st.get("timeout"):
                 tmo_warn.append("⚠️ timeout 미선언: %s#%d (%s) — 기본 %ds 적용 중, 선언 권장"
                                 % (jn, n, st["kind"], _llm_default_timeout()))
+
+    # ⑥ subscribe 미선언 — 침묵이 의도인지 누락인지 기계가 구분하게 한다. 경고만(rc 불변) (prj3#Issue1258)
+    for jn, jv in sorted(jobs.items()):
+        if not subscribers_of(jn, jv)["declared"]:
+            tmo_warn.append("⚠️ subscribe 미선언: %s — 종전 동작(fail: 전역 N·mq-alert)만 적용 중. "
+                            "통지 대상을 `subscribe:` 로 선언하고, 무통지가 의도면 `subscribe: none`" % jn)
+
+    # ⑦ digest:<절> 의 절 이름이 등록부에 없다 — 오타면 아무 digest 에도 안 실린다. 경고만(rc 불변) (prj3#Issue1266)
+    for sec, jns in sorted(digest_unknown(jobs).items()):
+        tmo_warn.append("⚠️ 알 수 없는 digest 절: %s (%s) — 등록부 `digest_sections` 에 없다. 오타인지 확인하거나 등록부에 더한다"
+                        % (sec, ", ".join(jns)))
+
+    # ⑧ 루틴 잡의 루틴 id 가 좋은 스냅샷에 없다 / 스냅샷을 못 읽는다 — 경고만(rc 불변). 멈춘 잡은 제외 (prj3#Issue1291)
+    rjobs = {jn: str(_job_dict(jv).get("routine")).strip() for jn, jv in sorted(jobs.items())
+             if _job_dict(jv).get("backend") == "routine" and not _is_paused(_job_dict(jv))}
+    if rjobs:
+        snap = load_routine_snapshot()
+        if snap["state"] != "ok":
+            tmo_warn.append("⚠️ 루틴 스냅샷 %s: %s — 루틴 잡 %s 의 run 판정이 실패로 기록된다"
+                            % ("없음" if snap["state"] == "missing" else "손상", snap["path"], ", ".join(rjobs)))
+        else:
+            ids = {r["id"] for r in snap["routines"]}
+            for jn, rid in rjobs.items():
+                if rid not in ids:
+                    tmo_warn.append("⚠️ 루틴 id 가 스냅샷에 없음: %s → %s — 삭제됐거나 id 오기(스냅샷 %s)"
+                                    % (jn, rid, snap["captured_at"]))
 
     if bad:
         print("check: %d 건 불일치" % len(bad))
@@ -1151,6 +1746,77 @@ def _lock_acquire(name):
     return d
 
 
+def _routine_state_path():
+    return os.path.join(os.path.dirname(LEDGER), "routine-job-state.json")
+
+
+def _routine_state_load():
+    import json
+    try:
+        with open(_routine_state_path(), encoding="utf-8") as f:
+            d = json.load(f)
+        return d if isinstance(d, dict) else {}
+    except (OSError, ValueError):
+        return {}
+
+
+def _routine_state_save(state):
+    import json
+    p = _routine_state_path()
+    os.makedirs(os.path.dirname(p), exist_ok=True)
+    tmp = p + ".tmp"
+    with open(tmp, "w", encoding="utf-8") as f:
+        json.dump(state, f, ensure_ascii=False, indent=1, sort_keys=True)
+    os.replace(tmp, p)
+
+
+def _run_routine_job(ev, job_name, job, res):
+    """`backend: routine` 잡 1회 — 루틴 run 결과를 ledger 로 옮긴다(reconcile). 루틴을 발화하지 않는다 (prj3#Issue1291).
+
+    · 스냅샷 부재·손상·낡음, 스냅샷에 그 루틴이 없음 → rc=1 (침묵하면 failwatch·구독이 받을 수 없다)
+    · last_run 이 없거나 진행중 → rc=skip (다음 스냅샷에서). 같은 run(fired_at) 은 1회만 기록 — 상태는 ledger 옆 routine-job-state.json
+    · 종료 run: succeeded → rc=0, 그 밖 → rc=1 + 사유. 실패 통지는 잡 `subscribe:` (failwatch) 가 한다
+    """
+    t0 = time.time()
+    rid = str(job["routine"]).strip()
+    tag = "backend=routine routine=%s" % rid
+
+    def done(code, extra, msg):
+        ledger_write(ev, job_name, _ledger_rc(code), "%s %s" % (tag, extra))
+        print("  %s %s (%s)" % ("ok" if code == RC_OK else ("skip" if code == RC_SKIP else "FAIL"), job_name, msg))
+        res.update(result=RESULT_OF[code], rc=code)
+        return res
+
+    snap = load_routine_snapshot()
+    if snap["state"] != "ok":
+        word = "없음" if snap["state"] == "missing" else "손상"
+        return done(RC_FAILED, "스냅샷 %s: %s" % (word, snap["error"]), "스냅샷 %s" % word)
+    if snap["stale"]:
+        return done(RC_FAILED, "스냅샷 낡음 captured_at=%s age=%dh > %.0fh — run 판정 불가(갱신 잡 cloud-routines-snapshot 확인)"
+                    % (snap["captured_at"], snap["age_s"] // 3600, snap["max_age_h"]), "스냅샷 낡음")
+    r = next((x for x in snap["routines"] if x.get("id") == rid), None)
+    if r is None:
+        return done(RC_FAILED, "스냅샷에 루틴 없음(삭제됐거나 id 오기)", "루틴 없음")
+    run = r.get("last_run")
+    if not isinstance(run, dict) or not run.get("finished_at"):
+        why = "종료한 run 없음" if not isinstance(run, dict) else "run 진행중 status=%s" % run.get("status")
+        return done(RC_SKIP, "%s snapshot=%s" % (why, snap["captured_at"]), why)
+    fired = str(run.get("fired_at") or run.get("finished_at"))
+    state = _routine_state_load()
+    if (state.get(job_name) or {}).get("fired_at") == fired:
+        return done(RC_SKIP, "새 종료 run 없음 last_fired_at=%s" % fired, "이미 기록한 run")
+    ok = run.get("status") == "succeeded"
+    detail = "run=%s status=%s finished=%s snapshot=%s" % (fired, run.get("status"), run.get("finished_at"), snap["captured_at"])
+    if not ok:
+        detail += " 사유=%s" % (run.get("failure_reason") or "-")
+    done(RC_OK if ok else RC_FAILED, detail, "run %s" % run.get("status"))
+    state[job_name] = {"fired_at": fired, "recorded_ts": int(time.time())}
+    _routine_state_save(state)                         # ledger 를 먼저 쓰고 상태는 나중 — 중간 실패는 재기록(중복)이지 누락이 아니다
+    if ok:
+        _subscribe_fire(job_name, job, res, t0)        # success 구독 — 실패 통지는 failwatch 가 ledger 에서 읽는다
+    return res
+
+
 def _run_binding(ev, b, jobs, runner, force=False, deadline=None, stack=()):
     """바인딩 하나를 멈춤·조건 판정 후 실행하고 결과 dict 를 돌려준다.
 
@@ -1190,6 +1856,10 @@ def _run_binding(ev, b, jobs, runner, force=False, deadline=None, stack=()):
     def remaining():
         return None if deadline is None else int(deadline - time.time())
 
+    # ── 루틴 백엔드 (prj3#Issue1291) — 로컬 실행체 없음, 스냅샷 reconcile 만
+    if job.get("backend") == "routine":
+        return _run_routine_job(ev, job_name, job, res)
+
     # ── run 한 줄 잡 — 종전 경로 그대로(무회귀). sh 스텝 1개로 보고한다
     if "steps" not in job:
         run = str(job.get("run", ""))
@@ -1212,6 +1882,7 @@ def _run_binding(ev, b, jobs, runner, force=False, deadline=None, stack=()):
         if rc not in (RC_OK, RC_SKIP):
             res["steps"][-1]["tail"] = _log_tail(job_name, job.get("log"), mk)
         res.update(result=RESULT_OF[rc], rc=rc)
+        _subscribe_fire(job_name, job, res, t0)            # prj3#Issue1258 — success·result 구독
         return res
 
     # ── steps 잡
@@ -1284,6 +1955,7 @@ def _run_binding(ev, b, jobs, runner, force=False, deadline=None, stack=()):
         n_ok, len(job["steps"]), (" fail=#%d" % fail_at) if fail_at else "",
         int(time.time() - t_start)))
     res.update(result=RESULT_OF[final], rc=final)
+    _subscribe_fire(job_name, job, res, t_start)           # prj3#Issue1258 — success·result 구독
     return res
 
 
@@ -1431,7 +2103,8 @@ def cmd_status_json(argv):
             limit = int(argv[i + 1])
     out = {"ok": True, "error": None, "ts": int(time.time()),
            "yml": YML, "user_yml": USER_YML, "ledger": LEDGER,
-           "events": [], "jobs": [], "bindings": [], "runs": []}
+           "events": [], "jobs": [], "bindings": [], "runs": [],
+           "routines": [], "routine_snapshot": None}
     try:
         events, jobs, bindings, src = load(with_source=True)
     except SystemExit as e:          # load() 는 die() 로 빠진다 — 화면에 사유를 올린다
@@ -1479,6 +2152,7 @@ def cmd_status_json(argv):
         j = _job_dict(jobs[name])
         out["jobs"].append({
             "name": name, "run": j.get("run", ""), "lock": j.get("lock"),
+            "backend": j.get("backend", "local"), "routine": j.get("routine"),   # prj3#Issue1291
             "timeout": j.get("timeout"),
             "oneshot": j.get("oneshot") in (True, "true", "True"),
             "cwd": j.get("cwd"), "log": j.get("log"),
@@ -1492,6 +2166,8 @@ def cmd_status_json(argv):
             "result": _result_globs(j),
             "result_latest": _result_latest(_result_globs(j)),
             "bindings_n": sum(1 for b in bindings if b["job"] == name),
+            # prj3#Issue1258 — 잡 탭 «🔕 구독 미선언» 배지·구독 표시 재료(판정은 subscribers_of 한 곳)
+            "subscribe": subscribers_of(name, j),
         })
 
     for i, b in enumerate(bindings):
@@ -1500,6 +2176,19 @@ def cmd_status_json(argv):
                                 "paused": _is_paused(b),
                                 "desc": b.get("desc"),
                                 "source": src["bindings"][i]})
+
+    # prj3#Issue1291 — Cloud 루틴 병합. 스냅샷 부재·손상은 죽지 않고 상태로 드러낸다(항목 0건 + routine_snapshot.state)
+    snap = load_routine_snapshot()
+    out["routine_snapshot"] = {k: snap[k] for k in ("state", "path", "captured_ts", "captured_at", "age_s", "stale",
+                                                   "error", "max_age_h")}
+    users = {}
+    for jn, jv in jobs.items():
+        jd = _job_dict(jv)
+        if jd.get("backend") == "routine":
+            users.setdefault(str(jd.get("routine")).strip(), []).append(jn)
+    for r in snap["routines"]:
+        out["routines"].append(dict(r, backend="routine", snapshot_ts=snap["captured_ts"],
+                                    snapshot_at=snap["captured_at"], jobs=sorted(users.get(r["id"], []))))
 
     out["runs"] = list(reversed(rows[-limit:]))   # 최신 먼저
     print(json.dumps(out, ensure_ascii=False))
@@ -1669,9 +2358,9 @@ def _dump_user(events, jobs, bindings, path):
             "# 🤖 이 파일은 기계가 생성한다. 손으로 고쳐도 되지만 주석은 다음 쓰기에 사라진다.\n"
             "#    설계 결정·근거는 옆 `schedule.yml` 이 소유한다 — 그쪽은 기계가 손대지 않는다.\n"
             "#\n"
-            "#   추가:  bash ~/.claude/hooks/schedule.sh user add --name N --run CMD --at 02:00\n"
-            "#   제거:  bash ~/.claude/hooks/schedule.sh user remove --name N\n"
-            "#   목록:  bash ~/.claude/hooks/schedule.sh user list\n\n")
+            f"#   추가:  bash {HOOKS_GUIDE}/schedule.sh user add --name N --run CMD --at 02:00\n"
+            f"#   제거:  bash {HOOKS_GUIDE}/schedule.sh user remove --name N\n"
+            f"#   목록:  bash {HOOKS_GUIDE}/schedule.sh user list\n\n")
     body = yaml.dump(doc, Dumper=_UserDumper, allow_unicode=True,
                      sort_keys=False, default_flow_style=False)
     tmp = path + ".tmp.%d" % os.getpid()
@@ -2104,6 +2793,23 @@ def _build_job(o, base=None):
     """CLI 인자 → 잡 dict. base 가 있으면 그 위에 덮는다(job-edit)."""
     import json
     job = dict(base or {})
+    if o.get("backend") is not None:         # prj3#Issue1291: 실행 백엔드 — routine 이면 로컬 실행체가 없다
+        if o["backend"] == "routine":
+            if o.get("run") is not None or o.get("steps_json") is not None:
+                die("--backend routine 은 --run·--steps-json 과 함께 줄 수 없다 — 실행체가 클라우드 루틴이다")
+            for k in ("run", "steps", "on_error", "lock", "timeout", "cwd", "log"):
+                job.pop(k, None)
+            job["backend"] = "routine"
+        elif o["backend"] in ("local", ""):
+            job.pop("backend", None)
+            job.pop("routine", None)
+        else:
+            die("--backend 는 local|routine 이다: %s" % o["backend"])
+    if o.get("routine") is not None:
+        if str(o["routine"]) == "":
+            job.pop("routine", None)
+        else:
+            job["routine"] = str(o["routine"])
     if o.get("run") is not None and o.get("steps_json") is not None:
         die("--run 과 --steps-json 은 함께 줄 수 없다 — 한 잡의 정본은 하나다")
     if o.get("run") is not None:
@@ -2131,6 +2837,17 @@ def _build_job(o, base=None):
                 job.pop(k, None)             # 빈 값 = 지운다
             else:
                 job[k] = cast(o[k])
+    if o.get("subscribe_json") is not None:  # prj3#Issue1258: JSON 매핑 · "none" · 빈 값(지움)
+        raw = o["subscribe_json"]
+        if raw == "":
+            job.pop("subscribe", None)
+        elif raw == "none":
+            job["subscribe"] = "none"
+        else:
+            try:
+                job["subscribe"] = json.loads(raw)
+            except ValueError as e:
+                die("--subscribe-json 파싱 실패: %s" % e)
     job.pop("oneshot", None)                 # prj3#Issue691: 신규 기록 안 함(읽기 호환만)
     return job
 
@@ -2188,7 +2905,7 @@ def cmd_user(argv):
     """UI 가 쓰는 선언의 CRUD. 잡(무엇을)·바인딩(언제)을 **따로** 다룬다 (prj3#Issue691).
 
       list [--json]
-      job-add  --name N (--run CMD | --steps-json '[…]') [--desc --cwd --timeout --lock --on-error]
+      job-add  --name N (--run CMD | --steps-json '[…]' | --backend routine --routine <루틴id>) [--desc --cwd --timeout --lock --on-error --subscribe-json]
       job-edit --name N [위와 같은 필드 — 준 것만 바꾼다. 빈 값은 지운다]
       bind     --job J --at HH:MM[=arg] | --every 5m[=arg]  (반복 가능)
       unbind   --job J --event E
@@ -2219,7 +2936,8 @@ def cmd_user(argv):
             evs = [b["event"] + ("⏸" if _is_paused(b) else "")
                    for b in u_bindings if b.get("job") == name]
             when = ",".join(evs) if evs else "수동"
-            what = j.get("run") or "steps×%d" % len(j.get("steps") or [])
+            what = j.get("run") or ("☁️ routine:%s" % j.get("routine") if j.get("backend") == "routine"
+                                    else "steps×%d" % len(j.get("steps") or []))
             print("%-20s %-16s %s%s" % (name, when, what, "  ⏸" if _is_paused(j) else ""))
         return
 
@@ -2228,8 +2946,8 @@ def cmd_user(argv):
     if sub in ("job-add", "add"):
         name = o.get("name")
         _check_name(name)
-        if o.get("run") is None and o.get("steps_json") is None:
-            die("%s 에는 --run 또는 --steps-json 이 필요하다" % sub)
+        if o.get("run") is None and o.get("steps_json") is None and o.get("backend") != "routine":
+            die("%s 에는 --run 또는 --steps-json 이 필요하다 (루틴 잡은 --backend routine --routine <id>)" % sub)
         events, jobs, _, src, u_events, u_jobs, u_bindings, backup = _user_begin()
         if name in jobs:
             owner = src["jobs"][name]
@@ -2409,6 +3127,10 @@ def main():
         cmd_status(argv)
     elif cmd == "catchup":           # prj3#Issue878 — 부팅 보충
         cmd_catchup(argv)
+    elif cmd == "failwatch":         # prj3#Issue1202 — 연속 실패 통지
+        cmd_failwatch(argv)
+    elif cmd == "subscribers":       # prj3#Issue1258 — 잡 구독 해석(판정 단일 지점)
+        cmd_subscribers(argv)
     elif cmd == "dispatch":
         cmd_dispatch(argv)
     elif cmd == "user":

@@ -21,14 +21,19 @@
 # fpm-hub-session-register.sh(SessionStart) 와 병행 — 첫 프롬프트 전까지만 win fallback.
 
 # Issue714: bash 내장 읽기 — cat fork+exec(2.6ms) 제거. 청크 단위라 큰 프롬프트도 안전
-input=$(< /dev/stdin)
+_HSD="${BASH_SOURCE[0]:-$0}"; case "$_HSD" in */*) _HSD="${_HSD%/*}" ;; *) _HSD="." ;; esac
+. "$_HSD/lib/hook-stdin.sh" 2>/dev/null || hook_read_stdin() { printf -v "$1" '%s' "$(cat)"; }   # prj3#Issue1250 — Windows 의 /dev/stdin 열기 실패 대비
+hook_read_stdin input
 
 # stdin JSON 에서 session_id·cwd·prompt·pid 추출 + prompt 요약(label) 동시 산출.
 # 요약: 첫 비어있지 않은 줄 → 제어문자 제거 → 50자 truncate(+…). 슬래시 커맨드는 첫 줄에
 #   그대로 보존됨(별도 처리 불필요).
 # F2-1: 파싱 단일 지점(jq 기반, hooks/hook-input.sh). 디스패처가 미리 파싱했으면 비용 0.
 # shellcheck source=/dev/null
-. "$HOME/.claude/hooks/hook-input.sh"
+# prj3#Issue1192 — 형제 hook 은 자기 위치 기준으로 부른다. 플러그인 전용 설치(prj3 체크아웃 없음·Windows)에는
+#   `$HOME/.claude/hooks` 가 없다. 개발 머신(prj3)에서는 같은 값이 나온다. fork 0(hot path 비용 불변).
+_HOOKS_SELF="${BASH_SOURCE[0]:-$0}"; case "$_HOOKS_SELF" in */*) _HOOKS_SELF="${_HOOKS_SELF%/*}" ;; *) _HOOKS_SELF="$PWD" ;; esac
+. "$_HOOKS_SELF/hook-input.sh"
 hook_input_parse "$input"
 SID="$HOOK_SESSION_ID"
 CWD="$HOOK_CWD"
@@ -54,15 +59,19 @@ HEALTH_URL="http://127.0.0.1:${SERVER_PORT}/healthz"
 #   ⚠️ 결과는 python3 경로와 **같아야 한다** — 첫 비어있지 않은 줄 · 제어문자 제거 ·
 #      공백 정규화 · 50자 절단(넘으면 `…`). 태그가 하나라도 있으면 그대로 python3 로 넘긴다
 #      (WRAP 블록 제거는 다중행 DOTALL 이라 bash 로 옮기면 의미가 달라진다).
+# prj3#Issue1309 — WRAP 블록 제거는 hook-input.sh `hook_prompt_unwrap`(bash·fork 0)으로 옮겼다 — graphify 넛지와 같은
+#   단일 지점. 걷은 뒤 태그가 남지 않으면(VSCode 래퍼만 있던 평문 질문) python3 없이 fast path 로 끝난다.
+hook_prompt_unwrap "$HOOK_PROMPT"
+_TOPIC_PROMPT="$HOOK_PROMPT_TEXT"
 LABEL=""
-case "$HOOK_PROMPT" in
+case "$_TOPIC_PROMPT" in
   *"<"*) ;;                                  # 태그 있음 → 아래 python3 경로
   *)
     _line=""
     while IFS= read -r _ln || [ -n "$_ln" ]; do
       _t="${_ln#"${_ln%%[![:space:]]*}"}"; _t="${_t%"${_t##*[![:space:]]}"}"
       [ -n "$_t" ] && { _line="$_t"; break; }
-    done <<< "$HOOK_PROMPT"
+    done <<< "$_TOPIC_PROMPT"
     # ⚠️ tr 은 바이트 단위다 — `[:space:]` 를 로케일 상태로 쓰면 한글 UTF-8 이 깨진다
     #    (실측: "안정성" → "안� �성"). LC_ALL=C + 명시 문자셋으로 고정한다.
     #    python3 경로는 제어문자를 **공백으로 치환**한 뒤 \s+ 를 압축한다 — `tr -d` 로 지우면
@@ -77,18 +86,12 @@ case "$HOOK_PROMPT" in
     ;;
 esac
 [ -n "$LABEL" ] || \
-LABEL=$(HOOK_PROMPT="$HOOK_PROMPT" python3 -c "
+LABEL=$(HOOK_PROMPT="$_TOPIC_PROMPT" python3 -c "
 import os, re
 # F2-1: JSON 재파싱 대신 이미 뽑아둔 prompt 를 env 로 받는다(python3 기동 1회 절약)
 p = os.environ.get('HOOK_PROMPT', '') or ''
-# Issue127 후속: UserPromptSubmit prompt 는 사용자 raw 입력 앞에 IDE/시스템 래퍼를
-#   prepend 함(<ide_opened_file>·<ide_selection>·<task-notification>·<system-reminder> 등).
-#   전처리 없으면 '첫 줄'이 래퍼 태그를 잡아 label 이 오염됨 → 블록 제거 후 첫 실제 줄 추출.
-WRAP = ['ide_opened_file','ide_selection','task-notification','system-reminder',
-        'command-message','command-name','command-args','command-contents',
-        'local-command-stdout','local-command-stderr','user-prompt-submit-hook']
-for tag in WRAP:
-    p = re.sub(r'<%s\b[^>]*>.*?</%s>' % (tag, tag), ' ', p, flags=re.DOTALL | re.IGNORECASE)
+# Issue127 후속: UserPromptSubmit prompt 앞의 IDE/시스템 래퍼 블록(<ide_opened_file>·<task-notification> 등)은
+#   호출 전에 hook-input.sh hook_prompt_unwrap 이 걷었다(prj3#Issue1309 단일 지점). 여기는 잔여 태그만 지운다.
 # 잔여 단독/열린/닫힌 태그(한 줄짜리) 제거 — 카드 제목에 < > 노출 방지
 p = re.sub(r'</?[a-zA-Z][\w-]*(?:\s[^>]*)?/?>', ' ', p)
 # 첫 비어있지 않은 줄 (래퍼 제거 후 = 실제 사용자 작업)
@@ -115,8 +118,9 @@ print(line)
 #     `$(…)` 가 아니라 현재 셸에서 불러 _FPM_PID 를 읽는다(캐시 적중 여부와 무관하게 결과 동등).
 # shellcheck source=lib/claude-pid.sh
 # prj3#Issue545 — 번들(플러그인) 설치본은 ~/.claude/hooks/lib 가 없다. 자기 옆의 lib/ 로 폴백한다
-FPM_LIB_DIR="$HOME/.claude/hooks/lib"
-[ -d "$FPM_LIB_DIR" ] || FPM_LIB_DIR="$(cd "$(dirname "${BASH_SOURCE[0]:-$0}")" 2>/dev/null && pwd)/lib"
+# prj3#Issue1205 ② — 우선순위는 자기 위치(`_HOOKS_SELF`)다. HOME 쪽을 먼저 보면 두 설치가 공존하는 머신에서 다른 버전의 lib 를 source 한다
+FPM_LIB_DIR="$_HOOKS_SELF/lib"
+[ -d "$FPM_LIB_DIR" ] || FPM_LIB_DIR="$HOME/.claude/hooks/lib"
 . "$FPM_LIB_DIR/claude-pid.sh"
 fpm_claude_pid_cached_into "$SID" "$PID_JSON" "$PPID"
 PID="$_FPM_PID"
@@ -139,20 +143,26 @@ CWD_ENC=$(LC_ALL=C; _s="$CWD"; _o=""; _i=0
   printf '%s' "$_o")
 REG_URL="http://127.0.0.1:${SERVER_PORT}/session/register?cwd=${CWD_ENC}"
 
-# Issue179: 매 프롬프트 재등록도 출처 신호(entrypoint)를 함께 전송.
-#   SessionStart(register.sh)가 보낸 entrypoint caps 를 이 훅의 caps 가 서버 merge
-#   (caps or 기존)에서 매 턴 덮어써 origin 이 항상 terminal 로 회귀하던 버그(Issue177 회귀) 차단.
-ENTRY="${CLAUDE_CODE_ENTRYPOINT:-}"
-
-# Issue313: Zed 신호 재전송 — 마커 조회(`[ -f ]` 1회)만 하므로 ps 재조회 없이 무비용.
-#   SessionStart 1회 등록에만 실리던 caps.editor 가 이 훅의 재등록에서 지워지는 회귀 차단.
+# prj3#Issue1372_1: 호스트 신호(entrypoint·editor·host)는 판정기(lib/host-detect.sh) 한 곳이 정한다 — 이 hook 은 환경 신호를
+#   직접 읽지 않는다. 세션별 캐시 적중이면 외부 exec 0(종전 Issue313 의 마커 조회와 같은 비용), 없으면(hub 가 SessionStart 에
+#   꺼져 있었던 세션) 이번에 한 번 판정해 캐시한다.
+#   매 프롬프트 재등록이 caps 를 통째로 다시 보내므로 entrypoint(Issue179)·editor(Issue313)·host 를 **함께** 실어야 한다 —
+#   빠지면 서버 merge 에서 SessionStart 가 남긴 값이 지워진다(Issue177 회귀의 원인과 같다).
+. "$FPM_LIB_DIR/host-detect.sh" 2>/dev/null || true
+HOST="" HOST_REASON="" HOST_ENTRYPOINT="" HOST_ORCA_TERMINAL="" HOST_ORCA_WORKTREE=""
+if command -v host_detect >/dev/null 2>&1; then host_cached "$SID" || host_detect "$SID" "$PID"; fi
+ENTRY="$HOST_ENTRYPOINT"
 EDITOR_SIG=""
-if [ "$ENTRY" != "claude-vscode" ]; then
-  # shellcheck source=lib/zed-detect.sh
-  . "$FPM_LIB_DIR/zed-detect.sh" 2>/dev/null || true
-  if command -v zed_is_marked >/dev/null 2>&1 && zed_is_marked "$SID"; then
-    EDITOR_SIG="zed"
-  fi
+[ "$HOST" = "zed" ] && EDITOR_SIG="zed"
+
+# prj3#Issue1372_4 — 기동자 칸: 위임 지시문 끝의 표식을 **이 hook 이 직접** 본다(fpm-handoff-mark.sh 는 병렬 자식이라 산출물을 읽을 수 없다 — 규칙8).
+#   표식 없는 일반 프롬프트는 문자열 포함 검사(case) 1회로 끝나 비용 0. 이전 턴에 이미 마커가 남은 세션(표식은 첫 지시에만 있다)은 마커로 잇는다 —
+#   매 프롬프트 재등록이 caps 를 통째로 보내므로 빠지면 서버 병합에서 handoff 가 지워진다. env 기원(pm-do 등)은 SessionStart register 가 이미 실었다
+LAUNCHED_BY=""
+. "$_HOOKS_SELF/lib/delegated-body.sh" 2>/dev/null
+if command -v fpm_handoff_in_prompt >/dev/null 2>&1; then
+  if fpm_handoff_in_prompt "$HOOK_PROMPT"; then LAUNCHED_BY="handoff"
+  elif [ "${FPM_SESSION_ORIGIN:-}" != "pm-do" ] && fpm_delegated_kind "$SID"; then LAUNCHED_BY="$FPM_DELEGATED_KIND"; fi
 fi
 
 # Issue217(prj1#Issue273): 현재 세션 모델 — transcript jsonl 마지막 assistant .message.model.
@@ -170,20 +180,27 @@ BODY=""
 if command -v jq >/dev/null 2>&1; then
   BODY=$(tail -n 400 "$TRANSCRIPT" 2>/dev/null | jq -cRn \
     --arg sid "$SID" --arg label "$LABEL" --arg pid "$PID" \
-    --arg entry "$ENTRY" --arg editor "$EDITOR_SIG" '
+    --arg entry "$ENTRY" --arg editor "$EDITOR_SIG" \
+    --arg host "$HOST" --arg hreason "$HOST_REASON" --arg oterm "$HOST_ORCA_TERMINAL" --arg owt "$HOST_ORCA_WORKTREE" \
+    --arg lby "$LAUNCHED_BY" '
     (reduce (inputs | (try fromjson catch null) | objects | .message | objects | .model
              | select(type == "string" and . != "")) as $m (""; $m)) as $model
     | {sid: $sid, content_type: "live", label: $label,
        capabilities: ({source: "prompt", kind: "live"}
          + (if $entry  != "" then {entrypoint: $entry} else {} end)    # Issue179: 출처 배지용
          + (if $model  != "" then {model: $model}      else {} end)    # Issue217: 모델 신호등
-         + (if $editor != "" then {editor: $editor}    else {} end))}  # Issue313: origin=zed
+         + (if $editor != "" then {editor: $editor}    else {} end)     # Issue313: origin=zed
+         + (if $host   != "" then {host: $host}        else {} end)    # prj3#Issue1372_1: 호스트(판정기 결과)
+         + (if $host != "" and $hreason != "" then {host_reason: $hreason} else {} end)
+         + (if $oterm  != "" then {orca_terminal: $oterm} else {} end)
+         + (if $owt    != "" then {orca_worktree: $owt}   else {} end)
+         + (if $lby    != "" then {launched_by: $lby}     else {} end))}   # prj3#Issue1372_4: 기동자(handoff)
       + (if ($pid | test("^[0-9]+$")) then {pid: ($pid | tonumber)} else {} end)
   ' 2>/dev/null)
 fi
 [ -n "$BODY" ] || BODY=$(tail -n 400 "$TRANSCRIPT" 2>/dev/null | python3 -c "
 import json, sys
-sid, label, pid, entry, editor = sys.argv[1:6]
+sid, label, pid, entry, editor, host, hreason, oterm, owt, lby = sys.argv[1:11]
 model = ''
 for line in sys.stdin.buffer:   # bytes — 깨진 UTF-8 줄도 try 안에서 건너뛴다
     try:
@@ -199,13 +216,23 @@ if model:
     caps['model'] = model
 if editor:
     caps['editor'] = editor
+if host:
+    caps['host'] = host   # prj3#Issue1372_1
+    if hreason:
+        caps['host_reason'] = hreason
+    if oterm:
+        caps['orca_terminal'] = oterm
+    if owt:
+        caps['orca_worktree'] = owt
+if lby:
+    caps['launched_by'] = lby   # prj3#Issue1372_4
 body = {'sid': sid, 'content_type': 'live', 'label': label, 'capabilities': caps}
 try:
     body['pid'] = int(pid)
 except (ValueError, TypeError):
     pass
 print(json.dumps(body))
-" "$SID" "$LABEL" "$PID" "$ENTRY" "$EDITOR_SIG" 2>/dev/null)
+" "$SID" "$LABEL" "$PID" "$ENTRY" "$EDITOR_SIG" "$HOST" "$HOST_REASON" "$HOST_ORCA_TERMINAL" "$HOST_ORCA_WORKTREE" "$LAUNCHED_BY" 2>/dev/null)
 [ -n "$BODY" ] || exit 0
 
 # Issue803: healthz 200 확인까지 POST 와 함께 백그라운드로 — 종전엔 healthz 를 동기로 기다렸다

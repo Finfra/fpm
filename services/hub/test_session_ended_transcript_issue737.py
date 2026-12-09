@@ -105,7 +105,7 @@ check("C2: ended 키 없음", "ended" not in body)
 check("C3: content 그대로", body.get("content") == "<p>live</p>")
 
 print("--- D: SPA 셸 문자열 계약 ---")
-src = open(server.__file__, encoding="utf-8").read()
+src = "".join(open(_p, encoding="utf-8").read() for _p in [server.__file__] + sorted(__import__("glob").glob(os.path.join(os.path.dirname(server.__file__), "hub_page_*.py"))))
 check("D1: reload() 가 d.ended 를 본다", "d.ended" in src)
 check("D2: 종료 상태 문구가 있다", "세션 종료됨" in src)
 

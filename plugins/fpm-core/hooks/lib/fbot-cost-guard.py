@@ -24,6 +24,7 @@
 """
 import argparse
 import datetime as dt
+import importlib.util
 import json
 import os
 import re
@@ -34,6 +35,9 @@ import time
 
 HOME = os.path.expanduser("~")
 CLAUDE = os.path.join(HOME, ".claude")
+_bsp = importlib.util.spec_from_file_location("bash_resolve", os.path.join(os.path.dirname(os.path.abspath(__file__)), "bash-resolve.py"))
+_BASH = importlib.util.module_from_spec(_bsp)   # .sh 호출 argv 단일 지점 — Windows 는 shebang 미해석 (prj3#Issue1225)
+_bsp.loader.exec_module(_BASH)
 DATA_DIR = os.environ.get("FBOT_COST_GUARD_DIR") or os.path.join(CLAUDE, "data", "fbot")
 CACHE_PATH = os.path.join(DATA_DIR, "cost-guard-cache.json")
 STATE_PATH = os.path.join(DATA_DIR, "cost-guard-state.json")
@@ -42,7 +46,20 @@ QUOTA_PATH = os.environ.get("FBOT_CLAUDE_QUOTA") or os.path.join(CLAUDE, "data",
 TOKEN_USAGE = os.path.join(CLAUDE, "sh", "token-usage.py")
 TRANSCRIPT_ROOT = os.environ.get("FBOT_COST_GUARD_ROOT") or os.path.join(CLAUDE, "projects")
 PM_PROJECTS = os.environ.get("FBOT_PM_PROJECTS") or os.path.join(HOME, "_git", "___pm", "projects")
-MQ_ENQUEUE_SH = os.environ.get("FBOT_COST_GUARD_MQ") or os.path.join(CLAUDE, "mcp", "aoa-mq", "aoa-mq-enqueue.sh")
+# prj3#Issue1322_4 — 비용 가드 알림은 mq alert 직접 적재가 아니라 `fbot.cost.guard` 토픽 발행이다(log 등급 — 원장 기록 + digest «봇 신호»).
+#   발행 명령 주입구는 AOA_SIGNAL_CMD(테스트 전용 — hooks/lib/aoa-signal.py)
+_SIGNAL_MOD = None
+
+
+def _signal():
+    """발행구 지연 적재 — 파일이 없어도 이 모듈의 적재는 산다(신호를 안 내는 경로·격리 사본 테스트)"""
+    global _SIGNAL_MOD
+    if _SIGNAL_MOD is None:
+        sp = importlib.util.spec_from_file_location("aoa_signal", os.path.join(os.path.dirname(os.path.abspath(__file__)), "aoa-signal.py"))
+        m = importlib.util.module_from_spec(sp)
+        sp.loader.exec_module(m)
+        _SIGNAL_MOD = m
+    return _SIGNAL_MOD
 
 DEFAULTS = {
     "enabled": True,
@@ -234,15 +251,13 @@ def judge(key, now=None, pol=None, cache=None):
     return out
 
 
-def send_mq(message, timeout=15):
-    """aoa-mq 에 alert 1건 — helper 경유(직접 큐 파일 Write 금지). 실패는 예외로 올린다(notify_once 가 표지를 안 남긴다)."""
-    if not os.path.exists(MQ_ENQUEUE_SH):
-        raise RuntimeError(f"aoa-mq enqueue helper 없음: {MQ_ENQUEUE_SH}")
-    r = subprocess.run([MQ_ENQUEUE_SH, "--message", message, "--alert", "--source", "fbot-cost-guard", "--from-bot",
-                        os.environ.get("FBOT_ID") or "fbot-cost-guard"],
-                       capture_output=True, text=True, timeout=timeout, start_new_session=True)
-    if r.returncode != 0:
-        raise RuntimeError(f"enqueue rc={r.returncode}: {(r.stderr or r.stdout)[-160:]}")
+def send_mq(message, timeout=15, key=None):
+    """비용 가드 알림 1건 — `fbot.cost.guard` 토픽 발행(직접 큐 적재 폐지, prj3#Issue1322_4). 실패는 예외로 올린다(notify_once 가 표지를 안 남긴다)."""
+    sig = _signal()
+    try:
+        sig.publish("fbot.cost.guard", message, key=key, source=os.environ.get("FBOT_ID") or "fbot-cost-guard", timeout=timeout)
+    except sig.SignalError as e:
+        raise RuntimeError(str(e))
 
 
 def alert_over(verdict, action, send=None):

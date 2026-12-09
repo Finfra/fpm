@@ -39,6 +39,15 @@ _sp = importlib.util.spec_from_file_location("fbot_prj", os.path.join(os.path.di
 _P = importlib.util.module_from_spec(_sp)
 _sp.loader.exec_module(_P)
 norm_prj, try_prj, prj_arg = _P.norm_prj, _P.try_prj, _P.prj_arg
+# prj3#Issue1205 — 안내 문구 속 hooks 경로 해석 단일 지점(lib/hooks-dir.py). `~/.claude/hooks` 하드코딩은 플러그인 전용 설치에서 깨진다
+_hdsp = importlib.util.spec_from_file_location("hooks_dir", os.path.join(os.path.dirname(os.path.abspath(__file__)), "lib/hooks-dir.py"))
+_HD = importlib.util.module_from_spec(_hdsp)
+_hdsp.loader.exec_module(_HD)
+HOOKS_GUIDE = _HD.guide_dir()
+# prj3#Issue1188 — 원장 접속·삼킴 기록 단일 지점
+_dbsp = importlib.util.spec_from_file_location("fbot_db", os.path.join(os.path.dirname(os.path.abspath(__file__)), "lib/fbot-db.py"))
+_DB = importlib.util.module_from_spec(_dbsp)
+_dbsp.loader.exec_module(_DB)
 # env knob 3종 — 스모크가 실제 선언·실제 대장을 건드리지 않게 한다(schedule-smoke 선례).
 #   운영에서는 셋 다 미설정이므로 기본 경로가 그대로 쓰인다.
 # 조직 선언 폴더 (prj3#Issue757 — 사용자 결정 2026-09-28 «번들에서 개인 선언 제거 + 로컬 선언 폴백»)
@@ -89,11 +98,30 @@ def _pm_projects_default():
 
 
 PM_PROJECTS = _pm_projects_default()
-REGISTRY_DB = os.environ.get("FBOT_REGISTRY_DB") or os.path.join(
-    # prj3#Issue559 — fbot-state.py 와 같은 해석(AOA_MEMORY_DIR → ~/.claude/data/aoa). 개인 경로 하드코딩은
-    #   번들로 나가는 순간 타 머신에서 "DB 없음" 이 된다.
-    os.environ.get("AOA_MEMORY_DIR") or os.path.join(os.path.expanduser("~"), ".claude", "data", "aoa"),
-    "registry.db")
+class RegistryUnresolved(Exception):
+    """원장 DB 를 정할 수 없음 (prj3#Issue1187) — `main` 이 stderr JSON + exit 2 로 끝낸다."""
+
+
+# 스모크·시험 격리용 전체 경로 지정. 미설정이면 `registry_db()` 가 요청 시점에 판정한다(조직 선언만 읽는 `list` 등은 원장이 필요 없다).
+REGISTRY_DB = os.environ.get("FBOT_REGISTRY_DB") or None
+
+
+def registry_db() -> str:
+    """prj3#Issue1187 — 원장 경로 판정은 lib/fbot-aoa-dir.py 한 곳(fbot-state·fbot-lead 와 같은 함수).
+
+    스텁(`~/.claude/data/aoa/registry.db` — 테이블 0개)을 «정상 원장» 으로 읽어 `lead: null` 을 rc 0 으로 내던 침묵 실패를
+    막는다. `FBOT_REGISTRY_DB`(스모크 격리용 전체 경로)가 있으면 그 지정이 우선이라 판정하지 않는다.
+    개인 경로 하드코딩은 번들로 나가는 순간 타 머신에서 "DB 없음" 이 된다(prj3#Issue559)."""
+    if REGISTRY_DB:
+        return REGISTRY_DB
+    _sp = importlib.util.spec_from_file_location(
+        "fbot_aoa_dir", os.path.join(os.path.dirname(os.path.abspath(__file__)), "lib", "fbot-aoa-dir.py"))
+    _m = importlib.util.module_from_spec(_sp)
+    _sp.loader.exec_module(_m)
+    try:
+        return _m.resolve_registry_path()
+    except _m.AoaDirError as e:
+        raise RegistryUnresolved(str(e))
 CATALOG = os.environ.get("FBOT_CATALOG") or os.path.join(
     ROOT, "data", "fbot", "icons", "catalog.yml")
 ENGINES = ("claude", "codex", "agy")
@@ -102,11 +130,24 @@ PERMISSION_MODES = ("inherit", "floor", "bypass")
 _PERMISSION_RANK = {"bypass": 0, "floor": 1}
 
 
+_CATALOG_CACHE = {}     # (경로, mtime_ns, size) → 파싱 결과 — 파일이 바뀌면 키가 달라져 자동 무효화
+
+
 def catalog_attrs():
-    """카탈로그 role → 속성 dict. 평탄 형식 `{role}: k=v k=v …` 를 그대로 읽는다."""
+    """카탈로그 role → 속성 dict. 평탄 형식 `{role}: k=v k=v …` 를 그대로 읽는다.
+
+    ⚠️ 반환값은 **읽기 전용**이다(캐시 공유). `is_nonexec` 같은 술어가 배분 수천 건 루프 안에서 호출마다 파일을 다시
+    파싱해 `fbot-lead status` 가 50초+ 걸렸다(prj3#Issue1160) — mtime·크기가 같으면 직전 파싱을 재사용한다.
+    """
+    try:
+        st = os.stat(CATALOG)
+    except OSError:
+        return {}
+    key = (CATALOG, st.st_mtime_ns, st.st_size)
+    hit = _CATALOG_CACHE.get(key)
+    if hit is not None:
+        return hit
     out = {}
-    if not os.path.exists(CATALOG):
-        return out
     with open(CATALOG, encoding="utf-8") as f:
         for line in f:
             line = line.strip()
@@ -122,6 +163,8 @@ def catalog_attrs():
                     a, _, b = tok.partition("=")
                     attrs[a] = b
             out[k] = attrs
+    _CATALOG_CACHE.clear()
+    _CATALOG_CACHE[key] = out
     return out
 
 
@@ -132,9 +175,46 @@ def role_engines(role):
     return engines or {"claude"}
 
 
+def is_tool_role(role):
+    """도구 직능(카탈로그 `kind=tool`)인가 — 판정 단일 지점 (prj3#Issue1240).
+
+    도구는 이름이 필요 없는 일(입력 1 → 산출 1)이라 조직 자리 판정(사다리 ②) 대상이 아니다 — prj3#Issue636
+    «HR 배치·`lead dispatch --role R` 막지 않는다». 미등재·미기재는 거짓(기본 `bot` — 카탈로그 파손이 사다리를
+    통째로 여는 일을 막는다)."""
+    return (catalog_attrs().get(role or "", {}).get("kind") or "").lower() == "tool"
+
+
 def is_checker(role):
     """카탈로그의 검증 직능 표지."""
     return (catalog_attrs().get(role or "", {}).get("checker") or "").lower() == "true"
+
+
+def role_agentdef(role):
+    """직능이 `agents/fbot-<role>.md` 정의를 갖는가 — 판정 단일 지점 (prj3#Issue1248 B 단계 1).
+
+    카탈로그 `agentdef=true`(opt-in) · 아카이브 아님 · `origin` 에 `agent:` 토큰 없음(agent 출처는 기존 정의가 정본).
+    opt-in 인 이유: 정의가 생기면 그 직능의 모든 자리가 `--agent` 로 뜨고 모든 세션 Agent 목록에 1줄씩 뜬다.
+    """
+    a = catalog_attrs().get(role or "", {})
+    if (a.get("agentdef") or "").lower() != "true" or a.get("status") == "archived":
+        return False
+    return not any(p.startswith("agent:") for p in (a.get("origin") or "").split("|"))
+
+
+def _seat_default_agent(prj, st):
+    """자리 `agent` 가 없고 직능이 정의를 갖고 정의 파일이 실재하면 `fbot-<role>` 을 기본 agent 로 싣는다 (Issue1248 B).
+    자리에 `agent` 가 있으면(명시) 그 값이 이긴다 — 이 함수는 기본값만 채운다."""
+    role = st.get("role")
+    if "agent" in st or not role or not AGENT_NAME_RE.match("fbot-%s" % role) or not role_agentdef(role):
+        return st
+    name = "fbot-%s" % role
+    return dict(st, agent=name, agent_default=True) if agent_path(prj, name) else st
+
+
+def seat_free_for_agent(seat):
+    """결속 가능한 빈 자리 — 명시 agent 가 없거나 **기본 agent(agent_default)** 뿐인 자리 (Issue1248 B).
+    기본값은 선언이 아니라 해소 결과라서, 로컬 agent 결속(staff-local)의 빈 자리 판정을 막으면 안 된다."""
+    return (not seat.get("agent")) or bool(seat.get("agent_default"))
 
 
 def role_permission_default(role):
@@ -217,7 +297,7 @@ def catalog_roles():
 def _ro_con():
     """레지스트리 읽기 전용 connection. 실패(DB 부재·잠금)는 None — 호출자가 fail-soft 한다 (prj3#Issue732)."""
     try:
-        return sqlite3.connect(f"file:{REGISTRY_DB}?mode=ro", uri=True, timeout=1.0)
+        return _DB.connect(registry_db(), readonly=True, busy_ms=1000, row_factory=None)
     except sqlite3.Error:
         return None
 
@@ -300,6 +380,36 @@ def agent_meta(path):
     return {"model": m if m in _MODEL_ALIASES else None, "tools": tools}
 
 
+def _seat_item(bot_id):
+    """봇 자리의 해소 항목(dict) — 자리가 없으면 None. 판독 실패는 None 으로 내되 stderr 1줄을 남긴다(침묵 금지 · M1)."""
+    if not bot_id:
+        return None
+    try:
+        with _Con() as con:
+            row = con.execute("SELECT seat_id FROM bot WHERE bot_id=?", (bot_id,)).fetchone() if con else None
+        addr = (row or [None])[0]
+        if not addr:
+            return None
+        scope = addr.split("/", 1)[0]
+        got = resolve(None if scope == "hq" else norm_prj(scope))
+        return next((x for x in got.get("seats", []) if x.get("addr") == addr), None)
+    except Exception as e:  # noqa: BLE001 — 판독 실패는 호출자 몫의 None 이다. 다만 원인은 남긴다
+        sys.stderr.write("seat-agent 판독 실패(%s): %s\n" % (bot_id, e))
+        return None
+
+
+def seat_agent_name(bot_id):
+    """봇이 앉은 자리의 결속 agent 이름(해소값 — 기본 `fbot-<role>` 포함) — 없으면 None.
+    `_spawn_commands` 의 Agent 형태 `subagent_type` 이 이 값을 읽는다(launch_permission 과 같은 해소값, Issue1248 B)."""
+    return (_seat_item(bot_id) or {}).get("agent")
+
+
+def seat_agent_path(bot_id):
+    """결속 agent 정의 파일(해소 경로 — 프로젝트 로컬 우선, `agent_path` 와 같은 값) — 없으면 None.
+    출근 훅이 주입 생략 판정에 읽는 정의가 이 경로여야 한다(M4(3))."""
+    return (_seat_item(bot_id) or {}).get("agent_path")
+
+
 def seat_agent_model(bot_id):
     """봇이 앉은 자리의 결속 agent 가 정한 몸체 모델 별칭 — 없으면 None. 원장·선언 판독 실패도 None(배분을 막지 않는다)."""
     if not bot_id:
@@ -356,8 +466,40 @@ def _stricter_permission(left, right):
     return max((left, right), key=lambda v: _PERMISSION_RANK[v])
 
 
-def _absorb(seats, doc, source, permission_modes=None, invalid=None):
-    """자리 단위 교체. 단, permission_mode 의 엄격도만 층을 넘어 누적한다."""
+WORKFLOW_MODES = ("deny", "allow")
+
+
+def _absorb_workflow(workflows, key, s, source, invalid):
+    """prj3#Issue1242 C5 — 무인 몸체 Workflow 자리 선언 누적. 기본 deny.
+
+    deny 는 층을 넘어 고정(뒤 층 allow 로 못 푼다 — permission_mode 누적과 같은 이유) · allow 는 사유 필수 ·
+    repo override(prj 자기 repo)의 allow 는 무시 — 몸체가 자기 실행 폭을 스스로 넓히는 길이 된다. 허용 자리 신설은 중앙 층(C 결정)만."""
+    if "workflow" not in s:
+        return
+    raw = s.get("workflow")
+    if raw not in WORKFLOW_MODES:
+        if invalid is not None:
+            _add_invalid(invalid, s.get("id"), "workflow", raw, "열거값은 deny|allow 다")
+        return
+    if raw == "deny":
+        workflows[key] = "deny"
+        return
+    if not str(s.get("workflow_reason") or "").strip():
+        if invalid is not None:
+            _add_invalid(invalid, s.get("id"), "workflow_reason", s.get("workflow_reason", ""),
+                         "workflow=allow 명시에는 사유가 필요하다")
+        return
+    if source == "override":
+        if invalid is not None:
+            _add_invalid(invalid, s.get("id"), "workflow", raw,
+                         "repo override 는 workflow 를 허용할 수 없다 — 중앙 조직 선언(data/fbot/org)에서만")
+        return
+    if workflows.get(key) != "deny":
+        workflows[key] = "allow"
+
+
+def _absorb(seats, doc, source, permission_modes=None, invalid=None, workflows=None):
+    """자리 단위 교체. 단, permission_mode 의 엄격도와 workflow deny 는 층을 넘어 누적한다."""
     for d in (doc.get("depts") or []):
         did = d.get("id")
         for s in (d.get("seats") or []):
@@ -383,6 +525,8 @@ def _absorb(seats, doc, source, permission_modes=None, invalid=None):
                                          f"permission_mode={raw_mode} 명시에는 사유가 필요하다")
                 permission_modes[key] = _stricter_permission(
                     permission_modes.get(key, "bypass"), candidate)
+            if workflows is not None:
+                _absorb_workflow(workflows, key, s, source, invalid)
             raw_continuity = s.get("continuity")
             if ("continuity" in s and raw_continuity not in CONTINUITIES
                     and invalid is not None):
@@ -453,13 +597,14 @@ def resolve(prj=None, with_formed=False, con=None, _check_checked_by=True):
                 "reason": "조직 선언 없음", "declared": False}
 
     seats, permission_modes, invalid, warnings = {}, {}, [], []
+    workflows = {}
     ext = doc.get("extends")
     if ext:
         base = _load(_org_file(ext))
         if base is None:
             return {"ok": False, "prj": prj, "error": f"extends 대상 부재: {ext}"}
-        _absorb(seats, base, "inherited", permission_modes, invalid)
-    _absorb(seats, doc, "central", permission_modes, invalid)
+        _absorb(seats, base, "inherited", permission_modes, invalid, workflows)
+    _absorb(seats, doc, "central", permission_modes, invalid, workflows)
 
     # ③ repo override — 없으면 완전 no-op
     dropped_missing = []
@@ -473,17 +618,25 @@ def resolve(prj=None, with_formed=False, con=None, _check_checked_by=True):
                     for s in (d.get("seats") or []):
                         if s.get("drop") and (d.get("id"), s.get("id")) not in seats:
                             dropped_missing.append(f"{d.get('id')}/{s.get('id')}")
-                _absorb(seats, org, "override", permission_modes, invalid)
+                _absorb(seats, org, "override", permission_modes, invalid, workflows)
 
     _seats, by_addr = [], {}
     for key, st in seats.items():
         raw_continuity = st.get("continuity")
         continuity = raw_continuity if raw_continuity in CONTINUITIES else "lazy"
+        st = _seat_default_agent(prj, st)                       # Issue1248 B — 정의가 있는 직능의 자리 기본 agent
+        if "agent" not in st and st.get("role") and role_agentdef(st.get("role")):
+            # Issue1248 B M1 — 정의가 기대되는 직능인데 해소되지 않았다: 드러낸다(결속은 없다 · 침묵 금지)
+            _add_invalid(warnings, st.get("id"), "agent", None,
+                         "정의 부재 — agentdef sync --role %s 필요" % st.get("role"))
         item = dict(st, addr=seat_addr(prj, st.get("id")),
                     reports_to_addr=reports_addr(prj, st.get("reports_to")),
                     continuity=continuity,
                     permission_mode=permission_modes.get(key, role_permission_default(st.get("role"))),
                     permission_reason=st.get("permission_reason", ""), checked_by_addr="")
+        # prj3#Issue1242 C5 — allow 는 bypass 자리에서만 뜻이 있다(floor 는 --tools 에 Workflow 가 없다)
+        item["workflow"] = ("allow" if workflows.get(key) == "allow" and item["permission_mode"] == "bypass"
+                            else "deny")
         if "agent" in st:
             # prj3#Issue1062 — 몸체를 이 agent 로 기동한다(launch-flags). 못 찾으면 결속하지 않고 invalid 로 드러낸다
             path = agent_path(prj, st.get("agent"))
@@ -661,15 +814,16 @@ def lead_info(prj, con=None):
     팀장 판정은 `pm_bot` 그대로다(재직 우선). 출근 여부와 무관하게 원장의 팀장을 낸다 — 퇴근(`checkout`) 팀장이어도
     `fbot-inbox.py send` 가 인박스에 적재하고 원장이 깨운다. 세션 이름을 추측한 `SendMessage` 를 대신한다
     (2026-10-16 OpenClaw 세션이 checkout 팀장 대신 이름이 비슷한 사람 세션으로 보냈다).
-    팀장이 없으면 `lead=None` 과 대체 경로(그 prj `Request.md` 접수 · `fpm-do`)를 명시한다."""
+    팀장이 없으면 `lead=None` 과 대체 경로(내용 판정 — 시스템 변경 `Issue.md` · 업무 `Request.md` · `fpm-do`)를 명시한다."""
     out = {"prj": prj, "lead": None}
     bid = pm_bot(prj, con=con)
     if not bid:
         out.update(route="request",
-                   deliver=f"팀장 없음 — prj{prj} `Request.md` 접수(`issue-tx --file Request.md alloc`) 또는 `fpm-do {prj} …`")
+                   deliver=(f"팀장 없음 — 내용으로 장부를 고른다(출처 무관, prj3#Issue1231): 그 repo 시스템을 바꾸면 prj{prj} `Issue.md` "
+                            f"(`issue-tx alloc --title …`), 아니면 prj{prj} `Request.md`(`issue-tx --file Request.md alloc`) · 또는 `fpm-do {prj} …`"))
         return out
     out.update(lead=bid, route="inbox",
-               deliver=f"python3 ~/.claude/hooks/fbot-inbox.py send --to {bid} --prj {prj} --body '<요청>'")
+               deliver=f"python3 {HOOKS_GUIDE}/fbot-inbox.py send --to {bid} --prj {prj} --body '<요청>'")
     with _Con(con) as c:
         if c is None:
             return out
@@ -787,7 +941,7 @@ def disband(prj, apply=False, by="", undo=False):
         return {"ok": False, "error": f"조직 선언 없음: prj{prj}"}
     if not apply:
         return {"ok": True, "mode": "dry-run", "prj": prj, "undo": undo, "next": "집행은 --apply"}
-    con = sqlite3.connect(REGISTRY_DB, timeout=5.0)
+    con = _DB.connect(registry_db(), busy_ms=5000, row_factory=None, autocommit=False)
     try:
         if undo:
             con.execute("DELETE FROM kv WHERE ns=? AND key=?", (DISBAND_NS, str(prj)))
@@ -857,7 +1011,7 @@ def bind(bot_id, seat_id, prj=None, apply=False):
     _addr = seat_id if "/" in seat_id else seat_addr(prj, seat_id)
     if _addr not in {s["addr"] for s in got["seats"]}:
         return {"ok": False, "error": f"자리 부재: {_addr}"}
-    con = sqlite3.connect(REGISTRY_DB)
+    con = _DB.connect(registry_db(), row_factory=None, autocommit=False)
     try:
         row = con.execute("SELECT bot_id FROM bot WHERE bot_id=?", (bot_id,)).fetchone()
         if not row:
@@ -872,6 +1026,112 @@ def bind(bot_id, seat_id, prj=None, apply=False):
         con.close()
 
 
+PRJ_SNAPSHOT = os.environ.get("FBOT_PRJ_SNAPSHOT") or os.path.join(ROOT, "data", "fbot", "prj-paths.json")
+
+
+def _prj_paths_now():
+    """`___pm/projects/` 의 현재 «번호 → 경로» — 경로는 파일 원문(`~` 미확장)이라 머신이 달라도 같다."""
+    out = {}
+    try:
+        names = os.listdir(PM_PROJECTS)
+    except OSError:
+        return out
+    for n in names:
+        if not _P.is_prj_name(n):
+            continue
+        try:
+            with open(os.path.join(PM_PROJECTS, n), encoding="utf-8") as f:
+                p = f.read().strip().rstrip("/")
+        except OSError:
+            continue
+        if p:
+            out[str(norm_prj(n))] = p
+    return out
+
+
+def reconcile_renumber(apply=False):
+    """prj 재번호를 원장이 따라가게 한다 — 번호가 아니라 **경로가 정체성**이다 (prj3#Issue1170).
+
+    스냅샷(직전 «번호 → 경로»)과 현재 `projects/` 를 대조해 «경로는 같은데 번호가 바뀐» 항목을 찾고
+    `bot.prj`·`seat_id` 접두·조직 선언 파일명(`org/{번호}.yml`)을 새 번호로 옮긴다.
+    · 스냅샷이 없으면 부트스트랩 — 원장은 건드리지 않고 스냅샷만 만든다(첫 기준선)
+    · 교체(43↔44)는 옮길 대상을 먼저 다 정한 뒤 한 판으로 쓴다
+    · 경로가 사라졌거나(폐기) 같은 경로가 여러 번호에 걸리면(모호) 옮기지 않고 `skipped` 로 보고한다
+    · 조직 선언 파일은 옛 번호가 현재 비어 있고 새 번호 파일이 없을 때만 옮긴다(다른 prj 가 재사용하는 번호는 건드리지 않는다)
+    스냅샷은 apply 때만 갱신한다 — 매 tick 호출하면 재번호 이후 신규 봇이 오이동하는 창은 한 tick 이내다."""
+    cur = _prj_paths_now()
+    try:
+        with open(PRJ_SNAPSHOT, encoding="utf-8") as f:
+            snap = json.load(f)
+    except (OSError, ValueError):
+        snap = None
+    out = {"ok": True, "mode": "apply" if apply else "dry-run", "moves": [], "skipped": [], "bootstrap": snap is None}
+
+    def save():
+        os.makedirs(os.path.dirname(PRJ_SNAPSHOT), exist_ok=True)
+        tmp = PRJ_SNAPSHOT + ".tmp"
+        with open(tmp, "w", encoding="utf-8") as f:
+            json.dump(cur, f, ensure_ascii=False, indent=1, sort_keys=True)
+        os.replace(tmp, PRJ_SNAPSHOT)
+
+    if snap is None:
+        if apply:
+            save()
+        return out
+
+    by_path = {}
+    for n, p in cur.items():
+        by_path.setdefault(p, []).append(n)
+    mapping = {}
+    for old, path in snap.items():
+        if cur.get(old) == path:
+            continue
+        news = by_path.get(path, [])
+        if len(news) == 1:
+            mapping[old] = news[0]
+        else:
+            out["skipped"].append({"old": norm_prj(old), "path": path,
+                                   "why": "경로 사라짐(폐기)" if not news else f"경로가 여러 번호에 걸림: {news}"})
+    if not mapping:
+        if apply and snap != cur:
+            save()
+        return out
+
+    import sqlite3
+    con = _DB.connect(registry_db(), busy_ms=5000, row_factory=None, autocommit=False)
+    try:
+        rows = con.execute("SELECT bot_id, prj, seat_id FROM bot").fetchall()
+        plan = {}
+        for bot_id, prj, seat in rows:
+            p = try_prj(prj)
+            if p is not None and str(p) in mapping:
+                plan[bot_id] = (norm_prj(mapping[str(p)]), seat, str(p))
+        for old, new in mapping.items():
+            out["moves"].append({"old": norm_prj(old), "new": norm_prj(new), "path": snap[old],
+                                 "bots": sorted(b for b, v in plan.items() if v[2] == str(old))})
+        if not apply:
+            return out
+        for bot_id, (new_prj, seat, _old) in plan.items():
+            seat2 = seat
+            if seat and "/" in seat:
+                head, rest = seat.split("/", 1)
+                hp = try_prj(head)
+                if hp is not None and str(hp) in mapping:
+                    seat2 = f"{norm_prj(mapping[str(hp)])}/{rest}"
+            con.execute("UPDATE bot SET prj=?, seat_id=? WHERE bot_id=?", (new_prj, seat2, bot_id))
+        con.commit()
+    finally:
+        con.close()
+    for old, new in mapping.items():
+        src, dst = os.path.join(ORG_DIR, f"{old}.yml"), os.path.join(ORG_DIR, f"{new}.yml")
+        if os.path.exists(src) and not os.path.exists(dst) and old not in cur:
+            os.rename(src, dst)
+        elif os.path.exists(src) and old in cur:
+            out["skipped"].append({"old": norm_prj(old), "why": f"조직 선언 {old}.yml 은 옛 번호가 재사용 중이라 두고 간다"})
+    save()
+    return out
+
+
 def check_pm():
     """PM 필수 전제 검사 (prj3#Issue609) — 선언된 모든 prj 에 **재직 중인 PM** 이 있는가.
 
@@ -884,8 +1144,7 @@ def check_pm():
     """
     # 읽기 전용 접속 — 감사는 쓰지 않는다(다른 조회 지점과 같은 방식: 지역 import)
     import sqlite3
-    con = sqlite3.connect(f"file:{REGISTRY_DB}?mode=ro", uri=True, timeout=1.0)
-    con.row_factory = sqlite3.Row
+    con = _DB.connect(registry_db(), readonly=True, busy_ms=1000)
     # 조직 목록 원천은 `list` 와 같다 — ORG_DIR 의 선언 파일명(갈리면 두 화면이 다른 조직을 말한다)
     _declared = _declared_names()
     try:
@@ -922,6 +1181,29 @@ def check_pm():
             # Issue689 — 자리 없는 팀장. 판정은 통과시키되(prj 열로 인정) 상비 보호(is_core_bot)는
             #   자리를 요구하므로 여기 보이면 `bind` 로 앉혀야 한다. 결손이 아니라 경고라 ok 에 넣지 않는다
             "unseated": unseated}
+
+
+def check_registered_leads():
+    """등록 prj 전체 팀장 공석 검사 (prj3#Issue1167) — «팀장이 없는 prj 는 없어야 한다» 불변식.
+
+    `check_pm` 은 **조직 선언이 있는 prj** 만 본다 — 미선언 prj 의 공석은 검사 밖이었다(실측 2026-10-25:
+    등록 53곳 중 15곳이 `lead: null` 인데 `check-pm` 은 declared 27·staffed 27 로 «정상»).
+    여기는 `___pm/projects/`(SSOT) 전체를 돌며 판정을 `lead_info` 한 지점에 맡긴다(해소 로직 복제 금지)."""
+    import sqlite3
+    con = _DB.connect(registry_db(), readonly=True, busy_ms=1000)
+    try:
+        paths = _prj_paths_now()
+        reg = sorted(paths, key=lambda k: (len(k), k))
+        staffed, vacant = [], []
+        for k in reg:
+            li = lead_info(try_prj(k) if try_prj(k) is not None else k, con=con)
+            if li.get("lead"):
+                staffed.append({"prj": k, "bot_id": li["lead"]})
+            else:
+                vacant.append({"prj": k, "route": li.get("route"), "path": paths.get(k)})
+    finally:
+        con.close()
+    return {"ok": not vacant, "registered": len(reg), "staffed": len(staffed), "vacant": vacant}
 
 
 # ── 인력 확보 사다리 (prj3#Issue757 T13) ─────────────────────────────────────────
@@ -1030,7 +1312,7 @@ def chief_bot(c):
     return row[0] if row else None
 
 
-def cross_step(prj, role, by, con=None):
+def cross_step(prj, role, by, con=None, by_source=None):
     """⓪ cross — **남의 prj 일**은 그 prj 팀장 인박스로 (prj3#Issue945). 판정 단일 지점 — `ladder_step` 의 맨 앞 단.
 
     종전엔 «팀» 판정 축이 3벌이었다 — dispatch 는 대상 prj 를 cwd 로만 정해 그 prj 자리 개체를 고른 뒤 `loan_reject` 가
@@ -1040,7 +1322,10 @@ def cross_step(prj, role, by, con=None):
     대상: 요청자가 팀장(`lead`) · 일의 prj 해소 · 관리직 아닌 직능 · 요청 팀장의 팀(`team_prj`) ≠ 일의 prj.
     반환 None(대상 밖) 또는 `{step: cross, prj, role, by, by_prj, lead, to, next, reason}` — `to` 는 그 prj 재직 팀장,
     없으면 총괄(그 prj 팀장을 세운다 — PM 필수 전제). 선언도 팀장 행도 없는 prj 는 None(prj3#Issue821 종전 허용 보호).
-    대장 해소 실패는 None(fail-soft — 판정 불가는 거부 근거가 아니다)."""
+    대장 해소 실패는 None(fail-soft — 판정 불가는 거부 근거가 아니다).
+    `by_source` (prj3#Issue1259) — 요청자 신원의 출처. `"default"` = 봇 신원(FBOT_ID·결속 슬롯)도 `--by` 도 없는 **사람 세션**이 기본
+    배분자(전역 팀장)로 폴백된 경우 — **판정은 같고 문구만** 다르다: «내 팀(prj{mine})» 문장을 빼고 안내 명령을 남의 봇 이름
+    (`--from-bot`)이 아니라 호출 세션 id(`--from-session`)로 낸다. 그 밖(명시·결속·None)은 종전 문구 그대로."""
     if not by or prj is None or not role or is_manager(role):
         return None
     prj = try_prj(prj)
@@ -1062,23 +1347,30 @@ def cross_step(prj, role, by, con=None):
     if lead is None and not rows and resolve(prj, con=con).get("declared") is False:
         return None
     to = lead or chief or "<총괄 bot_id>"
-    cmd = (f"python3 ~/.claude/hooks/fbot-inbox.py send --to {to} --from-bot {by} --prj {prj} "
-           f"--body \"<요지·기한 — {role}>\"")
+    human = by_source == "default"                  # prj3#Issue1259 — 신원 없는 사람 세션: 인박스 발신자는 봇이 아니라 세션
+    if human:
+        sid = (os.environ.get("CLAUDE_CODE_SESSION_ID") or "").strip() or "<세션 id>"
+        cmd = (f"python3 {HOOKS_GUIDE}/fbot-inbox.py send --to {to} --from-session {sid} --prj {prj} "
+               f"--body \"<요지·기한 — {role}>\"")
+    else:
+        cmd = (f"python3 {HOOKS_GUIDE}/fbot-inbox.py send --to {to} --from-bot {by} --prj {prj} "
+               f"--body \"<요지·기한 — {role}>\"")
+    mine_txt = "" if human else f"내 팀(prj{mine}) 배분·차용·채용 대상이 아니다 — 차용은 내 prj 일에 다른 팀 개체를 빌리는 것이다: "
     if lead:
         reason = (f"prj{prj} 일이다 — 남의 prj 일은 그 prj 팀장 {lead} 의 인박스로 보낸다(인력 확보 사다리 ⓪ cross · "
-                  f"작업 경계 F5 · prj3#Issue945). 내 팀(prj{mine}) 배분·차용·채용 대상이 아니다 — 차용은 내 prj 일에 "
-                  f"다른 팀 개체를 빌리는 것이다: {cmd} — {lead} 가 자기 팀에 배분한다")
+                  f"작업 경계 F5 · prj3#Issue945). {mine_txt}{cmd} — {lead} 가 자기 팀에 배분한다")
     else:
         reason = (f"prj{prj} 일이다 — 그 prj 에 재직 팀장이 없다(인력 확보 사다리 ⓪ cross · 작업 경계 F5 · prj3#Issue945). "
-                  f"내 팀(prj{mine})이 대신 배분·채용하지 않는다 — 총괄 인박스로: {cmd} — 총괄이 그 prj 팀장을 세워"
-                  f"(dispatch --role lead) 넘긴다")
+                  + ("" if human else f"내 팀(prj{mine})이 대신 배분·채용하지 않는다 — ")
+                  + f"총괄 인박스로: {cmd} — 총괄이 그 prj 팀장을 세워(dispatch --role lead) 넘긴다")
     return {"step": "cross", "prj": prj, "role": role, "by": by, "by_prj": mine, "lead": lead, "to": to,
             "next": cmd, "reason": reason}
 
 
 def ladder_step(prj, role, con=None, by=None):
     """사다리 단 판정 — ⓪ cross(남의 prj 일 → 그 prj 팀장 인박스, prj3#Issue945) · team(자기 조직 선언 자리 안) ·
-    org(카탈로그엔 있으나 자리 밖 → 총괄 차용·생성) · scout(카탈로그 밖·아카이브 → 프로젝트 단위 발굴).
+    org(카탈로그엔 있으나 자리 밖 → 총괄 차용·생성) · scout(카탈로그 밖·아카이브 → 프로젝트 단위 발굴) ·
+    tool(도구 직능 — 자리 판정 대상 밖, prj3#Issue1240).
     org 는 다른 prj 의 재직 개체를 후보로 싣는다(본거지 먼저).
     `by` = 요청자 bot_id — 팀장이면 그 팀(`team_prj`)과 일의 prj 를 대조해 ⓪ 을 먼저 본다(`cross_step`). 없으면 종전 판정.
     dispatch 입구·`fbot-inbox staffing`·채용 사다리(`fbot-lead.hire_ladder_verdict`)가 모두 `by` 를 넘겨 같은 판정을 받는다."""
@@ -1090,6 +1382,10 @@ def ladder_step(prj, role, con=None, by=None):
     if not _live_catalog_role(role):
         return {"step": "scout", "prj": prj, "role": role,
                 "reason": "카탈로그 밖(또는 아카이브) — 팀장이 발굴핀봇에 배분해 요청 prj 에 먼저 세운다"}
+    # prj3#Issue1240 — 도구 직능은 자리 판정 대상 밖(Issue636 «막지 않는다»). ⓪ cross·scout 는 그대로 앞단에서 가른다
+    if is_tool_role(role):
+        return {"step": "tool", "prj": prj, "role": role,
+                "reason": "도구 직능(kind=tool) — 자리 판정 대상 밖, 팀장이 바로 배분한다(prj3#Issue636·Issue1240)"}
     got = resolve(prj, con=con)
     seats = got.get("seats") or []
     mine = [s.get("addr") for s in seats if s.get("role") == role]
@@ -1110,7 +1406,7 @@ def _validate_seat_ext(prj, ext, cur, sid=None):
         return None
     if not isinstance(ext, dict):
         return "ext 는 매핑이어야 한다"
-    allowed = {"checked_by", "continuity", "permission_mode", "permission_reason", "agent"}
+    allowed = {"checked_by", "continuity", "permission_mode", "permission_reason", "agent", "workflow", "workflow_reason"}
     unknown = sorted(set(ext) - allowed)
     if unknown:
         return f"지원하지 않는 확장 필드: {', '.join(unknown)}"
@@ -1125,6 +1421,10 @@ def _validate_seat_ext(prj, ext, cur, sid=None):
         return f"permission_mode 열거 밖 값: {ext['permission_mode']}"
     if ext.get("permission_mode") in _PERMISSION_RANK and not ext.get("permission_reason", "").strip():
         return f"permission_mode={ext['permission_mode']} 명시에는 permission_reason 이 필요하다"
+    if "workflow" in ext and ext["workflow"] not in WORKFLOW_MODES:
+        return f"workflow 열거 밖 값: {ext['workflow']}"
+    if ext.get("workflow") == "allow" and not ext.get("workflow_reason", "").strip():
+        return "workflow=allow 명시에는 workflow_reason 이 필요하다"
     checked_by = ext.get("checked_by")
     if checked_by:
         target = reports_addr(prj, checked_by)
@@ -1239,7 +1539,8 @@ def bind_seat_agent(prj, seat, agent, apply=False):
                     if s.get("id") == seat["id"] and not s.get("drop"):
                         raw = s
     keep = "".join(f", {k}: {_yaml_flow_value(raw[k])}" for k in
-                   ("checked_by", "continuity", "permission_mode", "permission_reason") if raw.get(k))
+                   ("checked_by", "continuity", "permission_mode", "permission_reason", "workflow", "workflow_reason")
+                   if raw.get(k))
     add = ("" if has_depts else "depts:\n") + (
         f"  # agent 결속 — 상속 자리 {seat['id']} 를 로컬 agent {agent} 로 띄운다 (prj3#Issue1062)\n"
         f"  - id: {seat['dept']}\n    label: {seat.get('dept_label') or seat['dept']}\n    seats:\n"
@@ -1342,6 +1643,21 @@ def _employed_lead(prj):
         return None
 
 
+def _free_lead_id(slug, prj):
+    """팀장 bot_id — `fbot-lead-<slug>` 가 원장에 이미 있으면(폴더명이 같은 다른 prj, prj3#Issue1167: 58a n2sh·76a CBT)
+    prj 번호를 덧붙여 `fbot-lead-<slug>-<prj>` 로 비켜 간다. HR 게이트 판정 ① 의 중복 거부를 계획 단계에서 피한다."""
+    base = f"fbot-lead-{slug}"
+    try:
+        with _Con() as c:
+            if c is None:
+                return base
+            if not c.execute("SELECT 1 FROM bot WHERE bot_id=?", (base,)).fetchone():
+                return base
+    except sqlite3.Error:
+        return base
+    return f"{base}-{re.sub(r'[^a-z0-9]', '', str(prj).lower())}"
+
+
 def staff_local(prj, apply=False):
     """로컬 agent 로 prj 조직을 꾸린다 — 계획(dry-run) 또는 집행(apply). 반환 `{ok, mode, declared, seats[], pm, errors[]}`."""
     import subprocess
@@ -1383,7 +1699,7 @@ def staff_local(prj, apply=False):
         if new_role:
             item["label"] = _staff_label(meta, suffix)
         same = [s for s in seats_now if s.get("role") == role and s.get("agent") == name]
-        free = [s for s in seats_now if s.get("role") == role and not s.get("agent")]
+        free = [s for s in seats_now if s.get("role") == role and seat_free_for_agent(s)]
         if same:
             item.update(action="existing", seat_id=same[0]["id"])
         elif free and not new_role:
@@ -1393,7 +1709,7 @@ def staff_local(prj, apply=False):
         plan.append(item)
     lead = _employed_lead(prj)
     pm = {"action": "existing", "bot_id": lead} if lead else {
-        "action": "hire", "bot_id": f"fbot-lead-{slug}", "title": f"{title} 팀장핀봇"}
+        "action": "hire", "bot_id": _free_lead_id(slug, prj), "title": f"{title} 팀장핀봇"}
     out = {"ok": True, "prj": prj, "path": base, "mode": "apply" if apply else "dry-run",
            "declared": bool(declared), "seats": plan, "pm": pm, "warnings": cur.get("warnings") or []}
     if not apply:
@@ -1409,7 +1725,7 @@ def staff_local(prj, apply=False):
         seats_now = resolve(prj).get("seats") or []
         for item in plan:       # 선언이 생기며 상속 자리가 나타났다 — 결속 대상 재판정
             if item["action"] == "add" and not item["new_role"]:
-                free = [s for s in seats_now if s.get("role") == item["role"] and not s.get("agent")]
+                free = [s for s in seats_now if s.get("role") == item["role"] and seat_free_for_agent(s)]
                 if free:
                     item.update(action="bind", seat_id=free[0]["id"])
                     item.pop("dept", None)
@@ -1441,6 +1757,12 @@ def staff_local(prj, apply=False):
             # 매뉴얼을 지금 이 원본에서 만들었다 = 대조했다 → drift 기준선을 현재 해시로(미기입이면 다음 review 가 오탐)
             subprocess.run([sys.executable, scout, "set-origin", "--role", role, "--origin", f"agent:{prj}/{name}",
                             "--reconciled"], capture_output=True, text=True)
+            # 승격 매뉴얼은 위임형(_staff_manual — «정본은 agent 정의») 이라 delegate 표시가 짝이다. 빠지면 원본 agent 가 바뀔 때마다
+            #   role 수만큼 origin_drift 개정 요청이 쏟아진다(prj3#Issue1264 · 같은 결함을 ftyping-* 에서 막은 prj3#Issue1143)
+            r2 = subprocess.run([sys.executable, scout, "set-origin-mode", "--role", role, "--mode", "delegate"],
+                                capture_output=True, text=True)
+            if r2.returncode != 0:
+                errors.append({"agent": name, "role": role, "error": "set-origin-mode: " + (r2.stderr or r2.stdout).strip()[-300:]})
             item["result"] = "registered"
             attrs = catalog_attrs()
         elif item["action"] == "bind":
@@ -1499,7 +1821,33 @@ def _floor_tools(role=None):
     return FLOOR_TOOLS_DEFAULT
 
 
+# ── 봇 몸체 settings 파일 (prj3#Issue1242 C4·C5) ─────────────────────────────────
+#   C4 수신 정책 `crossSessionInbound` 와 C5 무인 몸체 `Workflow` 금지·상한은 settings 키라 플래그가 아니라 파일로 싣는다
+#   (기동 줄을 대상 zsh 가 재파싱하므로 인라인 JSON 은 따옴표가 깨진다). 정본은 파일 3개 — 값은 파일이 SSOT:
+#     floor.json      수신 accept(하향 bypass→floor 만 열림 — 세탁 아님) + Workflow 금지(이중 잠금)
+#     bypass.json     Workflow 금지만 — 수신은 미명시(비-bypass 발신 보류 = 세탁 차단벽은 기본 판정에 맡김)
+#     bypass-wf.json  자리 선언 `workflow: allow`+사유 bypass 자리 — 규모 권고 medium · 동시 8
+#   봇 몸체(bot_id 있음)만 — 비봇 위임은 동작 불변. 파일 부재·경로 이상은 생략(fail-open — 기동을 막지 않는다)
+BODY_SETTINGS_DIR = os.environ.get("FBOT_BODY_SETTINGS_DIR") or os.path.join(ROOT, "data", "fbot", "body-settings")
+_SETTINGS_PATH_RE = re.compile(r"^[A-Za-z0-9_./-]+$")
+
+
+def _body_settings_flag(name):
+    path = os.path.join(BODY_SETTINGS_DIR, f"{name}.json")
+    return f" --settings {path}" if _SETTINGS_PATH_RE.match(path) and os.path.isfile(path) else ""
+
+
 def launch_permission(bot_id=None):
+    """봇의 기동 권한 해소 + 봇 몸체 settings(prj3#Issue1242 C4·C5) → `{mode, reason, flags, workflow}`."""
+    perm = _launch_permission_core(bot_id)
+    if not bot_id:
+        return perm
+    wf = perm.get("workflow") or "deny"
+    name = "floor" if perm["mode"] == "floor" else ("bypass-wf" if wf == "allow" else "bypass")
+    return dict(perm, workflow=wf, flags=perm["flags"] + _body_settings_flag(name))
+
+
+def _launch_permission_core(bot_id=None):
     """봇의 기동 권한 해소 → `{mode, reason, flags}`. 자리를 찾을 키가 없으면 **현행 bypass**(바꾸려면 H).
 
     키 = `bot.seat_id`(`{hq|prj}/{seat}` 주소) → 같은 `addr` 자리의 `permission_mode`. `inherit` 는 bypass 로 읽는다
@@ -1526,6 +1874,7 @@ def launch_permission(bot_id=None):
         # prj3#Issue1062 — 자리에 결속된 agent 로 몸체를 띄운다(resolve 가 실재·셸 안전 이름을 검증한 값만 남긴다)
         agent = seat.get("agent")
         agent_flag = f" --agent {agent}" if agent and AGENT_NAME_RE.match(agent) else ""
+        workflow = seat.get("workflow") or "deny"
     except Exception as e:      # 기동을 막지 않는다 — 해소 실패는 현행 동작
         out["reason"] = f"해소 실패({type(e).__name__}) — 현행 유지"
         return out
@@ -1535,7 +1884,7 @@ def launch_permission(bot_id=None):
         return {"mode": "floor", "reason": reason or "floor 선언", "seat": addr, "agent": agent or None,
                 "flags": f"--permission-mode dontAsk --tools={_floor_tools(role)} --strict-mcp-config{agent_flag}"}
     return {"mode": "bypass", "reason": reason or "bypass(기본)", "seat": addr, "agent": agent or None,
-            "flags": LAUNCH_BYPASS + agent_flag}
+            "workflow": workflow, "flags": LAUNCH_BYPASS + agent_flag}
 
 
 def launch_flags(bot_id=None):
@@ -1547,11 +1896,12 @@ def audit_launch(bot_id, perm):
     import time
     import uuid
     try:
-        con = sqlite3.connect(REGISTRY_DB, timeout=5)
+        con = _DB.connect(registry_db(), busy_ms=5000, row_factory=None, autocommit=False)
         try:
             now = int(time.time())
             detail = (f"mode={perm['mode']} seat={perm.get('seat', '-')} reason={perm['reason']}"
-                  + (f" agent={perm['agent']}" if perm.get("agent") else ""))[:300]
+                  + (f" agent={perm['agent']}" if perm.get("agent") else "")
+                  + (f" wf={perm['workflow']}" if perm.get("workflow") else ""))[:300]
             con.execute(
                 "INSERT INTO job (id, store, kind, status, payload, result, attempts, owner, lease_until, blocked_since, created_at)"
                 " VALUES (?,?,?,?,?,NULL,0,?,NULL,NULL,?)",
@@ -1575,10 +1925,17 @@ def main(argv=None):
     sub.add_parser("list", help="선언된 조직 목록")
     nx = sub.add_parser("nonexec", help="봇이 비실행 관리직(총괄·팀장)인가 — true|false 한 줄 (prj3#Issue951 Stop 훅용)")
     nx.add_argument("--bot-id", default="")
+    sa = sub.add_parser("seat-agent", help="봇 자리의 결속 agent 이름(해소값 · 기본 fbot-<role> 포함) — 없으면 빈 줄 (Issue1248 B)")
+    sa.add_argument("--bot", default="")
+    sa.add_argument("--path", action="store_true", help="이름 대신 해소 정의 파일 경로를 낸다 — 없으면 빈 줄 (M4(3))")
     lf = sub.add_parser("launch-flags", help="몸체 기동 권한 플래그 한 줄 — 기동 3곳의 단일 조립 지점 (prj3#Issue859_2)")
     lf.add_argument("--bot", default="")
     lf.add_argument("--audit", action="store_true", help="해소 결과를 원장 이벤트 launch-perm 으로 남긴다")
-    sub.add_parser("check-pm", help="PM 필수 전제 검사 — 재직 PM 없는 prj 를 찾는다 (Issue609)")
+    rc = sub.add_parser("reconcile-prj", help="prj 재번호를 원장이 따라가게 한다 — 경로가 정체성 (prj3#Issue1170)")
+    rc.add_argument("--apply", action="store_true", help="집행(없으면 dry-run)")
+    cpm = sub.add_parser("check-pm", help="PM 필수 전제 검사 — 재직 PM 없는 prj 를 찾는다 (Issue609)")
+    cpm.add_argument("--registered", action="store_true",
+                     help="조직 선언 유무와 무관하게 등록 prj(___pm/projects) 전체의 팀장 공석을 검사 (prj3#Issue1167)")
     sw = sub.add_parser("sweep", help="구성 판정 보고 — 휴직 전이 없음 (Issue689 에서 --apply 폐기)")
     sw.add_argument("--idle-days", type=int, default=None)
     fm = sub.add_parser("formed", help="팀 구성 판정 (Issue689) — 보드 표시 기준")
@@ -1624,6 +1981,12 @@ def main(argv=None):
         out = staff_local(a.prj, apply=a.apply)
         print(json.dumps(out, ensure_ascii=False, indent=2))
         return 0 if out.get("ok") else 1
+    if a.cmd == "reconcile-prj":
+        print(json.dumps(reconcile_renumber(apply=a.apply), ensure_ascii=False, indent=2))
+        return 0
+    if a.cmd == "seat-agent":
+        print((seat_agent_path(a.bot or None) if a.path else seat_agent_name(a.bot or None)) or "")
+        return 0
     if a.cmd == "nonexec":
         print("true" if bot_nonexec(a.bot_id) else "false")
         return 0
@@ -1657,6 +2020,10 @@ def main(argv=None):
         print(json.dumps(out, ensure_ascii=False, indent=2))
         return 0 if out.get("ok") else 1
     if a.cmd == "check-pm":
+        if a.registered:
+            out = check_registered_leads()
+            print(json.dumps(out, ensure_ascii=False, indent=2))
+            return 0 if out["ok"] else 1
         out = check_pm()
         print(json.dumps(out, ensure_ascii=False, indent=2))
         return 0 if out["ok"] else 1        # 부재가 있으면 rc=1 — 감사·CI 가 실패로 잡는다
@@ -1687,4 +2054,8 @@ def main(argv=None):
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    try:
+        sys.exit(main())
+    except RegistryUnresolved as e:
+        print(json.dumps({"ok": False, "error": str(e)}, ensure_ascii=False), file=sys.stderr)
+        sys.exit(2)

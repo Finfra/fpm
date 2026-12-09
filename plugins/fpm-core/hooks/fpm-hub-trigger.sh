@@ -23,7 +23,9 @@
 #   - 활성 htm/ → legacy z_htm/ → htm/ 신규 순으로 채택, 없으면 /tmp/ fallback
 
 # Issue714: bash 내장 읽기 — cat fork+exec(2.6ms) 제거. 청크 단위라 큰 프롬프트도 안전
-input=$(< /dev/stdin)
+_HSD="${BASH_SOURCE[0]:-$0}"; case "$_HSD" in */*) _HSD="${_HSD%/*}" ;; *) _HSD="." ;; esac
+. "$_HSD/lib/hook-stdin.sh" 2>/dev/null || hook_read_stdin() { printf -v "$1" '%s' "$(cat)"; }   # prj3#Issue1250 — Windows 의 /dev/stdin 열기 실패 대비
+hook_read_stdin input
 # Issue283: cwd 스코프 플래그. cwd 파싱 후 `.hub-active/<hash>` 로 재할당됨(hub-context.sh).
 #   전역 단일 파일 시절엔 hub on 세션 플래그를 off 세션 hook 이 주워 b모드 form 이 누수됨.
 #   2026-09-05: 루트 산재(`.hub-mode-active-<hash>`) → `.hub-active/` 디렉토리로 이전.
@@ -40,13 +42,24 @@ SYSTEM_OFF_FLAG="$HOME/.claude/.hub-system-off"
 #   bash command substitution 이 NUL 을 버린다(실측).
 # F2-1: 파싱 단일 지점(jq 기반, hooks/hook-input.sh). 디스패처가 미리 파싱했으면 비용 0.
 # shellcheck source=/dev/null
-. "$HOME/.claude/hooks/hook-input.sh"
+# prj3#Issue1192 — 형제 hook 은 자기 위치 기준(플러그인 전용 설치에는 `$HOME/.claude/hooks` 가 없다). fork 0.
+_HOOKS_SELF="${BASH_SOURCE[0]:-$0}"; case "$_HOOKS_SELF" in */*) _HOOKS_SELF="${_HOOKS_SELF%/*}" ;; *) _HOOKS_SELF="$PWD" ;; esac
+. "$_HOOKS_SELF/hook-input.sh"
 hook_input_parse "$input"
 _hookjson_cwd="$HOOK_CWD"
 _hookjson_prompt="$HOOK_PROMPT"
 _hookjson_session_id="$HOOK_SESSION_ID"
 cwd="${_hookjson_cwd-}"
 prompt="${_hookjson_prompt-}"
+# prj3#Issue1313 — 트리거는 사용자 글에서만 찾는다. VSCode 의 <ide_opened_file>·<ide_selection> 래퍼에는 파일 경로가 있어
+#   ① 아래 선행 게이트가 `/` 로 거의 늘 열렸고 ② 선택 영역 안 `..ask` 같은 문구를 사용자가 친 트리거로 읽을 수 있었고
+#   ③ `^/<커맨드>` 앵커가 사용자 글 머리에 닿지 못했다. 맥락 래퍼만 걷는다 — command-* 는 슬래시 커맨드를 실을 수 있어
+#   남긴다(hook-input.sh HOOK_PROMPT_CONTEXT_WRAPPERS). `<` 가 없으면 fork 0. 걷은 뒤 앞 공백을 지워 `^` 가 글 머리를 본다
+#   (앞 공백은 짧으므로 이 패턴 치환은 선형 — 래퍼 제거 자체를 bash 치환으로 하지 말 것, hook-input.sh 주석)
+if declare -F hook_prompt_unwrap >/dev/null; then
+  hook_prompt_unwrap "$prompt" "$HOOK_PROMPT_CONTEXT_WRAPPERS"
+  prompt="${HOOK_PROMPT_TEXT#"${HOOK_PROMPT_TEXT%%[![:space:]]*}"}"
+fi
 
 # ── 프롬프트 트리거 선행 게이트 (F2-7, 2026.07.31) ──────────────────────
 # 이 hook 은 `..show`·`..hub on`·`..text` 같은 트리거를 찾느라 프롬프트를 **13~15회**
@@ -72,9 +85,13 @@ _hub_pmatch() {
   # Issue1015: 트리거 앞뒤 경계의 단일 지점. 호출부는 `(^|[[:space:]])`·`([[:space:]]|$)` 로 쓰고 여기서 치환한다.
   #   뒤 = ASCII 영숫자·`_`·`-` 가 아니면 경계(한국어 — [:alnum:] 은 한글을 영숫자로 봐 쓰지 않는다 —  조사 «..ask로»·구두점 «..ask,»·«(..ask)» 허용, «..asker» 불일치)
   #   앞 = 영숫자·`_`·`.`·`/`·`-` 가 아니면 경계(«(..ask)» 허용, «foo..ask» 불일치)
+  #   ⚠️ 치환 rep 는 따옴표 없는 변수로 넘긴다(prj3#Issue1262) — bash 3.2(macOS /bin/bash)는 `${v//pat/'rep'}` 의
+  #   rep 따옴표를 벗기지 않아 패턴에 `'` 가 리터럴로 남고 `..ask`·`..show` 가 매칭되지 않았다(5.x 는 벗김).
   local _re="$1"
-  _re="${_re//'(^|[[:space:]])'/'(^|[^A-Za-z0-9_./-])'}"
-  _re="${_re//'([[:space:]]|$)'/'($|[^A-Za-z0-9_-])'}"
+  local _pa='(^|[[:space:]])' _pb='([[:space:]]|$)'
+  local _ra='(^|[^A-Za-z0-9_./-])' _rb='($|[^A-Za-z0-9_-])'
+  _re="${_re//"$_pa"/$_ra}"
+  _re="${_re//"$_pb"/$_rb}"
   set -- "$_re"
   # ⚠️ 아래 두 줄은 **실제 grep 이어야 한다**. 일괄 치환 시 이 안까지 바뀌면 자기 자신을
   #   호출해 무한 재귀에 빠진다(F2-7 1차 시도에서 실제로 발생 — 발동 경로가 25s 타임아웃).
@@ -90,9 +107,9 @@ _hub_pmatch() {
 #   (단일 책임 분리). 사용자가 `..show`/`..ask`/`..board`/`..hub`/`..sleep off` 를 명시하면 존중.
 #   Issue281: 판정을 hooks/sleep-state.sh 로 단일화(전역 OR per-cwd) + config `rules.suppress_hub` 존중.
 SLEEP_SUPPRESS_HUB=0
-if [ -f "$HOME/.claude/hooks/sleep-state.sh" ]; then
+if [ -f "$_HOOKS_SELF/sleep-state.sh" ]; then
   # shellcheck source=/dev/null
-  . "$HOME/.claude/hooks/sleep-state.sh"
+  . "$_HOOKS_SELF/sleep-state.sh"
   if sleep_is_active "$cwd" && sleep_rule_on suppress_hub; then
     SLEEP_SUPPRESS_HUB=1
   fi
@@ -202,15 +219,11 @@ fi
 #   실측(2026-09-05): fg1·jma 둘 다 `hooks/lib/` 부재. 다만 설치본이 fpm-core 0.8.1
 #   이고 그 번들에는 이 hook 자체가 없어 **아직 터지지 않았다** — 다음 릴리스를
 #   배포하는 순간 발생한다. 근본 조치(번들·매니페스트 편입)는 prj1 자산이다.
-# prj3#Issue545 — 번들(플러그인) 설치본은 `~/.claude/hooks/lib/` 가 없다. 자기 옆의 `lib/` 를 먼저 본다
-#   (번들에 hooks/lib 편입). 그래도 없으면 종전 절대경로 → Issue543 가드가 경고한다.
-# Issue714: 자기 위치 계산(`dirname` fork + 서브셸)은 절대경로 lib 가 **없을 때만** 한다 —
-#   jm4 등 저작 머신은 항상 있으므로 매 프롬프트 ~3ms 를 공짜로 쓰고 있었다. 판정은 종전과 같다.
-HUB_CTX_LIB="$HOME/.claude/hooks/lib/hub-context.sh"
-if [ ! -f "$HUB_CTX_LIB" ]; then
-  _SELF_LIB="$(cd "$(dirname "${BASH_SOURCE[0]:-$0}")" 2>/dev/null && pwd)/lib/hub-context.sh"
-  [ -f "$_SELF_LIB" ] && HUB_CTX_LIB="$_SELF_LIB"
-fi
+# prj3#Issue545 — 번들(플러그인) 설치본은 `~/.claude/hooks/lib/` 가 없다. 자기 옆의 `lib/` 를 본다
+#   (번들에 hooks/lib 편입). 없으면 Issue543 가드가 경고한다.
+# prj3#Issue1192 — 해석 지점은 위 `_HOOKS_SELF` 하나다(종전엔 `$HOME` 절대경로 우선 + dirname 폴백 2단이었다).
+#   Issue714 의 비용 취지도 유지 — 파라미터 확장뿐이라 fork 0.
+HUB_CTX_LIB="$_HOOKS_SELF/lib/hub-context.sh"
 if [ -r "$HUB_CTX_LIB" ]; then
   . "$HUB_CTX_LIB"
 else
@@ -606,7 +619,7 @@ hub_ctx_live_preopen
 #   지시문을 다시 만들었다 → 입력 전체를 지문으로 묶어 출력을 캐시한다. 지문이 다르거나 스크립트가 캐시보다
 #   새로우면 다시 만든다. ⚠️ hub-instruction.py 가 새 env 를 읽게 고치면 아래 지문과 env 목록에 같이 넣을 것
 #   (빠뜨리면 그 입력이 바뀌어도 낡은 지시문이 나간다). 쓰기는 mv 로 원자적 — 반쯤 쓴 파일을 읽지 않는다
-HUB_INSTR_PY="$HOME/.claude/hooks/lib/hub-instruction.py"
+HUB_INSTR_PY="$_HOOKS_SELF/lib/hub-instruction.py"
 _hub_instr() {  # <show|auto>
   local mode="$1" fp f c out us=$'\x1f' rs=$'\x1e'
   fp="v1$us$mode$us${PROJECT_NAME-}$us${PROJECT_COLOR-}$us${cwd-}$us${SID-}$us${SID_FULL-}$us${OUT_DIR-}"

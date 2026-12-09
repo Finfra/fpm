@@ -26,6 +26,9 @@
 # 정본 판정(Issue412 ①): **원본은 prj3(~/.claude/hooks), 번들은 사본.** 근거는
 #   data/scar-manifest.yml 의 `hooks_origin_rel_home` 주석 참조. prj3 는 읽기 전용.
 #
+#   D. commands·skills 번들 전용 선언(Issue661 — commands_bundle_only·skills_bundle_only)
+#      선언 ↔ 디스크 ↔ prj3 동명 원본 ↔ fpm-bundle-sync.sh 의 sync_skill 매핑.
+#
 # 사용: sh/scar-hooks-check.sh [--quiet]
 # 종료코드: 0=일치 / 1=표류 검출·매니페스트 오류
 #
@@ -76,6 +79,26 @@ print('SRC_REL=%s'    % scalar('src_rel_repo', 4))
 print('ORIGIN_REL=%s' % (scalar('hooks_origin_rel_home', 4) or '.claude/hooks'))
 print('HOOKS=(%s)'      % ' '.join('"%s"' % h for h in seq(plg, 'hooks', 6)))
 print('BUNDLE_ONLY=(%s)' % ' '.join('"%s"' % h for h in seq(plg, 'hooks_bundle_only', 4)))
+print('COMMANDS=(%s)'   % ' '.join('"%s"' % h for h in seq(plg, 'commands', 6)))
+print('SKILLS=(%s)'     % ' '.join('"%s"' % h for h in seq(plg, 'skills', 6)))
+print('CMD_ONLY=(%s)'   % ' '.join('"%s"' % h for h in seq(plg, 'commands_bundle_only', 4)))
+
+def mapping(block, key, indent):
+    """`{indent}{key}:` 아래의 `이름: "값"` 항목 — skills_bundle_only(번들명 → 원본 기준점:경로)."""
+    m = re.search(r'^%s%s:\s*$' % (' ' * indent, key), block, re.M)
+    if not m:
+        return []
+    out = []
+    for line in block[m.end():].splitlines():
+        if not line.strip() or line.lstrip().startswith('#'):
+            continue
+        mm = re.match(r'^\s+([A-Za-z0-9._-]+):\s*"([^"]*)"', line)
+        if mm and (len(line) - len(line.lstrip())) > indent:
+            out.append('%s|%s' % (mm.group(1), mm.group(2)))
+        else:
+            break
+    return out
+print('SKILL_ONLY=(%s)' % ' '.join('"%s"' % h for h in mapping(plg, 'skills_bundle_only', 4)))
 PY
 )"
 
@@ -101,7 +124,7 @@ fi
 [ "${#HOOKS[@]}" -gt 0 ] || { err "🚨 hooks[] 파싱 결과 0건 — scar-manifest.yml 형식 확인"; exit 1; }
 [ -d "$BUNDLE" ] || { err "🚨 번들 hooks 없음: $BUNDLE"; exit 1; }
 
-missing=0 undecl=0 drifted=0 orphan=0
+missing=0 undecl=0 drifted=0 orphan=0 cs_bad=0
 
 declared=" ${HOOKS[*]} "
 bundle_only=" ${BUNDLE_ONLY[*]} "
@@ -143,12 +166,77 @@ else
     done
 fi
 
+# ── D. 번들 전용 commands·skills (Issue661, prj3#Issue1140_4 D12) ───
+#   hooks 의 A~C 와 같은 구조를 commands·skills 에 건다. 종전엔 이 5건의 «번들 전용» 판정이
+#   prj3 `data/scar-ownership.yml` known.fpm_core_only 에만 있어 목록 정본이 두 곳이었다.
+#   ① 선언 → 디스크  ② prj3 에 원본이 없는 번들 항목은 반드시 선언  ③ 선언했는데 prj3 에 동명 원본이 있으면 위반
+#   ④ skills 원본 매핑(`repo:`·`claude:`)이 fpm-bundle-sync.sh 의 `sync_skill` 하드코딩과 같아야 한다.
+#   prj3 쪽 존재 판정은 작업트리 기준(이름만 본다 — 내용 대조는 C·bundle-sync 소관).
+LIVE="$HOME/.claude"
+BUNDLE_ROOT="$REPO/$SRC_REL"
+SYNC_SH="$REPO/scripts/fpm-bundle-sync.sh"
+in_list() { case " $2 " in *" $1 "*) return 0 ;; esac; return 1; }   # $1=항목 $2=공백 구분 목록
+skill_only_names=""
+for e in "${SKILL_ONLY[@]+"${SKILL_ONLY[@]}"}"; do skill_only_names="$skill_only_names ${e%%|*}"; done
+
+# D1. commands
+for n in "${CMD_ONLY[@]+"${CMD_ONLY[@]}"}"; do
+    if [ ! -f "$BUNDLE_ROOT/commands/$n.md" ]; then
+        err "❌ commands_bundle_only 선언했으나 번들에 없음: commands/$n.md"; cs_bad=$((cs_bad+1))
+    elif [ -d "$LIVE/commands" ] && [ -f "$LIVE/commands/$n.md" ]; then
+        err "❌ commands_bundle_only 인데 prj3 에 동명 원본이 있다: commands/$n.md  (번들 전용 선언 제거 — 원본은 prj3)"
+        cs_bad=$((cs_bad+1))
+    fi
+done
+if [ -d "$LIVE/commands" ] && [ -d "$BUNDLE_ROOT/commands" ]; then
+    for f in "$BUNDLE_ROOT"/commands/*.md; do
+        [ -f "$f" ] || continue
+        n="$(basename "$f" .md)"
+        [ -f "$LIVE/commands/$n.md" ] && continue
+        in_list "$n" "${CMD_ONLY[*]+"${CMD_ONLY[*]}"}" && continue
+        err "❌ prj3 원본이 없는 번들 command 가 미선언: commands/$n.md  (번들 전용이면 scar-manifest.yml commands_bundle_only[] 에 추가, 폐기분이면 번들 파일 제거)"
+        cs_bad=$((cs_bad+1))
+    done
+fi
+
+# D2. skills
+for e in "${SKILL_ONLY[@]+"${SKILL_ONLY[@]}"}"; do
+    n="${e%%|*}"; origin="${e#*|}"; kind="${origin%%:*}"; opath="${origin#*:}"
+    if [ ! -d "$BUNDLE_ROOT/skills/$n" ]; then
+        err "❌ skills_bundle_only 선언했으나 번들에 없음: skills/$n"; cs_bad=$((cs_bad+1)); continue
+    fi
+    case "$kind" in
+        repo)   odir="$REPO/$opath";  want="\"\$REPO/$opath\"" ;;
+        claude) odir="$LIVE/$opath";  want="\"\$GLOBAL/$opath\"" ;;
+        *)      err "❌ skills_bundle_only[$n] 원본 기준점 오류 '$origin' (repo:|claude: 이어야 함)"; cs_bad=$((cs_bad+1)); continue ;;
+    esac
+    # 원본 디렉토리 — claude: 는 prj3 미보유 머신이면 생략, repo: 는 prj1 자신이라 항상 본다
+    if [ "$kind" = repo ] || [ -d "$LIVE" ]; then
+        [ -d "$odir" ] || { err "❌ skills_bundle_only[$n] 원본 디렉토리 없음: $opath ($kind)"; cs_bad=$((cs_bad+1)); }
+    fi
+    # fpm-bundle-sync.sh 하드코딩과 대조 — 한쪽만 고치면 갈린다
+    if [ -f "$SYNC_SH" ]; then
+        grep -Fq -- "sync_skill $n" "$SYNC_SH" && grep -E "^sync_skill[[:space:]]+$n[[:space:]]+" "$SYNC_SH" | grep -Fq -- "$want" \
+            || { err "❌ skills_bundle_only[$n] = $origin 인데 fpm-bundle-sync.sh 의 sync_skill $n 매핑이 다르다 (기대: sync_skill $n $want)"; cs_bad=$((cs_bad+1)); }
+    fi
+done
+if [ -d "$LIVE/skills" ] && [ -d "$BUNDLE_ROOT/skills" ]; then
+    for d in "$BUNDLE_ROOT"/skills/*/; do
+        [ -d "$d" ] || continue
+        n="$(basename "$d")"
+        [ -d "$LIVE/skills/$n" ] && continue
+        in_list "$n" "$skill_only_names" && continue
+        err "❌ prj3 에 같은 이름이 없는 번들 skill 이 미선언: skills/$n  (번들 전용이면 scar-manifest.yml skills_bundle_only 에 «이름: \"원본 기준점:경로\"» 로 추가)"
+        cs_bad=$((cs_bad+1))
+    done
+fi
+
 # ── 결과 ──────────────────────────────────────────────────────
-if [ "$missing" -eq 0 ] && [ "$undecl" -eq 0 ] && [ "$drifted" -eq 0 ] && [ "$orphan" -eq 0 ]; then
-    say "✅ 일치 — 선언 ${#HOOKS[@]}개(번들 전용 ${#BUNDLE_ONLY[@]}개 제외 대조), 표류 없음"
+if [ "$missing" -eq 0 ] && [ "$undecl" -eq 0 ] && [ "$drifted" -eq 0 ] && [ "$orphan" -eq 0 ] && [ "$cs_bad" -eq 0 ]; then
+    say "✅ 일치 — 선언 ${#HOOKS[@]}개(번들 전용 ${#BUNDLE_ONLY[@]}개 제외 대조) · 번들 전용 commands ${#CMD_ONLY[@]}·skills ${#SKILL_ONLY[@]}, 표류 없음"
     exit 0
 fi
-err "🚨 표류 검출 — 번들부재 $missing · 미선언 $undecl · 내용상이 $drifted · 원본부재 $orphan"
+err "🚨 표류 검출 — 번들부재 $missing · 미선언 $undecl · 내용상이 $drifted · 원본부재 $orphan · commands/skills 번들 전용 $cs_bad"
 [ "$missing" -gt 0 ] && err "   번들부재 해소: cp ~/$ORIGIN_REL/<파일> $SRC_REL/hooks/  (신규 편입은 의도적 수동)"
 [ "$undecl"  -gt 0 ] && err "   미선언 해소  : scar-manifest.yml payloads.plugin.scar.hooks[] 에 추가"
 [ "$drifted" -gt 0 ] && err "   내용상이 해소: scripts/fpm-bundle-sync.sh  (번들 hooks 의 유일한 writer)"

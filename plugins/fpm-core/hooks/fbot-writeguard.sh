@@ -32,7 +32,9 @@
 #   그 피해가 훨씬 크다 — 차단은 재료가 다 갖춰져 확실할 때만.
 set -uo pipefail
 
-_input="$(< /dev/stdin)"   # prj3#Issue845 — cat fork 제거
+_HSD="${BASH_SOURCE[0]:-$0}"; case "$_HSD" in */*) _HSD="${_HSD%/*}" ;; *) _HSD="." ;; esac
+. "$_HSD/lib/hook-stdin.sh" 2>/dev/null || hook_read_stdin() { printf -v "$1" '%s' "$(cat)"; }   # prj3#Issue1250 — Windows 의 /dev/stdin 열기 실패 대비
+hook_read_stdin _input
 # 세션 id 는 env 가 정본이다(Claude Code 가 넣는다). 다만 env 가 비는 경로(테스트 하네스 등)를 위해
 #   payload 의 session_id 로 폴백한다 — 폴백이 없으면 가드가 조용히 통과해 버린다.
 _SID="${CLAUDE_CODE_SESSION_ID:-}"
@@ -131,7 +133,7 @@ esac
 case "$_tool:$_file" in
   Edit:*data/fbot/org/*|MultiEdit:*data/fbot/org/*|Write:*data/fbot/org/*)
     if ! _why="$(printf '%s' "$_input" | python3 "$(dirname "${BASH_SOURCE[0]:-$0}")/lib/perm-relax-guard.py" 2>&1)"; then
-      printf '{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"[핀봇 가드레일 — 권한 모드] %s. 조직 선언의 permission_mode 를 완화(bypass 지정·floor 소거)하는 편집은 봇 몸체가 할 수 없다 — 사람이 직접 고치거나 mq [컨펌] [H:보안] 으로 올린다."}}\n' "$_why"
+      printf '{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"[핀봇 가드레일 — 권한 모드] %s. 조직 선언의 permission_mode·workflow 를 완화(bypass 지정·floor 소거·workflow allow — prj3#Issue1242)하는 편집은 봇 몸체가 할 수 없다 — 사람이 직접 고치거나 mq [컨펌] [H:보안] 으로 올린다."}}\n' "$_why"
       exit 0
     fi ;;
 esac
@@ -184,7 +186,8 @@ if [ -z "$_PARENT" ] && [ -f "$_MARK" ]; then IFS= read -r _PARENT < "$_MARK" 2>
 _PARENT="${_PARENT:-}"
 # SQL 문자열 삽입 전 홑따옴표 이스케이프 — bot_id 는 채용 경로가 늘수록 통제가 약해지는 값이다
 _IN=""
-_sqladd() { local _v="${1//\'/\'\'}"; _IN="$_IN${_IN:+,}'$_v'"; }
+# ⚠️ rep 는 따옴표 없는 변수로 — bash 3.2 는 `${v//\'/\'\'}` 의 rep 따옴표를 벗기지 않는다(prj3#Issue1265)
+_sqladd() { local _q="'" _v; _v="${1//$_q/$_q$_q}"; _IN="$_IN${_IN:+,}'$_v'"; }
 while IFS= read -r _c; do [ -n "$_c" ] && _sqladd "$_c"; done <<< "$_AGENTS"
 [ -n "$_PARENT" ] && _sqladd "$_PARENT"
 [ -n "$_IN" ] || exit 0
@@ -211,7 +214,7 @@ if [ "$_live" -eq 0 ]; then                   # 하청 없음(또는 전부 누�
   [ -n "$_prow" ] || exit 0
   _BOT="${_prow%%|*}"; _t="${_prow#*|}"; _role="${_t%%|*}"; _prj="${_t#*|}"
 fi
-_BOTQ="${_BOT//\'/\'\'}"
+_q="'"; _BOTQ="${_BOT//$_q/$_q$_q}"   # rep 무따옴표(bash 3.2, prj3#Issue1265)
 # ── 사람 승인 기록은 사람 전용 (prj3#Issue757 C) ─────────────────────────────
 #   `fbot-lead.py solo-approve` 는 팀장 직접 수행의 **유일한 예외**를 여는 기록이다. 봇 세션이 부르면
 #   자기 예외를 자기가 여는 꼴이다 — 워커 포함 **모든 결속 세션**에서 막는다(도구 쪽 검사와 이중).
@@ -274,13 +277,22 @@ if [ "$_axis" = "분업" ]; then
   _acts="$(sqlite3 "$_DB" "SELECT COUNT(*) FROM job WHERE owner='$_BOTQ' AND kind='fbot_solo' AND created_at >= strftime('%s','now') - $_win AND COALESCE(CASE WHEN json_valid(payload) THEN json_extract(payload,'\$.approved_by') END,'') <> ''" 2>/dev/null)" || exit 0
   [ "${_acts:-0}" = "0" ] || exit 0             # 사람이 승인한 직접 수행 → 통과
   _where="본사"; [ -n "$_prj" ] && _where="prj$_prj"
-  printf '{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"[핀봇 비실행 원칙 — %s(팀장·%s)] 팀장은 일을 직접 하지 않는다 — 허용은 회의·모색·지시·수령·전달이다(prj3#Issue757). 대상: %s. ① 자리 안의 일은 배분: python3 ~/.claude/hooks/fbot-lead.py dispatch --by %s --role <developer|qa|architect|planner|release|fileops|…> --cwd <prj 경로> --issue Issue<N> → 응답의 next_step 실행(구현은 developer). ② 자리 밖·카탈로그 밖의 일이면 총괄에게 인력 요청(차용·생성) — 그래도 없으면 발굴. ③ 등록(Issue.md)·보고(_doc_work/{htm,report})·조직 선언·임시 경로·issue-tx 커밋은 자유다 — 커밋은 python3 ~/.claude/sh/issue-tx.py commit [--issues N] -m … <경로> (맨 git commit 은 이 가드가 막는다 · 정상 경계가 아니니 사람·의뢰 세션에 커밋을 넘기지 않는다)."}}\n' \
-    "$_BOT" "$_where" "$_file" "$_BOT"
+  # prj3#Issue1196 — 안내 문구 속 hooks 경로: 해석 단일 지점(lib/hooks-dir.sh). deny 분기에서만 부른다(포크 허용)
+  _HG="$(dirname "${BASH_SOURCE[0]:-$0}")"; [ -r "$_HG/lib/hooks-dir.sh" ] && . "$_HG/lib/hooks-dir.sh" && hooks_guide_dir _HG
+  # prj3#Issue1227 — issue-tx 커밋이 막힌 경우 걸린 경로를 사유에 싣는다(판정 단일 지점 shcmd._issue_tx_paths·safe_path)
+  _blk=""
+  if [ "$_file" = "(Bash 명령)" ] && [[ "$_cmd" == *"issue-tx.py"* ]]; then
+    _bp="$(printf '%s' "$_cmd" | python3 "$(dirname "$0")/lib/shcmd.py" blocked --allow "$_allow" 2>/dev/null | tr '\n' ' ')"
+    _bp="${_bp//[\\\"]/}"          # JSON 문자열에 들어가므로 따옴표·역슬래시 제거
+    [ -n "${_bp// /}" ] && _blk=" 막힌 경로: ${_bp% }."
+  fi
+  printf '{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"[핀봇 비실행 원칙 — %s(팀장·%s)] 팀장은 일을 직접 하지 않는다 — 허용은 회의·모색·지시·수령·전달이다(prj3#Issue757). 대상: %s. ① 자리 안의 일은 배분: python3 %s/fbot-lead.py dispatch --by %s --role <developer|qa|architect|planner|release|fileops|…> --cwd <prj 경로> --issue Issue<N>|Req<N> → 응답의 next_step 실행(구현은 developer). ② 자리 밖·카탈로그 밖의 일이면 총괄에게 인력 요청(차용·생성) — 그래도 없으면 발굴. ③ 등록(Issue.md·Request.md 접수 — 규격 확정 Req 는 접수 직후 ①로 배분, 미확정은 ⏸️ 보류 · prj3#Issue1282)·보고(_doc_work/{htm,report})·조직 선언·임시 경로는 자유다 — issue-tx 커밋도 **커밋 경로 인자가 전부 이 관할 예외일 때만** 통과한다(제품 파일(VERSION·코드)이 하나라도 끼면 막힌다 — 그 부분은 배분: release·developer). 커밋은 python3 ~/.claude/sh/issue-tx.py commit [--issues N] -m … <경로> (맨 git commit 은 이 가드가 막는다 · 정상 경계가 아니니 사람·의뢰 세션에 커밋을 넘기지 않는다).%s"}}\n' \
+    "$_BOT" "$_where" "$_file" "$_HG" "$_BOT" "$_blk"
   exit 0
 fi
 
 # ── ① 권한 축 ────────────────────────────────────────────────────────────────
 _pm_hint="fbot-org.py resolve --prj <N> 로 PM 을 찾아 fbot-lead.py dispatch --by ${_BOT} --role lead --bot-id <PM> --cwd <경로> --topic '<요지>' 로 배분하고, 응답의 next_step 을 실행한다."
-printf '{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"[핀봇 가드레일 — %s(%s)] 매니저는 prj 산출물을 직접 수정하지 않는다. 대상: %s — 읽기·조사는 자유지만 **쓰기는 그 prj 의 팀장핀봇(PM)을 통한다**(직접 고치면 같은 파일을 두 주체가 만져 충돌하고, 배분이 원장에 안 남아 HR·발굴 판정이 어긋난다). %s 매니저가 직접 써도 되는 것은 Issue.md 등록·_doc_work/{htm,report} 보고·data/fbot/org 조직 선언뿐이다."}}\n' \
+printf '{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"[핀봇 가드레일 — %s(%s)] 매니저는 prj 산출물을 직접 수정하지 않는다. 대상: %s — 읽기·조사는 자유지만 **쓰기는 그 prj 의 팀장핀봇(PM)을 통한다**(직접 고치면 같은 파일을 두 주체가 만져 충돌하고, 배분이 원장에 안 남아 HR·발굴 판정이 어긋난다). %s 매니저가 직접 써도 되는 것은 Issue.md 등록·Request.md 접수(규격 확정 Req 는 접수 직후 그 prj 에 fbot-lead dispatch --issue Req<N> · 미확정은 ⏸️ 보류 — prj3#Issue1282)·_doc_work/{htm,report} 보고·data/fbot/org 조직 선언뿐이다(issue-tx 커밋도 경로 인자가 전부 이 관할 예외일 때만 — 제품 파일이 끼면 배분)."}}\n' \
   "$_BOT" "$_role" "$_file" "$_pm_hint"
 exit 0

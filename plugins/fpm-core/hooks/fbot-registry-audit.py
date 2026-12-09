@@ -32,15 +32,16 @@ rc 규약 (fail-loud)
       정상적으로도 일시적 고아로 보인다.
 
 사용
-    python3 ~/.claude/hooks/fbot-registry-audit.py                 # 검사만(dry-run)
-    python3 ~/.claude/hooks/fbot-registry-audit.py --strict        # 구조적 결손까지 rc=1
-    python3 ~/.claude/hooks/fbot-registry-audit.py --fix           # 고아 정리(백업 후)
-    python3 ~/.claude/hooks/fbot-registry-audit.py --fix --min-age-hours 72
-    python3 ~/.claude/hooks/fbot-registry-audit.py --quiet | jq .checks.orphans
+    python3 ${CLAUDE_PLUGIN_ROOT:-~/.claude}/hooks/fbot-registry-audit.py                 # 검사만(dry-run)
+    python3 ${CLAUDE_PLUGIN_ROOT:-~/.claude}/hooks/fbot-registry-audit.py --strict        # 구조적 결손까지 rc=1
+    python3 ${CLAUDE_PLUGIN_ROOT:-~/.claude}/hooks/fbot-registry-audit.py --fix           # 고아 정리(백업 후)
+    python3 ${CLAUDE_PLUGIN_ROOT:-~/.claude}/hooks/fbot-registry-audit.py --fix --min-age-hours 72
+    python3 ${CLAUDE_PLUGIN_ROOT:-~/.claude}/hooks/fbot-registry-audit.py --quiet | jq .checks.orphans
 """
 from __future__ import annotations
 
 import argparse
+import importlib.util
 import json
 import os
 import re
@@ -50,11 +51,13 @@ import sys
 import time
 
 # ── 경로 ────────────────────────────────────────────────────────────────────
-# fbot-hr-gate.py·fbot-state.py 와 동일 규약: AOA_MEMORY_DIR env 우선.
-DEFAULT_AOA_DIR = os.path.join(os.path.expanduser("~"), ".claude", "data", "aoa")
-# env 미설정(launchd·cron 등 PATH/env 가 얇은 컨텍스트)에서 기본 경로가 비어 있을 때만
-# 살펴보는 정본 후보. 조용히 갈아타지 않고 db_path_source 로 어디를 썼는지 보고한다.
-FALLBACK_AOA_DIRS = [os.path.join(os.path.expanduser("~"), "_git", "___common", "data", "aoa")]
+# prj3#Issue1198 — 원장 경로 판정은 hooks/lib/fbot-aoa-dir.py 한 곳(Issue1187, fbot-state·lead·org 와 같은 함수).
+#   종전 ___common 폴백(`FALLBACK_AOA_DIRS`)은 «env 못 받은 경로가 스텁을 정상으로 읽고 다른 곳으로 조용히 갈아타는» 갈라짐이라 걷었다.
+def _aoa_dir_mod():
+    _sp = importlib.util.spec_from_file_location(
+        "fbot_aoa_dir", os.path.join(os.path.dirname(os.path.abspath(__file__)), "lib", "fbot-aoa-dir.py"))
+    _m = importlib.util.module_from_spec(_sp); _sp.loader.exec_module(_m)
+    return _m
 
 # ── 정책 상수 ───────────────────────────────────────────────────────────────
 # 대장에 없어도 고아가 아닌 "가상 정체". 코드에 하드코딩된 논리적 발신자 id 였다.
@@ -111,27 +114,17 @@ class AuditError(RuntimeError):
 # ── 경로·연결 ───────────────────────────────────────────────────────────────
 
 def resolve_db(explicit: str | None) -> tuple[str, str]:
-    """(경로, 출처) 를 돌려준다. 없으면 fail-loud."""
+    """(경로, 출처) 를 돌려준다. 진짜 원장이 아니면 fail-loud(스텁·env 누락 기본 위치 포함 — AOA_MEMORY_DIR 안내)."""
     if explicit:
         if not os.path.exists(explicit):
             raise AuditError(f"레지스트리 DB 없음: {explicit} (--db 확인)")
         return explicit, "--db"
-    env = os.environ.get("AOA_MEMORY_DIR")
-    if env:
-        p = os.path.join(env, "registry.db")
-        if os.path.exists(p):
-            return p, "AOA_MEMORY_DIR"
-    p = os.path.join(DEFAULT_AOA_DIR, "registry.db")
-    if os.path.exists(p):
-        return p, "default"
-    for d in FALLBACK_AOA_DIRS:
-        cand = os.path.join(d, "registry.db")
-        if os.path.exists(cand):
-            return cand, "fallback"
-    raise AuditError(
-        "레지스트리 DB 를 찾지 못했다 — AOA_MEMORY_DIR 를 설정하거나 --db 로 지정하라. "
-        f"(확인한 곳: {env or '-'}, {DEFAULT_AOA_DIR}, {', '.join(FALLBACK_AOA_DIRS)})"
-    )
+    m = _aoa_dir_mod()
+    try:
+        path = m.resolve_registry_path()
+    except m.AoaDirError as e:
+        raise AuditError(str(e))
+    return path, "AOA_MEMORY_DIR" if (os.environ.get(m.ENV_KEY) or "").strip() else "default"
 
 
 def connect(path: str, readonly: bool) -> sqlite3.Connection:

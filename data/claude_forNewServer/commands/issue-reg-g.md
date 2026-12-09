@@ -21,6 +21,10 @@ date: 2026-03-30
     - Q1 No + Q2 No (후속 영향 없음) → 중간 (plan 권장, 사용자에게 확인)
     - Q1 No + Q2 Yes (후속 영향 있음) → 복잡 (plan+task 필수)
 - **`/dev` 경유 호출 시**: "사용자에게 확인" 단계 생략. 중간 판정은 **단순으로 자동 처리** (plan 미생성). 결정 사항을 응답에 한 줄 기록. (근거: `~/.claude/skills/dev-g/SKILL.md` 비대화 자동 진행 원칙)
+- **Jev 후보 (shadow, Issue863_13)**: 판정마다 `python3 ~/.claude/hooks/lib/selection.py judge --kind <K> --text "<이슈 제목·요청 요지>" --static <세션 판정>` 결과의 `jev` 를 «Jev 후보: <label> (p)» 로 판정 옆에 적는다
+    - **표시만** 한다 — 사람 명시(«nPTiR 진행» 등)와 기존 규칙이 이긴다. 파일 수·줄 수는 Jev 가 아니라 `git diff --stat` 등 코드가 잰다
+    - kind·`--static`: 복잡도 `issue.complexity`(simple·medium·complex) · Q2 후속 영향 `issue.followup`(yes·no) · 0-1 `issue.fix_ready` · 2-0 `issue.sub_of`
+    - 실패·`jev` 가 null 이면 후보 없이 현행 판정 그대로(복잡도 기본 단순) — 호출 실패가 등록을 멈추지 않는다
 
 #### 0-1. `(!)` 약식 마커 부착 판정 (Issue268)
 
@@ -37,6 +41,7 @@ triage(복잡도)와 **별개 축**인 스펙 완성도를 판정함. 아래 한
 * ⚠️ **금지**: 조사·분석으로 확보한 근거를 `(!)` 형식에 맞추려고 본문에서 폐기하는 것. 근거가 있으면 정식 등록 대상임
 * 마커를 붙였다면 그 이슈는 이 커맨드 종료 시점에 **착수 불가 상태**임. `/issue-fix` 로 이어가지 말 것 (`/dev` 자동 진행도 여기서 멈춤)
 * 상세 규약: `rules/issue-g.md` 규칙2 예외 조항 · 설계 근거: `_doc_arch/lightweight-issue.md`
+* Jev 후보: `--kind issue.fix_ready --static yes|no` (yes = 고칠 수 있다 → 정식 등록, no = `(!)`) — 위 §0 «Jev 후보» 규칙대로 표시만 한다
 
 ### 1. 프로세스 규칙 검증
 
@@ -55,6 +60,7 @@ triage(복잡도)와 **별개 축**인 스펙 완성도를 판정함. 아래 한
 * 사용자가 `Issue{N}_{M}` 형식의 ID를 직접 지시함 (ex: "Issue27_3 추가해줘")
 * 신규 이슈 내용이 기존 부모 이슈의 세부 항목으로 명확히 종속됨 (사용자 확인 필요)
     - **`/dev` 경유 호출 시**: 사용자 확인 생략. **일반 이슈로 자동 처리** (HWM +1). 결정 사항을 응답에 한 줄 기록. (근거: `~/.claude/skills/dev-g/SKILL.md` 비대화 자동 진행 원칙)
+* Jev 후보: 세 번째 조건(종속 여부)만 `--kind issue.sub_of --context "<후보 부모 이슈 제목>" --static yes|no` — §0 «Jev 후보» 규칙대로 표시만 한다
 
 **판정 결과별 분기**:
 
@@ -195,7 +201,7 @@ fi
 
 # Opus 4.8 실행 제약
 
-공통 제약은 [`~/.claude/rules/opus-4-8-execution-rules.md`](../rules/opus-4-8-execution-rules.md) 참조.
+공통 제약은 [`~/.claude/rules/execution-rules.md`](../rules/execution-rules.md) 참조.
 
 요지:
 * 단계별 종료 조건을 명시, 무한 루프 금지

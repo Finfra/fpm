@@ -44,6 +44,123 @@ import i18n  # noqa: E402  # Issue169: hub UI 다국어 catalog + t(key, lang)
 import md_shell  # noqa: E402  # Issue353_1: md-first 셸 렌더 단일 템플릿 (M2 라이브 셸과 공유)
 import mailbox  # noqa: E402  # Issue353_2: transcript tail → 세션 메일박스 (pull 스트리밍)
 import render_gate  # noqa: E402  # Issue353_3: 적응형 렌더 게이트 (서버 기계 판정)
+import fbot_map_v2  # noqa: E402  # prj1#Issue663_11_1: /fbot-map.json?v=2 화면 계약 (순수 변환·검증)
+import fbot_review  # noqa: E402  # prj1#Issue663_11_3: 격리 배분 diff 리뷰 payload 계약 fbot-review/1 (판정·검증·쓰기 전 검사)
+import fbot_review_exec  # noqa: E402  # prj1#Issue663_11_3 ⓒ: 결정 쓰기 실행기 + D-R1 쓰기 인증 + D-R6 권한(prj3 정책)
+# Issue696 U0-a: 6천 줄 정적 문자열 상수는 hub_page_*.py 로 이동 — server 네임스페이스에 같은 이름으로 재노출(테스트 패치·참조 불변)
+from hub_page_dash import HUB_HTML, ASK_INPAGE_JS  # noqa: E402  # Issue673: ASK_INPAGE_JS — ask_inpage_modal on 일 때만 /hub 에 주입(off 면 바이트 동일)
+from hub_page_mq import _MQ_PAGE_HTML  # noqa: E402
+from hub_page_shell import HUB_SHELL_HTML, ASK_MODAL_CSS, ASK_MODAL_JS, SESSION_SHELL_HTML  # noqa: E402
+from hub_page_fbot import _FBOT_BOARD_CSS, _FBOT_BOARD_JS  # noqa: E402
+# Issue698 U1: 순수 HTML/텍스트 유틸은 html_text.py 로 이동 — server 네임스페이스에 같은 이름으로 재노출(HUB_HEADER_CSS 는 prj3 주석이 참조)
+from html_text import (  # noqa: E402,F401
+    HUB_BODY_CSS, HUB_HEADER_CSS, MERMAID_RUNTIME, _CODEBLOCK_RE, _GZIP_MIN_BYTES, _H1_RE, _HEADER_CSS_RE,
+    _HEADER_EL_RE, _HTML_RAW_BLOCK_RE, _HTML_TEXT_NODE_RE, _IMG_SRC_RE, _MERMAID_KEYWORDS, _MERMAID_LOADER_RE,
+    _MERMAID_SCRIPT_RE, _ask_modal_snippet, _inject_before_body_end, _looks_like_mermaid, _maybe_gzip,
+    _normalize_hub_body_css, _normalize_hub_header_css, _normalize_mermaid_runtime, _rewrite_mermaid_codeblocks,
+    _rewrite_relative_imgs, _synthesize_hub_header, _tilde_home, _tilde_home_html,
+)
+# Issue698 C0: 상태 컨테이너·로그·SSE 발행·요청 헬퍼·피드 홀더는 hub_core.py 로 이동 — server 네임스페이스에 같은 이름으로 재노출
+#   (테스트의 server.projects.clear()·server.cwd_hash 등 유지. 컨테이너는 같은 객체라 변경 패치가 그대로 유효)
+from hub_core import (  # noqa: E402,F401
+    projects_lock, projects, sse_lock, sse_subscribers, pids_lock, pids, sessions_lock, sessions,
+    feed_lock, feed_state, LOG_LEVELS, LOG_EMOJI, log_state, log, cwd_hash, sse_broadcast,
+    validate, get_cwd_param, get_token_param, registry_lock, load_registry, save_registry,
+    _SENSITIVE_BASENAMES, _SENSITIVE_SUFFIXES, path_is_sensitive, HUB_REPO_ROOT, hub_data_dir,
+)
+# Issue699 U3: hub_setting.yml 로더·스키마·쓰기는 settings.py 로 이동 — 같은 이름으로 재노출. 경로 상수 HUB_SETTING_FILE/ORG_FILE 은 settings 소유(아래 `__getattr__` 가 읽기 호환)
+import settings  # noqa: E402
+from settings import (  # noqa: E402,F401
+    HUB_SETTING_DEFAULTS, _hub_setting_cache, _parse_yml_list, _load_hub_setting, _apply_log_level,
+    HUB_SETTING_SCHEMA, HUB_SETTING_SCHEMA_BY_KEY, _HOST_RE, _cast_setting_value, _load_hub_setting_raw,
+    _load_hub_setting_org, _validate_setting, _setting_to_yml_value, _write_hub_setting,
+)
+# Issue699 U4: 열기·에디터 어댑터·포커스 게이트·SSH 원격 URI 는 open_handlers.py 로 이동 — 같은 이름으로 재노출. 경로 상수 EDITOR_SETTING_FILE/EDITOR_ICON_DIR 은 open_handlers 소유(아래 `__getattr__` 가 읽기 호환)
+import open_handlers  # noqa: E402
+from open_handlers import (  # noqa: E402,F401
+    _platform_key, _open_cmd, _open_target, _open_editor_then_uri, _frontmost_app_window, _simple_browser_focus_skip,
+    _FM_BUNDLE_EXTS, _file_manager_cmd, _reveal_in_file_manager,
+    _EDITOR_APP_DEFAULT, _EDITOR_APP_CANDIDATES, _EDITOR_EXE, _EDITOR_EXE_CANDIDATES, _editor_cfg, _default_editor,
+    _editor_app_name, _editor_bin, _EDITOR_SESSION_DEEPLINK, _focus_editor_cmd, _editor_icon_file, _ssh_remote_uri,
+    _host_cap, _open_on_host,
+)
+# Issue699 U2: 이슈맵·프로젝트 맵·아이덴티티 맵·pm-group 군집은 project_maps.py 로 이동 — server 네임스페이스에 같은 이름으로 재노출
+#   (캐시·락·정규식은 같은 객체라 `server._issue_map_cache.clear()` 변경 패치 유효. 빌더 패치는 `project_maps._issue_map_builder` 로)
+import project_maps  # noqa: E402
+from project_maps import (  # noqa: E402,F401
+    ISSUE_MAP_NAME, PROJECTS_MAP_NAME, PROJECTS_MAP_BUILDER, IDENTITY_MAP_NAME, IDENTITY_BUILDER, _IDENTITY_TTL,
+    _identity_stale_cache, _PMG_NAME_RE, _PMG_ID_RE, _pm_group_run, _ISSUE_MAP_MAX_UP, _ISSUE_MAP_TTL,
+    _issue_map_cache, _issue_map_lock, _ISSUE_MAP_GRAPH_START, _ISSUE_MAP_GRAPH_END, _ISSUE_MAP_HEAD_BYTES,
+    ISSUE_MAP_EMBED_CSS, _ISSUE_MAP_BUILDER_CANDS, _issue_map_gen_lock, _ISSUE_MAP_COUNT_BASE_RE,
+    _ISSUE_MAP_COUNT_ANY_RE, _issue_map_count_cache, _issue_map_count_lock,
+    _issue_map_has_graph, _issue_map_scan, _issue_map_cache_drop, _issue_map_within, _issue_map_builder,
+    _issue_map_generate, _issue_map_fail_page, _issue_map_rebuild_shim, _issue_map_path, _issue_map_visible,
+    _issue_map_exists, _issue_map_stale, _find_issue_md, _issue_map_open_count, _issue_open_count,
+)
+# Issue700 U5: aoa-mq 군집(수집·문서 조립·tick 락/소비·progress 래퍼·큐 예약)은 mq.py 로 이동 — 같은 이름으로 재노출. 값 상수(MQ_DIR·AOA_MQ_TICK·_MQ_CLASS_PATHS·_MQ_LOCK·AOA_MQ_ENQUEUE·MQ_DONE_LIMIT)는 mq 소유(아래 `__getattr__` 가 읽기 호환)
+import mq  # noqa: E402
+from mq import (  # noqa: E402,F401
+    _mq_read_dir, _mq_policy, _mq_wip_stale_hours, _MQ_WIP_FMTS, _mq_wip_age, _mq_claimed_session, _claimed_with_view,
+    _session_view_url, _MQ_CLASS_MOD, _MQ_CLASS_LOCK, _mq_classifier, _mq_collect, _MQ_DOC_ID_RE, _MQ_TAGS_RE, _MQ_ENUM_RE,
+    _MQ_ENUM_INLINE_RE, _MQ_SENT_RE, _MQ_CIRCLED, _MQ_MD_ESC_RE, _MQ_INLINE_RE, _MQ_HUB_DOC_RE, _mq_find_item, _mq_md_esc,
+    _mq_md_inline, _mq_tags, _mq_chips, _mq_split_inline_enum, _mq_split_circled, _mq_message_md, _mq_ts, _MQ_BALL, _mq_ball,
+    _mq_item_md, _mq_source_cwd, _mq_enqueue_job, _resolve_aoa_mq_tick, _mq_progress_helper, _MQ_RECHECK_RE, _MQ_BY_HUMAN,
+    _mq_progress_cmd, _mq_first_line, _mq_launch_after_start, _mq_target, _mq_tick_alive, _mq_lock_state,
+    _mq_reap_orphan_lock, _mq_run_tick_consume,
+)
+# mq 훅 — server 에 남은 이름을 **호출 시점에** 읽는다(lambda 안의 이름은 호출 때 server 전역에서 해석 → `server.X = …` 패치 유효)
+mq.hooks.registered_project_entries = lambda *a, **k: _registered_project_entries(*a, **k)
+mq.hooks.load_projects_list = lambda *a, **k: _load_projects_list(*a, **k)
+mq.hooks.transcript_cwd = lambda *a, **k: _transcript_cwd(*a, **k)
+mq.hooks.session_open_mode = lambda *a, **k: _session_open_mode(*a, **k)
+# Issue700 U6: schedule.sh 호출 래퍼·잡 로그 뷰는 hub_schedule.py 로 이동 — 같은 이름으로 재노출. 값 상수(SCHEDULE_SH·_SCHED_LOG_TAIL_*·_SCHED_RUN_SCAN_BYTES)는 hub_schedule 소유(아래 `__getattr__` 가 읽기 호환)
+import hub_schedule  # noqa: E402
+from hub_schedule import (  # noqa: E402,F401
+    _schedule_collect, _SCHED_NAME_RE, _schedule_sh, _SCHED_LOG_NOISE, _sched_log_label, _sched_log_default_dir,
+    _sched_log_read, _SCHED_RUN_START_RE, _SCHED_RUN_END_RE, _sched_log_run_slice, _sched_log_read_scan,
+    _sched_log_find_run, _fmt_bytes, _sched_log_fence, _sched_log_section, _sched_log_body, _sched_log_md,
+    _schedule_catalog, _schedule_suggest, _schedule_user_cmd, _schedule_dispatch_job, _job_subscribe_args,
+    _cloud_routines_path, _cloud_routines_normalize, _cloud_routines_ingest, _cloud_routines_collect,   # Issue725 — ☁️ Cloud 루틴 스냅샷(읽기 전용)
+)
+hub_schedule.hooks.load_projects_list = lambda *a, **k: _load_projects_list(*a, **k)
+hub_schedule.hooks.data_dir = lambda: DATA_HUB_DIR   # Issue725 — 스냅샷은 hub 상태 폴더(Issue714 단일 판정)에 둔다
+# Issue726: 토픽 구독(prj3#Issue1287) 화면 데이터 층 — 엔진 CLI 호출·prj 엣지는 topics.py 소유(재노출)
+import topics  # noqa: E402
+from topics import topics_collect, topics_write, topic_prj_edges  # noqa: E402,F401
+# Issue701 U7: ask-pending 저장소·`/ask-register`·`/answer`·`/s/*/answer` 본체·미응답 b모드 폼 판정은 ask.py 로 이동 — 같은 이름으로 재노출. 값 상수(ASK_PENDING·ASK_PENDING_TTL·ASK_PENDING_MAX·ASK_FORM_HTML_MAX)는 ask 소유(아래 `__getattr__` 가 읽기 호환)
+import ask  # noqa: E402
+from ask import _ask_pending_gc, _ask_pending_find, _ask_pending_drop  # noqa: E402,F401
+# ask 훅 — server 에 남은 이름을 **호출 시점에** 읽는다(lambda 안의 이름은 호출 때 server 전역에서 해석 → `server.HTM_REGISTRY = …` 패치 유효)
+ask.hooks.ip_allowed = lambda *a, **k: _ip_allowed(*a, **k)
+ask.hooks.htm_registry = lambda: HTM_REGISTRY
+ask.hooks.inbox_root = lambda: INBOX_ROOT
+ask.hooks.persist_sessions = lambda: persist_sessions()
+ask.hooks.project_meta = lambda *a, **k: project_meta(*a, **k)   # 인페이지 모달 머리의 프로젝트 표기 — 카드 헤더와 같은 판정
+ask.hooks.session_meta = lambda *a, **k: ask_session_meta(*a, **k)   # Issue782 — 모달 머리의 «질문한 세션» 제목·세션 열기 인자
+ask.hooks.consume_inbox = lambda f: mq._mq_run_tick_consume(f, timeout=8)[0]   # Issue738_4 B3 — sid==aoa-mq /answer 접수 직후 tick --consume-only (호출 시점에 mq 를 읽어 테스트 스텁 유효)
+ask.hooks.load_setting = lambda: _load_hub_setting()   # Issue673: ask_inpage_modal 판정 — `server._load_hub_setting = …` 패치 유효
+
+
+def __getattr__(name):
+    """Issue698 C0: 재바인딩 전역이던 이름의 읽기 호환 — 홀더의 **현재 값**을 돌려준다(PEP 562).
+    `server.feed_buffer`·`server._LOG_THRESHOLD` 읽기만 지원한다. 쓰기(`server._LOG_THRESHOLD = 0`)는 아무 코드도 읽지 않는 모듈 속성을
+    만들 뿐이라 효과가 없다 — 패치는 `server.feed_state.buffer`·`server.log_state.threshold` 로 한다."""
+    if name == "feed_buffer":
+        return feed_state.buffer
+    if name == "_LOG_THRESHOLD":
+        return log_state.threshold
+    if name in ("HUB_SETTING_FILE", "HUB_SETTING_ORG_FILE", "_hub_setting_cache_mtime"):   # Issue699 U3: 경로·캐시 mtime 은 settings 소유 — 읽기 호환(쓰기 패치는 settings 로)
+        return getattr(settings, name)
+    if name in ("EDITOR_SETTING_FILE", "EDITOR_ICON_DIR"):   # Issue699 U4: 에디터 경로 상수는 open_handlers 소유 — 읽기 호환(쓰기 패치는 open_handlers 로)
+        return getattr(open_handlers, name)
+    if name in ("MQ_DIR", "MQ_DONE_LIMIT", "_MQ_CLASS_PATHS", "AOA_MQ_ENQUEUE", "AOA_MQ_TICK", "_MQ_LOCK"):   # Issue700 U5: aoa-mq 값 상수는 mq 소유 — 읽기 호환(쓰기 패치는 mq 로)
+        return getattr(mq, name)
+    if name in ("SCHEDULE_SH", "_SCHED_LOG_TAIL_LINES", "_SCHED_LOG_TAIL_BYTES", "_SCHED_RUN_SCAN_BYTES"):   # Issue700 U6: schedule.sh 경로·로그 읽기 한도는 hub_schedule 소유 — 읽기 호환(쓰기 패치는 hub_schedule 로)
+        return getattr(hub_schedule, name)
+    if name in ("ASK_PENDING", "ASK_PENDING_TTL", "ASK_PENDING_MAX", "ASK_FORM_HTML_MAX"):   # Issue701 U7: ask-pending 경로·한도는 ask 소유 — 읽기 호환(쓰기 패치는 ask 로)
+        return getattr(ask, name)
+    raise AttributeError("module %r has no attribute %r" % (__name__, name))
+
 
 # Issue141: 기본 127.0.0.1(루프백 전용=외부 차단). 옵트인 개방 우선순위:
 #   env HTM_SERVER_HOST > hub_setting.yml bind_host > 기본 "127.0.0.1".
@@ -65,6 +182,16 @@ PORT = int(os.environ.get("HTM_SERVER_PORT", "9876"))
 LOOPBACK_IPS = frozenset(("127.0.0.1", "::1"))
 ALLOWED_IPS = set()  # startup 에서 populate (개방 모드일 때만). 평소엔 빈 set.
 ALLOWED_NETS = []    # Issue175: CIDR 서브넷 allowlist (ip_network 리스트). 평소엔 빈 리스트.
+# Issue721: 이 머신 자신의 비루프백 주소(bind IP·인터페이스 IP — tailscale 포함). startup 의
+#   allowlist 적재가 채운다. hub 는 advertise_host(tailscale MagicDNS)로 열리므로 같은 머신의 브라우저도
+#   source IP 가 127.0.0.1 이 아니라 자기 tailscale IP 다 — «loopback 전용» 게이트가 이를 남으로 오판했다.
+SELF_IPS = set()
+
+
+def _client_is_self(ip: str) -> bool:
+    """같은 머신에서 온 요청인가 — 루프백 또는 자기 인터페이스 IP. 자기 IP 를 출발지로 한 TCP 는
+    응답이 로컬로 라우팅돼 외부가 핸드셰이크를 완성할 수 없으므로 루프백과 같은 등급이다."""
+    return ip in LOOPBACK_IPS or ip in SELF_IPS
 # Issue332: allowlist 백그라운드 적재 완료 플래그. False 인 동안의 비허용 판정은
 # "차단" 이 아니라 "준비 중" → 403 대신 503 + Retry-After 로 응답한다.
 ALLOWLIST_READY = True  # 개방 모드 진입 시 main() 에서 False 로 내렸다가 적재 완료 시 True
@@ -108,6 +235,28 @@ def _tmp_root() -> str:
 TMP_OUT_DIR = _tmp_root()  # dashboard agent OUT_DIR fallback (htm 폴더 부재 시)
 STATE_DIR = os.path.join(TMP_OUT_DIR, "claude-htm-server")
 INBOX_ROOT = os.path.join(TMP_OUT_DIR, "claude-htm-inbox")
+BOARD_CTL_DIR = os.path.join(TMP_OUT_DIR, "board-ctl")
+
+# board runner 제어 — refresh=SIGUSR1(sleep 인터럽트) · remove=SIGUSR2(supervisor graceful 회수) (Issue663_8 · plan PW-4)
+#   Windows python 의 signal 모듈에는 SIGUSR1·SIGUSR2 가 없다 — 종전엔 /control 이 AttributeError(500)로 죽었다.
+#   시그널이 없으면 제어 플래그 파일 <BOARD_CTL_DIR>/<pid>.<action> 을 남긴다. runner 는 iter 마다 자기 pid 의 플래그를
+#   보고 지운 뒤 같은 동작을 한다(폴링 계약 — runner 는 prj3 원본). OS 가 아니라 **시그널 가용성**으로 가른다(windows-port 원칙 3-1).
+_BOARD_SIGNALS = {"refresh": "SIGUSR1", "remove": "SIGUSR2"}
+
+
+def _board_signal(pid: int, action: str) -> str:
+    """runner/supervisor 에 제어를 보낸다. 반환 signaled|flagged. 시그널 경로의 ProcessLookupError·PermissionError 는 호출자 몫."""
+    name = _BOARD_SIGNALS.get(action)
+    if not name:
+        raise ValueError(f"unknown board action: {action}")
+    sig = getattr(signal, name, None)
+    if sig is not None:
+        os.kill(pid, sig)
+        return "signaled"
+    os.makedirs(BOARD_CTL_DIR, exist_ok=True)
+    with open(os.path.join(BOARD_CTL_DIR, f"{int(pid)}.{action}"), "w", encoding="utf-8") as f:
+        f.write(f"{time.time():.0f}\n")
+    return "flagged"
 
 
 def _legacy_state_dirs() -> list:
@@ -182,6 +331,7 @@ SESSIONS_FILE = f"{STATE_DIR}/sessions.json"  # Issue17 Phase 1
 PIDS_FILE = f"{STATE_DIR}/pids.json"  # Issue63: runner PID 등록분 영속화
 PID_FILE = f"{STATE_DIR}/pid"
 LOG_FILE = f"{STATE_DIR}/server.log"
+log_state.file = LOG_FILE  # Issue698 C0: log() 는 hub_core 에 있다 — 파일 경로를 홀더에 한 번 세운다(종전 LOG_FILE 도 import 시 1회 계산)
 
 # dashboard liveness heartbeat 신선도 한계(초). runner 가 매 iter data POST 로
 # session.updated 를 갱신하므로, pid 가 살아있어도 이 시간 이상 갱신이 끊기면
@@ -205,14 +355,7 @@ LIVE_TTL = 300.0
 # 초과분은 prune 되나 다음 hook 발동에 재등록되므로 손실은 유휴 구간의 카드뿐.
 LIVE_HEARTBEAT_STALE = 172800.0  # 48h
 
-# 메모리 상태
-projects_lock = threading.Lock()
-projects = {}  # cwd_hash -> {"cwd": str, "token": str, "name": str, "color": str, "registered_at": float}
-
-sse_lock = threading.Lock()
-# Issue17 Phase 1: 채널 모델 확장 — key = (cwd_hash, sid)
-# sid="" 는 기존 /events?cwd=&token= 호출자 (backward-compat 채널)
-sse_subscribers = {}  # (cwd_hash, sid) -> [wfile, wfile, ...]
+# 메모리 상태 — Issue698 C0: projects·sse_subscribers(+락)는 hub_core 로 이동, 상단 `from hub_core import …` 로 같은 이름 재노출
 
 # Issue194: hub 내부 탭 모드. hub 쉘(/hub-shell)은 cross-project·host 단위라
 # cwd+token 채널을 못 쓴다 → 예약 hash 의 sse_subscribers 채널을 재사용한다.
@@ -222,394 +365,10 @@ hub_lease_lock = threading.Lock()
 # host(source-IP) 단위 단일 창 리스. {ip: {"client_id":str, "granted_at":float, "last_seen":float}}
 hub_lease = {}
 
-# Issue194: hub 내부 탭 쉘 페이지. __SHORTCUT__(JSON 문자열)·__SINGLE__(true/false) 치환.
-#   home 탭(=/hub 멀티프로젝트 대시보드) 은 content_type "home" → 닫기 단축키 no-op(R3).
-HUB_SHELL_HTML = r"""<!DOCTYPE html>
-<html lang="ko">
-<head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<link rel="icon" href="/fpm-icon.png">
-<title>fPm Hub — 내부 탭</title>
-<style>
-  :root { color-scheme: light dark; }
-  * { box-sizing: border-box; }
-  html, body { margin: 0; height: 100%; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; }
-  body { display: flex; flex-direction: column; }
-  #tabbar { display: flex; align-items: stretch; gap: 2px; background: hsl(60,30%,88%);
-    padding: 4px 6px 0; overflow-x: auto; flex: 0 0 auto; }
-  .tab { display: flex; align-items: center; gap: 6px; max-width: 240px; padding: 6px 10px;
-    background: rgba(0,0,0,0.06); border: 1px solid rgba(0,0,0,0.12); border-bottom: none;
-    border-radius: 8px 8px 0 0; cursor: pointer; white-space: nowrap; font-size: 0.85rem; color: #1a1a1a; }
-  .tab.active { background: #fff; font-weight: 600; }
-  .tab .ttl { overflow: hidden; text-overflow: ellipsis; }
-  .tab .x { border: none; background: transparent; cursor: pointer; font-size: 0.9rem; padding: 0 2px; color: #555; }
-  .tab .x:hover { color: #c00; }
-  #hint { margin-left: auto; align-self: center; font-size: 0.72rem; color: #555; padding: 0 8px; white-space: nowrap; }
-  #closeall { align-self: center; margin: 0 4px; border: 1px solid rgba(0,0,0,0.18); background: rgba(0,0,0,0.04);
-    border-radius: 6px; cursor: pointer; font-size: 0.75rem; color: #333; padding: 4px 8px; white-space: nowrap; }
-  #closeall:hover { background: #f7d6d6; color: #c00; border-color: #c00; }
-  #view { flex: 1 1 auto; border: none; width: 100%; }
-  #overlay { position: fixed; inset: 0; background: rgba(0,0,0,0.78); color: #fff; z-index: 999;
-    display: none; flex-direction: column; align-items: center; justify-content: center; gap: 1rem; text-align: center; padding: 2rem; }
-  #overlay.show { display: flex; }
-  #overlay button { font-size: 1rem; padding: 0.6rem 1.4rem; border-radius: 8px; border: none; cursor: pointer;
-    background: hsl(60,72%,70%); color: #1a1a1a; font-weight: 600; }
-  @media (prefers-color-scheme: dark) {
-    #tabbar { background: #26261f; }
-    .tab { background: rgba(255,255,255,0.06); border-color: #444; color: #ddd; }
-    .tab.active { background: #1a1a1a; }
-    #hint { color: #aaa; }
-    #closeall { background: rgba(255,255,255,0.06); border-color: #555; color: #ccc; }
-    #closeall:hover { background: #5a1f1f; color: #fbb; border-color: #c00; }
-  }
-</style>
-</head>
-<body>
-<div id="tabbar"></div>
-<iframe id="view" src="/hub?_shell=1"></iframe>
-<div id="overlay">
-  <div id="ovmsg"></div>
-  <button id="ovbtn" type="button">여기서 인계</button>
-</div>
-<script>
-(function(){
-  // Issue203: 중첩 쉘 차단. /hub-shell 이 iframe 안에서 로드되면(절대 URL 탭 등으로
-  //   _shell 마커 누락 → /htm-doc 가 top-level 로 오인 → 302 /hub-shell 재진입) 탭바가
-  //   2중으로 렌더되는 "탭 세로 적층" 버그가 생긴다. 자신이 top 프레임이 아니면 쉘로
-  //   동작하지 않고(탭바·iframe 미초기화) 빈 본문으로 대체하여 재귀를 끊는다.
-  if (window.self !== window.top) {
-    document.documentElement.innerHTML = "<head><meta charset='utf-8'></head><body style='margin:0'></body>";
-    return;
-  }
-  var SHORTCUT = __SHORTCUT__;          // ex) "alt+w"
-  var SINGLE = __SINGLE__;              // 단일 창 강제 여부
-  var RENDER_CT = {response:1, form:1, dashboard:1};  // R3: 단축키 노출 대상 content_type
+# HUB_SHELL_HTML → hub_page_shell.py (Issue696 U0-a — 상수 모듈로 이동, 아래 import 로 재노출)
 
-  // client_id: sessionStorage 유지(새로고침 생존), 없으면 난수
-  var cid = sessionStorage.getItem("hubShellCid");
-  if(!cid){ cid = "c" + Math.random().toString(36).slice(2) + Date.now().toString(36); sessionStorage.setItem("hubShellCid", cid); }
-
-  // Issue199: 탭 상태 sessionStorage 영속 — 페이지 reload·서버 재시작에도 열린 탭 보존.
-  var TABKEY = "hubShellState";
-  var _saved = (function(){ try{ return JSON.parse(sessionStorage.getItem(TABKEY)||"null"); }catch(_){ return null; } })();
-  var tabs = (_saved && _saved.tabs && _saved.tabs.length) ? _saved.tabs
-             : [{id:"home", view_url:"/hub", title:"🗂 Hub", sid:"", content_type:"home"}];
-  var activeId = (_saved && _saved.activeId && tabs.some(function(t){return t.id===_saved.activeId;})) ? _saved.activeId : "home";
-  function saveTabs(){ try{ sessionStorage.setItem(TABKEY, JSON.stringify({tabs:tabs, activeId:activeId})); }catch(_){} }
-  var bar = document.getElementById("tabbar");
-  var view = document.getElementById("view");
-  var hint = null;
-
-  function render(){
-    bar.innerHTML = "";
-    tabs.forEach(function(t){
-      var el = document.createElement("div");
-      el.className = "tab" + (t.id===activeId ? " active" : "");
-      el.onclick = function(){ activate(t.id); };
-      var ttl = document.createElement("span"); ttl.className = "ttl"; ttl.textContent = t.title || "(문서)";
-      el.appendChild(ttl);
-      if(t.id !== "home"){
-        var x = document.createElement("button"); x.className = "x"; x.textContent = "✕";
-        x.onclick = function(ev){ ev.stopPropagation(); closeTab(t.id); };
-        el.appendChild(x);
-      }
-      bar.appendChild(el);
-    });
-    // 탭 1개(home만) 이하 → 탭바 자동 숨김. 2개 이상일 때만 노출.
-    bar.style.display = tabs.length > 1 ? "flex" : "none";
-    hint = document.createElement("span"); hint.id = "hint"; bar.appendChild(hint);
-    if(tabs.length > 1){
-      var ca = document.createElement("button"); ca.id = "closeall"; ca.type = "button";
-      ca.textContent = "🗑️ 모든 탭 닫기";
-      ca.onclick = function(ev){ ev.stopPropagation(); closeAllTabs(); };
-      bar.appendChild(ca);
-    }
-    updateHint();
-    saveTabs();
-  }
-  function active(){ return tabs.filter(function(t){return t.id===activeId;})[0]; }
-  function updateHint(){
-    var a = active();
-    var parts = [];
-    if(a && RENDER_CT[a.content_type]) parts.push("탭 닫기: " + SHORTCUT);
-    if(tabs.length > 1) parts.push("탭 전환: alt+Tab");
-    parts.push("Hub: alt+h");   // fpm 로고 버튼 단축키 (홈 탭 = 통합 Hub)
-    hint.textContent = parts.join("  ·  ");
-  }
-  // Issue202: iframe 로드는 _shell=1 마커를 붙여 결정적으로 "쉘 임베드"임을 표시.
-  //   서버 _handle_htm_doc 는 _shell 마커 없는 /htm-doc(=최상위 직접 열람)만 /hub-shell 로 302.
-  //   Sec-Fetch-Dest 헤더 의존 제거(일부 네비에서 헤더 누락 → standalone 누출 차단).
-  function embedUrl(u){
-    if(!u) return u;
-    // Issue203: 상대 경로(/...) + 동일 origin 절대 URL 모두 _shell 마커 부여. 절대 URL 에
-    //   마커 누락 시 /htm-doc 가 top-level 로 오인 → 302 /hub-shell 중첩(탭 세로 적층).
-    var isRel = u.charAt(0) === "/";
-    var isSameOrigin = u.indexOf(location.origin + "/") === 0;
-    if(!isRel && !isSameOrigin) return u;  // 외부 URL 은 그대로
-    return u + (u.indexOf("?")>=0 ? "&" : "?") + "_shell=1";
-  }
-  // Issue223: iframe 재네비 디바운스 — 탭을 빠르게 연속으로 닫으면 closeTab→activate 가
-  //   매번 view.src 를 재할당해 iframe 을 버스트 재네비게이트했다. 각 문서가 자기 SSE
-  //   EventSource 를 생성/고아화 → Chrome 호스트당 연결 6개 상한 포화 → 렌더러 크래시.
-  //   navTo 는 60ms 윈도로 버스트를 코얼레싱(최종 목표 1회만 네비) + 현재 로드 URL 과
-  //   동일하면 skip(멱등 가드). 탭바 하이라이트(render)는 동기 유지 — 시각 지연 없음.
-  var _navTimer = null, _navTarget = null, _curSrc = null;
-  // Issue258(재수정): iframe `src` 재할당 대신 노드 자체를 교체(swap)한다.
-  //   [이전 오판] commit 4022897 은 "내부 탭 여러 개 → SSE 호스트당 6연결 상한 포화 →
-  //     크래시" 로 진단했으나, hub-shell 은 iframe 1개를 공유(내부 탭 전환/닫기 = 그 iframe
-  //     하나만 재네비) → doc SSE 항상 ≤1 → hub-shell(1)+doc(1)=최대 2연결. 6상한 도달 불가.
-  //     크래시 덤프(EXC_BREAKPOINT, Google Chrome Framework)는 연결 블록이 아니라 렌더러
-  //     불변식 abort 였다. SSE 게이팅은 존재하지 않는 문제를 겨냥 → 재발.
-  //   [실제 원인] alt+w 반복 닫기 → `view.src` 반복 재할당이 구 document 를 같은 frame
-  //     슬롯에서 재사용. doc 페이지에 unload 정리가 없어 detached document·SSE 가 누적 →
-  //     Chrome 렌더러 CHECK/PartitionAlloc abort. Issue223 60ms 디바운스는 동기 재진입만
-  //     코얼레싱 → 느린 반복 닫기의 full 재네비 누수는 미커버였다.
-  //   [수정] 매 네비마다 iframe 노드를 폐기·신규 생성 → 구 document/SSE 완전 teardown,
-  //     detached 누수 사슬 절단 + frame 재사용 CHECK 클래스 제거.
-  function onViewLoad(){
-    try {
-      var d = view.contentDocument;
-      if(d){ d.removeEventListener("keydown", onKeydown); d.addEventListener("keydown", onKeydown); }
-    } catch(_){ /* cross-origin 문서: 접근 불가 → 무시 */ }
-  }
-  function swapView(u){
-    var fresh = document.createElement("iframe");
-    fresh.id = "view";
-    fresh.addEventListener("load", onViewLoad);
-    var old = view;
-    view = fresh;                          // 전역 참조 갱신(이후 navTo·onViewLoad 가 신규 노드 사용)
-    old.replaceWith(fresh);               // 구 iframe DOM 제거 → 구 document 렌더러 frame 폐기
-    fresh.src = u;
-    _curSrc = u;
-  }
-  function navTo(url){
-    _navTarget = url;
-    if(_navTimer) return;                 // 이미 예약됨 → 최종 _navTarget 만 반영
-    _navTimer = setTimeout(function(){
-      _navTimer = null;
-      var u = _navTarget; _navTarget = null;
-      if(u == null) return;
-      try{
-        var abs = new URL(u, location.href).href;
-        var cur = _curSrc ? new URL(_curSrc, location.href).href : null;
-        if(abs === cur) return;           // 멱등 가드: 같은 문서 재로딩 차단(불필요 swap 방지)
-      }catch(_){}
-      swapView(u);
-    }, 60);
-  }
-  function activate(id){
-    var t = tabs.filter(function(x){return x.id===id;})[0]; if(!t) return;
-    activeId = id; navTo(embedUrl(t.view_url)); render();
-  }
-  function closeTab(id){
-    if(id === "home") return;
-    var idx = tabs.findIndex(function(t){return t.id===id;}); if(idx<0) return;
-    tabs.splice(idx,1);
-    if(activeId === id){ activate(tabs[Math.max(0,idx-1)].id); } else { render(); }
-  }
-  // home 제외 전체 닫기 → home 활성화
-  function closeAllTabs(){
-    tabs = tabs.filter(function(t){return t.id==="home";});
-    activate("home");
-  }
-  // focus=true → 명시적 열기(카드 ↗ 클릭·신규 렌더 SSE). 이미 열린 탭이면 그 탭으로
-  //   포커스 전환. focus=false → 백그라운드 폴 폴백(조용히 메타만 갱신, 사용자 시야 방해 금지).
-  function addTab(d, focus){
-    if(!d || !d.view_url) return;
-    // dedup: 문서 식별자(view_url=path 내포) 기준. 폴링 재발견·SSE 중복은 같은 view_url →
-    //   기존 탭 재사용, 서로 다른 문서는 다른 view_url → 새 탭 추가. (이전: sid 기준 →
-    //   같은 세션의 별개 문서가 한 탭으로 replace 되던 버그. 세션당 1탭 정책 폐기.)
-    var ex = tabs.filter(function(t){return t.view_url===d.view_url;})[0];
-    if(ex){
-      // 같은 문서 재발견 — 메타 갱신. 명시적 열기(focus)이고 비활성 탭이면 그 탭으로 전환
-      //   (Issue: 이미 열린 탭 카드 재클릭 시 포커스 미이동 버그 수정). 폴 폴백(focus=false)
-      //   이나 이미 활성 탭이면 reload 없이 render 만(폴 루프 iframe reload 폭주 방지).
-      ex.title = d.title || ex.title; ex.content_type = d.content_type; ex.sid = d.sid || ex.sid;
-      if(focus && ex.id !== activeId){ activate(ex.id); } else { render(); }
-      return;
-    }
-    var id = "t" + Math.random().toString(36).slice(2);
-    tabs.push({id:id, view_url:d.view_url, title:d.title, sid:d.sid, content_type:d.content_type});
-    activate(id);
-  }
-
-  // 탭 닫기 단축키 (R2/R3) — 렌더 탭(content_type response/form/dashboard) 활성 시에만
-  // macOS: Option+letter 는 e.key 가 특수문자(∑ 등)로 바뀜 → 물리 키 e.code 로 비교(레이아웃·Option 무관)
-  function codeOf(key){
-    if(key.length===1 && key>="a" && key<="z") return "Key" + key.toUpperCase();
-    if(key.length===1 && key>="0" && key<="9") return "Digit" + key;
-    if(key==="tab") return "Tab";
-    return "";
-  }
-  function matchShortcut(e){
-    var parts = String(SHORTCUT).toLowerCase().split("+");
-    var key = parts[parts.length-1];
-    var need = {ctrl: parts.indexOf("ctrl")>=0, alt: parts.indexOf("alt")>=0,
-                shift: parts.indexOf("shift")>=0, meta: parts.indexOf("meta")>=0 || parts.indexOf("cmd")>=0};
-    if(!(e.ctrlKey===need.ctrl && e.altKey===need.alt && e.shiftKey===need.shift && e.metaKey===need.meta)) return false;
-    var code = codeOf(key);
-    return code ? e.code===code : e.key.toLowerCase()===key;
-  }
-  // alt+Tab(다음) / alt+shift+Tab(이전) — 모든 탭 순환(content_type 무관).
-  // macOS: option+Tab 은 OS 미점유 → 정상 동작. ⚠️ Windows: Alt+Tab 은 OS 앱 전환기가
-  // 전역 선점 → keydown 이 페이지에 도달 못 함 → 무동작(에러 아님). mac 전용 수용(결정 2026-06-23).
-  function cycleTab(dir){
-    if(tabs.length < 2) return;
-    var i = tabs.findIndex(function(t){return t.id===activeId;}); if(i<0) i=0;
-    activate(tabs[(i + dir + tabs.length) % tabs.length].id);
-  }
-  function onKeydown(e){
-    // Hub(홈 탭)로 이동 — alt+h. fpm 로고(.hub-link) 버튼 단축키.
-    // macOS Option+h 는 e.key 가 특수문자(˙)로 바뀜 → 물리 키 e.code 로 비교.
-    if(e.altKey && !e.ctrlKey && !e.metaKey && !e.shiftKey && e.code==="KeyH"){
-      e.preventDefault(); activate("home"); return;
-    }
-    // 탭 순환 (e.code==="Tab" — Option 무관 물리 키)
-    if(e.altKey && !e.ctrlKey && !e.metaKey && e.code==="Tab"){
-      e.preventDefault(); cycleTab(e.shiftKey ? -1 : 1); return;
-    }
-    // 탭 닫기
-    if(matchShortcut(e)){
-      var a = active();
-      if(a && RENDER_CT[a.content_type]){ e.preventDefault(); closeTab(a.id); }
-    }
-  }
-  window.addEventListener("keydown", onKeydown);
-  // iframe(same-origin) 내부 포커스 시 단축키 수신 — onViewLoad 가 매 swap 마다 재바인딩
-  //   (Issue258: 노드 교체로 이전됨. 정적 초기 iframe 은 첫 activate 의 swapView 로 교체되며
-  //    그때 onViewLoad 가 부착된다).
-
-  // 단일 창 리스 오버레이
-  var overlay = document.getElementById("overlay");
-  var ovmsg = document.getElementById("ovmsg");
-  var ovbtn = document.getElementById("ovbtn");
-  function showOverlay(msg, showBtn){
-    ovmsg.textContent = msg; ovbtn.style.display = showBtn ? "" : "none"; overlay.classList.add("show");
-  }
-  function hideOverlay(){ overlay.classList.remove("show"); }
-  ovbtn.onclick = function(){
-    fetch("/hub-claim", {method:"POST", headers:{"Content-Type":"application/json"}, body:JSON.stringify({cid:cid})})
-      .then(function(r){return r.json();}).then(function(){ hideOverlay(); connect(); })
-      .catch(function(){ ovmsg.textContent = "인계 실패 — hub 서버 미응답"; });
-  };
-
-  // SSE 연결
-  var es = null;
-  function connect(){
-    if(es){ try{es.close();}catch(_){}}
-    es = new EventSource("/hub-events?cid=" + encodeURIComponent(cid));
-    es.addEventListener("granted", function(){ hideOverlay(); });
-    es.addEventListener("denied", function(ev){
-      var d = {}; try{ d = JSON.parse(ev.data||"{}"); }catch(_){}
-      try{es.close();}catch(_){}
-      showOverlay("이 호스트에는 이미 hub 창이 열려 있습니다 (" + (d.age||0) + "초 전 시작).\n기존 창을 닫거나 아래에서 인계하세요.", true);
-    });
-    es.addEventListener("evicted", function(){
-      try{es.close();}catch(_){}
-      showOverlay("다른 창이 이 호스트의 hub 를 인계했습니다. 이 창은 비활성화됩니다.", false);
-    });
-    es.addEventListener("tab-open", function(ev){
-      try{ addTab(JSON.parse(ev.data), true); }catch(_){}   // 신규 렌더 → 포커스
-    });
-    // Issue378: 서버가 "이 쉘은 더 이상 유효 표면이 아니다" 를 통지 → 현재 모드의 URI 로 자기이동.
-    //   Issue377 의 302 는 새 요청에만 걸려 떠 있는 탭을 교정하지 못했다(수동 새로고침 요구).
-    //   replace 로 이동해 무효 표면을 히스토리에 남기지 않는다(뒤로가기 복귀 차단).
-    es.addEventListener("mode-change", function(ev){
-      var d = {}; try{ d = JSON.parse(ev.data||"{}"); }catch(_){}
-      try{es.close();}catch(_){}
-      location.replace(d.dest || "/hub");
-    });
-  }
-
-  // Issue194: iframe(/hub 홈 탭 등) 카드 열기(↗) → 내부 탭. 동일 origin postMessage.
-  window.addEventListener("message", function(ev){
-    var d = ev.data;
-    if(d && d.type === "fpm-open-tab" && d.view_url){
-      addTab({view_url:d.view_url, title:d.title, sid:d.sid, content_type:d.content_type}, true);  // 카드 ↗ 클릭 → 포커스
-    }
-    // Issue216: 문서 헤더의 닫기 버튼(window.close())은 iframe 안에선 no-op →
-    //   serve 시 주입된 close 쉼(CLOSE_SHIM)이 이 메시지를 부모 쉘로 보낸다.
-    //   활성 탭(=메시지를 보낸 iframe)을 닫는다. home 탭은 닫지 않음.
-    if(d && d.type === "fpm-close-tab"){
-      var a = active();
-      if(a && a.id !== "home"){ closeTab(a.id); }
-    }
-    // Issue220: 문서 헤더 🗂 Hub 링크 클릭(HUB_LINK_SHIM) → home 탭 전환 (iframe in-place 네비 대신).
-    if(d && d.type === "fpm-goto-home"){ activate("home"); }
-  });
-
-  // Issue199: 폴링 fallback — SSE 끊김(서버 재시작) 구간에 누락된 신규 렌더 문서를
-  //   레지스트리(/boards)에서 수거. 탭 목록 SOT 를 SSE 단독 → 레지스트리로 보강.
-  //   첫 폴은 baseline(현재 최신 mtime_ts)만 잡고 기존 문서 폭주 방지 → 이후 baseline 초과분만 추가.
-  var pollBaseline = 0, pollInit = false;
-  function ctOf(u){ u = u || ""; return /_b_/.test(u) ? "form" : (/_c_/.test(u) ? "dashboard" : "response"); }
-  function pollDocs(){
-    fetch("/boards?_=" + Date.now(), {cache:"no-store"}).then(function(r){return r.json();}).then(function(j){
-      // Issue378: SSE mode-change 폴백. SSE 가 끊긴 구간(서버 재시작·프록시 타임아웃)에는
-      //   서버 통지가 도달하지 않으므로 폴링에서도 같은 판정을 한다(이중 안전망).
-      if(j && j.render_tab_mode && j.render_tab_mode !== "hub-internal"){ location.replace("/hub"); return; }
-      var docs = (j && j.htm_docs) || [];
-      if(!pollInit){
-        docs.forEach(function(d){ if(d.mtime_ts > pollBaseline) pollBaseline = d.mtime_ts; });
-        pollInit = true; return;
-      }
-      docs.filter(function(d){ return d.view_url && !d.missing && d.mtime_ts > pollBaseline; })
-          .sort(function(a,b){ return a.mtime_ts - b.mtime_ts; })
-          .forEach(function(d){
-            pollBaseline = Math.max(pollBaseline, d.mtime_ts);
-            addTab({view_url:d.view_url, title:d.title, sid:d.sid || "", content_type:ctOf(d.path || d.view_url)}, false);  // 백그라운드 폴 → 포커스 미탈취
-          });
-    }).catch(function(){});
-  }
-
-  activate(activeId);            // 복원된 활성 탭 iframe 로드(+render)
-  connect();
-  pollDocs(); setInterval(pollDocs, 30000);
-})();
-</script>
-</body>
-</html>
-"""
-
-# Issue209: 외부(VSCode 등) 링크 클릭으로 열린 OS 새 탭에 serve 하는 경량 확인 페이지.
-#   살아있는 hub-shell lease 보유자가 있을 때 302 /hub-shell(2번째 쉘 → takeover 오버레이)
-#   대신 이 페이지를 보내고, 문서는 tab-open SSE 로 기존 쉘에 합류시킨다. __TITLE__ 치환.
-HUB_OPENED_HTML = r"""<!DOCTYPE html>
-<html lang="ko">
-<head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>___pm — 기존 hub 창에 열림</title>
-<link rel="icon" href="/fpm-icon.png">
-<style>
-  body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
-    display: flex; min-height: 100vh; margin: 0; align-items: center;
-    justify-content: center; background: #faf9f0; color: #1a1a1a; }
-  .card { max-width: 460px; text-align: center; padding: 2rem; }
-  .card h1 { font-size: 1.2rem; margin: 0 0 0.6rem; }
-  .card p { line-height: 1.6; opacity: 0.85; }
-  .doc { font-weight: 600; }
-  button { margin-top: 1.2rem; font-size: 0.95rem; padding: 0.5rem 1.2rem;
-    border-radius: 8px; border: 1px solid rgba(0,0,0,0.2);
-    background: hsl(60,72%,80%); color: #1a1a1a; cursor: pointer; }
-  button:hover { background: hsl(60,72%,72%); }
-  @media (prefers-color-scheme: dark) {
-    body { background: #1a1a1a; color: #e0e0e0; }
-    button { background: #3a3a28; color: #eee; border-color: #555; }
-    button:hover { background: #4a4a30; }
-  }
-</style>
-</head>
-<body>
-<div class="card">
-  <h1>✅ 기존 hub 창에 열었습니다</h1>
-  <p><span class="doc">__TITLE__</span> 문서를 이미 열려 있는 hub 창에 새 탭으로 추가했습니다.<br>이 탭은 닫아도 됩니다.</p>
-  <button type="button" onclick="window.close()">이 탭 닫기 ✕</button>
-</div>
-</body>
-</html>
-"""
+# Issue209 의 경량 확인 페이지(HUB_OPENED_HTML)·lease 생존 판정(_hub_holder_alive)은 Issue221 funnel 폐지 뒤
+#   호출처 없이 남아 있어 제거했다(Issue783 B9) — 외부 클릭은 클릭한 브라우저에 standalone serve.
 
 # Issue216: hub-shell iframe 안에서 문서 헤더의 닫기 버튼은 window.close() 를 호출하나,
 #   iframe 은 자신이 속한 탭(부모 쉘이 관리)을 닫을 수 없어 no-op 였다(Issue214 ✕ 닫기·
@@ -718,373 +477,12 @@ HUB_LINK_SHIM = (
 )
 
 
-# Issue452: `..ask` 를 a(맥락) 문서 **위 모달**로 얹는 shim. CLOSE_SHIM 계열과 같은 자리
-#   (`_inject_before_body_end`)·같은 방식이고, md 셸에서는 뒤이은 nonce 부여를 그대로 탄다
-#   — 그래서 인라인 이벤트 핸들러 대신 addEventListener 만 쓴다(CSP script-src 는 nonce 전용).
-#   ⚠️ backdrop 을 두지 않는다. 배경 문서는 계속 스크롤·클릭돼야 한다 — 그것이 본 이슈의
-#   요지(맥락이 주, 질문이 종)다. `<dialog>.showModal()` 은 문서를 inert 로 만들어 정반대다.
-ASK_MODAL_CSS = """
-#fpm-ask-modal{position:fixed;right:1.1rem;bottom:1.1rem;z-index:2147483000;
- width:min(560px,calc(100vw - 2.2rem));max-height:min(78vh,860px);
- display:flex;flex-direction:column;background:#fff;color:#24292f;
- border:1px solid #c9b8e0;border-radius:12px;overflow:hidden;
- box-shadow:0 12px 40px rgba(40,20,70,.28);
- font:15px/1.6 -apple-system,system-ui,'Apple SD Gothic Neo',sans-serif;}
-#fpm-ask-modal[hidden]{display:none !important;}
-#fpm-ask-modal .fpm-ask-head{display:flex;align-items:center;gap:.5rem;
- padding:.55rem .5rem .55rem .85rem;background:hsl(273,30%,92%);color:#4a2d6b;
- font-weight:600;border-bottom:1px solid #c9b8e0;}
-#fpm-ask-modal .fpm-ask-title{flex:1;min-width:0;overflow:hidden;
- text-overflow:ellipsis;white-space:nowrap;}
-#fpm-ask-close{border:0;background:transparent;color:#4a2d6b;cursor:pointer;
- font-size:1rem;line-height:1;padding:.25rem .45rem;border-radius:6px;}
-#fpm-ask-close:hover{background:rgba(74,45,107,.12);}
-#fpm-ask-modal .fpm-ask-body{padding:.85rem;overflow:auto;overscroll-behavior:contain;}
-.fpm-ask-body fieldset{border:1px solid #d8d0e4;border-radius:8px;margin:0 0 .8rem;padding:.5rem .8rem;}
-.fpm-ask-body legend{font-weight:600;padding:0 .3rem;}
-.fpm-ask-body label{display:block;padding:.15rem 0;cursor:pointer;}
-.fpm-ask-body input[type=text],.fpm-ask-body textarea{width:100%;box-sizing:border-box;}
-.fpm-ask-body button{font:inherit;padding:.4rem .9rem;margin:.2rem .3rem .2rem 0;
- border:1px solid #b9a7d4;border-radius:6px;background:hsl(273,45%,55%);color:#fff;cursor:pointer;}
-#fpm-ask-reopen{position:fixed;right:1.1rem;bottom:1.1rem;z-index:2147483000;
- border:1px solid #c9b8e0;border-radius:999px;background:hsl(273,45%,55%);color:#fff;
- font:600 14px/1 -apple-system,system-ui,'Apple SD Gothic Neo',sans-serif;
- padding:.7rem 1.1rem;cursor:pointer;box-shadow:0 6px 20px rgba(40,20,70,.3);}
-#fpm-ask-reopen[hidden]{display:none !important;}
-/* Issue455: 질문 접기. 카드 하나가 이미 한 화면에 가까워, 답한 질문이 펼쳐진 채로
-   남으면 다음 질문이 화면 밖으로 밀린다. 접힌 카드는 legend 만 남기고 **고른 답을
-   그 자리에 요약**한다 — 접혀 있어도 무엇을 골랐는지 보여야 한다. */
-.fpm-ask-body legend.fpm-q-tog{cursor:pointer;user-select:none;display:flex;
- align-items:baseline;gap:.35rem;max-width:100%;border-radius:6px;padding:.1rem .3rem;}
-.fpm-ask-body legend.fpm-q-tog:hover{background:rgba(74,45,107,.1);}
-.fpm-q-caret{font-size:.7em;opacity:.6;transition:transform .15s ease;flex:none;}
-fieldset.fpm-q-done .fpm-q-caret{transform:rotate(-90deg);}
-.fpm-q-pick{font-weight:400;font-size:.88em;color:hsl(273,40%,42%);
- overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0;}
-.fpm-q-pick:not(:empty)::before{content:"— ";opacity:.55;}
-fieldset.fpm-q-done > *:not(legend){display:none !important;}
-fieldset.fpm-q-done{padding-bottom:.25rem;}
-@media (prefers-color-scheme:dark){
- #fpm-ask-modal{background:#1c1f26;color:#e6e6e6;border-color:#5a4a70;}
- #fpm-ask-modal .fpm-ask-head{background:#33294a;color:#dcc9f5;border-bottom-color:#5a4a70;}
- #fpm-ask-close{color:#dcc9f5;}
- .fpm-ask-body fieldset{border-color:#4a4258;}
- .fpm-ask-body legend.fpm-q-tog:hover{background:rgba(220,201,245,.14);}
- .fpm-q-pick{color:#c9aef0;}
-}
-"""
+# ASK_MODAL_CSS → hub_page_shell.py (Issue696 U0-a — 상수 모듈로 이동, 아래 import 로 재노출)
 
-# ⚠️ raw string — 본문에 JS 정규식(`\s`)·유니코드 이스케이프(`\u25be`)가 들어 있다.
-#   일반 문자열이면 python 이 먼저 해석해 SyntaxWarning 을 내고, 나중에 오류가 된다.
-ASK_MODAL_JS = r"""
-(function(){
- var m=document.getElementById('fpm-ask-modal');
- var r=document.getElementById('fpm-ask-reopen');
- var c=document.getElementById('fpm-ask-close');
- if(!m||!r||!c)return;
- function show(){m.hidden=false;r.hidden=true;}
- function hide(){m.hidden=true;r.hidden=false;}
- c.addEventListener('click',hide);
- r.addEventListener('click',show);
- document.addEventListener('keydown',function(e){
-  if(e.key==='Escape'&&!m.hidden){e.preventDefault();hide();}
- });
-
- // Issue455: 질문 접기. 폼 HTML 은 Claude 생성이라 class 가 어긋날 수 있어
- //   **legend 를 가진 fieldset** 이면 붙인다(q-card 에 기대지 않는다).
- var sets=[].slice.call(m.querySelectorAll('.fpm-ask-body fieldset')).filter(
-   function(fs){return !!fs.querySelector('legend');});
- var many=sets.length>1;   // 카드가 하나뿐이면 접을 이유가 없다 (자동 접기 안 함)
-
- function optLabel(inp){
-  var lb=inp.closest?inp.closest('label'):null;
-  if(!lb&&inp.id)lb=m.querySelector('label[for="'+inp.id+'"]');
-  if(!lb)return '';
-  var em=lb.querySelector('strong,b');           // 라벨+설명 구조면 라벨만
-  var t=((em?em.textContent:lb.textContent)||'').replace(/\s+/g,' ').trim();
-  return t.length>48?t.slice(0,47)+'\u2026':t;
- }
- function freeform(inp){                          // '기타(직접 입력)' 계열 판정
-  var lb=inp.closest?inp.closest('label'):null;
-  if(lb&&lb.querySelector('input[type=text],textarea'))return true;
-  return /^\s*(기타|other)/i.test(optLabel(inp));
- }
- function summarize(fs,pick){
-  var parts=[].slice.call(fs.querySelectorAll(
-    'input[type=radio]:checked,input[type=checkbox]:checked')).map(optLabel);
-  [].slice.call(fs.querySelectorAll('input[type=text],textarea')).forEach(function(e){
-   var v=(e.value||'').replace(/\s+/g,' ').trim();
-   if(v)parts.push(v.length>48?v.slice(0,47)+'\u2026':v);
-  });
-  pick.textContent=parts.filter(Boolean).join(' \u00b7 ');
- }
-
- sets.forEach(function(fs,idx){
-  var lg=fs.querySelector('legend');
-  var caret=document.createElement('span');
-  caret.className='fpm-q-caret'; caret.textContent='\u25be';
-  var pick=document.createElement('span'); pick.className='fpm-q-pick';
-  lg.classList.add('fpm-q-tog');
-  lg.insertBefore(caret,lg.firstChild);
-  lg.appendChild(pick);
-  lg.addEventListener('click',function(){fs.classList.toggle('fpm-q-done');});
-
-  fs.addEventListener('change',function(e){
-   var t=e.target; if(!t||!t.type)return;
-   summarize(fs,pick);
-   // 자동 접기는 radio 에서만 — checkbox 는 아직 고르는 중이고,
-   // 자유입력을 고른 경우엔 입력이 남아 있다.
-   if(t.type!=='radio'||!many||freeform(t))return;
-   fs.classList.add('fpm-q-done');
-   for(var i=idx+1;i<sets.length;i++){
-    if(!sets[i].classList.contains('fpm-q-done')){
-     if(sets[i].scrollIntoView)sets[i].scrollIntoView({block:'nearest'});
-     break;
-    }
-   }
-  });
-  fs.addEventListener('input',function(){summarize(fs,pick);});
- });
-})();
-"""
+# ASK_MODAL_JS → hub_page_shell.py (Issue696 U0-a — 상수 모듈로 이동, 아래 import 로 재노출)
 
 
-def _ask_modal_snippet(rec: dict) -> bytes:
-    """pending 레코드 → `</body>` 직전에 넣을 모달 조각.
-
-    `form_html` 은 **그대로** 실린다 — b모드 폼 파일 자체와 같은 신뢰 등급(localhost
-    생산자, `POST /ask-register`)이다. 회수 JS 도 그 조각이 들고 오는 기존 폼 템플릿
-    (`fpm-ask-form-template.js` 의 same-origin `{ANSWER_URL}` POST)을 그대로 쓴다 —
-    서버가 새 회수 경로를 만들지 않는다."""
-    title = html.escape((rec.get("title") or "").strip() or "질문에 답하기")
-    return (
-        '<style id="fpm-ask-modal-css">' + ASK_MODAL_CSS + '</style>'
-        '<div id="fpm-ask-modal" role="dialog" aria-label="' + title + '">'
-        '<div class="fpm-ask-head"><span class="fpm-ask-title">\U0001F4AC ' + title + '</span>'
-        '<button type="button" id="fpm-ask-close" title="\uB2EB\uAE30 (Esc)" '
-        'aria-label="\uB2EB\uAE30">\u2715</button></div>'
-        '<div class="fpm-ask-body">' + (rec.get("form_html") or "") + '</div></div>'
-        '<button type="button" id="fpm-ask-reopen" hidden>\U0001F4AC \uB2F5\uBCC0\uD558\uAE30</button>'
-        '<script>' + ASK_MODAL_JS + '</script>'
-    ).encode("utf-8")
-
-
-def _inject_before_body_end(body: bytes, snippet: bytes) -> bytes:
-    """snippet 을 </body> 직전에 삽입(없으면 끝에 append)."""
-    idx = body.lower().rfind(b"</body>")
-    return body[:idx] + snippet + body[idx:] if idx >= 0 else body + snippet
-
-
-# Issue255: /htm-doc·/view 로 serve 되는 문서의 상대 <img src> 는 문서 URL path 가
-#   /htm-doc 고정이라 브라우저가 서버 루트 기준으로 해석해 404. serve 시 상대 src 를
-#   /htm-res?doc=&rel= 절대 URL 로 재작성한다. data:/http(s):/루트(/) src 는 제외.
-# Issue283: `file://` 절대경로 src 는 (a) 브라우저가 http 페이지에서 file: 로드를 차단하고
-#   (b) 상대 rel 로 재작성돼도 404 → `/htm-res?doc=&abs=` 로 별도 재작성($HOME jail).
-_IMG_SRC_RE = re.compile(rb'(<img\b[^>]*?\bsrc=)(["\'])(.*?)\2', re.IGNORECASE | re.DOTALL)
-
-
-def _rewrite_relative_imgs(body: bytes, doc_abs: str, extra_query: str = "") -> bytes:
-    from urllib.parse import quote as _q, unquote as _unq, urlparse as _up
-    doc_q = _q(doc_abs, safe="").encode("ascii")
-    extra = ("&" + extra_query).encode("ascii") if extra_query else b""
-
-    def _sub(m):
-        src = m.group(3)
-        low = src.lower()
-        if (low.startswith((b"data:", b"http:", b"https:", b"//", b"/"))
-                or not src.strip()):
-            return m.group(0)
-        # prj3#Issue684: `<script>` 안 JS 템플릿 리터럴(`<img src="${esc(b.icon_uri)}">`)도
-        #   이 정규식에 걸린다. 그건 URL 이 아니라 **런타임에 채워질 식**이라 재작성하면
-        #   `/htm-res?…&rel=${esc(b0.` 로 식이 잘려 이미지가 깨진다(fbot-map 보드 상세 아이콘 실측).
-        #   이 판정은 여기 한 곳에서 한다 — 호출 페이지마다 우회하면 판정이 갈라진다.
-        if b"${" in src:
-            return m.group(0)
-        # Issue283: `file:///abs/path` src (프로젝트 밖 절대경로 — ex 이미지 생성
-        #   스킬이 ~/Desktop 에 저장한 파일)는 상대 rel 재작성으로 잡히지 않아
-        #   `rel=file%3A%2F%2F%2F…` → 404. abs 모드로 별도 재작성한다.
-        if low.startswith(b"file:"):
-            p = _up(src.decode("utf-8", "replace"))
-            if (p.netloc or "").lower() not in ("", "localhost"):
-                return m.group(0)          # 원격 file://host/… 는 미변경
-            abs_path = _unq(p.path or "")
-            if not abs_path.startswith("/"):
-                return m.group(0)
-            abs_q = _q(abs_path, safe="").encode("ascii")
-            return (m.group(1) + m.group(2)
-                    + b"/htm-res?doc=" + doc_q + b"&abs=" + abs_q + extra
-                    + m.group(2))
-        rel_q = _q(src.decode("utf-8", "replace"), safe="").encode("ascii")
-        return (m.group(1) + m.group(2)
-                + b"/htm-res?doc=" + doc_q + b"&rel=" + rel_q + extra
-                + m.group(2))
-
-    return _IMG_SRC_RE.sub(_sub, body)
-
-
-# Issue244: hub 문서의 mermaid 다이어그램이 "Syntax error in text (mermaid version
-#   11.16.0)" bomb 로 간헐 깨지는 현상. 근본 원인은 문법 오류가 아니라 **런타임 drift**:
-#   페이지가 제각각(esm@11 / umd@10 / umd@11 / esm@10)으로 mermaid 를 로드하고, 특히
-#   비동기 esm(`mermaid.esm.min.mjs`) + `startOnLoad:true` 조합이 iframe(hub-shell·..ask
-#   `<details>` 임베드) reflow 와 경쟁 → 텍스트 미확정 상태로 파싱되어 bomb 발생(standalone
-#   에선 재현 안 되고 iframe 임베드 시 간헐 발생). 서버가 이미 모든 htm-doc 에 shim 을
-#   주입하므로, mermaid 런타임도 서버가 단일 권위로 강제한다: 페이지가 무엇을 썼든
-#   (1) 기존 mermaid <script> 를 제거하고 (2) pinned UMD(동기 로드) + startOnLoad 대신
-#   명시적 mermaid.run() 을 주입 → race 제거. 페이지 저작 실수와 무관하게 결정적 렌더.
-#   graceful degradation(CDN 실패 시 <pre> 원문 노출)은 그대로 유지.
-_MERMAID_SCRIPT_RE = re.compile(
-    rb"<script\b[^>]*>.*?</script>", re.IGNORECASE | re.DOTALL
-)
-# Issue299: 제거 대상은 mermaid **런타임을 싣거나 초기화하는** 스크립트로 한정한다.
-#   종전 판정은 "블록 안에 mermaid 라는 문자열이 있는가"였고, 그 결과 다이어그램과 무관한
-#   페이지 스크립트가 주석에 mermaid 를 언급했다는 이유만으로 통째로 사라졌다. 스크립트가
-#   조용히 증발하므로 콘솔에도 아무 흔적이 없어 원인 추적이 어렵다(실측: Projects_map 의
-#   활성 세션 오버레이가 이 규칙에 먹혀 배지가 하나도 뜨지 않았다).
-#   Issue244 가 막으려던 것은 "페이지가 제각각 로드·초기화하는 mermaid 런타임"이므로,
-#   로드(src/import)·초기화(initialize/run/render/startOnLoad)·전역 접근(window.mermaid)
-#   신호가 있을 때만 지운다.
-_MERMAID_LOADER_RE = re.compile(
-    rb"<script\b[^>]*\bsrc\s*=\s*[\"'][^\"']*mermaid"
-    rb"|mermaid\s*\.\s*(?:initialize|run|render|mermaidAPI)"
-    rb"|window\s*\.\s*mermaid"
-    rb"|\bimport\b[^;]{0,200}?[\"'][^\"']*mermaid"
-    rb"|startOnLoad",
-    re.IGNORECASE,
-)
-# pinned UMD(동기) + hubMermaid.run() — startOnLoad race 없는 결정적 렌더.
-# Issue569: CDN URL·렌더 JS 는 md_shell 이 단일 출처다(`CDN_MERMAID`·`MERMAID_JS`). 종전엔
-#   여기와 md_shell 이 각자 `mermaid@11` URL·luminance 판정·`mermaid.run()` 을 들고 있어
-#   md 셸 쪽만 고쳐도 htm 경로는 옛 계약에 남았다. 파싱 선검사·라벨 보정·원문 폴백은
-#   MERMAID_JS 가 책임진다.
-MERMAID_RUNTIME = (
-    # Issue302: 다이어그램은 `<pre class="mermaid">` 로 저작되므로 페이지의 코드블록 스타일
-    #   (`pre { background:#2d2d2d }`)을 그대로 상속한다. mermaid 가 그리는 SVG 는 배경이
-    #   투명하므로 검은 코드블록 배경이 그대로 비쳐, theme 이 neutral(밝음)로 정상 선택돼도
-    #   화면에는 밝은 노드 + 검은 캔버스라는 mismatch 가 남았다(Issue245 의 luminance 판정은
-    #   `document.body` 만 보므로 `<pre>` 자체 배경은 사정권 밖). 런타임이 컨테이너 배경까지
-    #   같은 자리에서 책임져 저작 실수와 무관하게 페이지와 일치시킨다.
-    b"<style>pre.mermaid,.mermaid{background:transparent;color:inherit;padding:0;}</style>"
-    + b'<script src="' + md_shell.CDN_MERMAID.encode("utf-8") + b'"></script>'
-    # Issue245 luminance 테마 판정도 MERMAID_JS 안에 있다(darkBg)
-    + b"<script>" + md_shell.MERMAID_JS.encode("utf-8")
-    + b"(function(){function go(){window.hubMermaid.run();}"
-    b"if(document.readyState==='loading'){document.addEventListener('DOMContentLoaded',go);}"
-    b"else{go();}})();</script>"
-)
-
-
-# Issue256: a모드 htm 이 mermaid 를 `<div class="mermaid-box"><pre><code>flowchart…`
-#   (코드펜스 산출물)로 저작하면 `class="mermaid"` 게이트를 통과 못 해 런타임이 주입되지
-#   않고 소스 평문으로 노출됨. Issue244 철학(서버가 단일 권위로 결정적 렌더)을 연장하여,
-#   저작 실수와 무관하게 서버가 코드펜스 mermaid 를 `<pre class="mermaid">` 로 재작성한다.
-#   첫 유의미 라인이 mermaid 다이어그램 키워드일 때만 변환(non-mermaid 코드블록 false-positive 억제).
-_MERMAID_KEYWORDS = (
-    "sequenceDiagram", "classDiagram", "stateDiagram-v2", "stateDiagram",
-    "erDiagram", "flowchart", "graph", "journey", "gantt", "pie",
-    "gitGraph", "mindmap", "timeline", "quadrantChart", "requirementDiagram",
-    "C4Context", "sankey-beta", "xychart-beta", "block-beta",
-)
-_CODEBLOCK_RE = re.compile(
-    rb"<pre\b[^>]*>\s*<code\b[^>]*>(.*?)</code>\s*</pre>",
-    re.IGNORECASE | re.DOTALL,
-)
-
-
-def _looks_like_mermaid(inner_text: str) -> bool:
-    for line in inner_text.splitlines():
-        t = line.strip()
-        if not t or t.startswith("%%"):  # 공백·directive/comment 스킵
-            continue
-        first = t.split(None, 1)[0]
-        return any(first == k or first.startswith(k) for k in _MERMAID_KEYWORDS)
-    return False
-
-
-def _rewrite_mermaid_codeblocks(body: bytes) -> bytes:
-    r"""`<pre><code>` 로 저작된 mermaid 코드펜스를 `<pre class="mermaid">` 로 재작성.
-    엔티티(`&gt;`·`&lt;`)는 유지 — 브라우저 textContent 가 `-->`·`<` 로 자동 복원해
-    mermaid.run() 이 올바로 파싱함. 단 라벨 줄바꿈 의도의 리터럴 `\n` 은 `&lt;br/&gt;`
-    (textContent = `<br/>`)로 치환해 노드 라벨이 줄바꿈되게 한다."""
-    import html as _html
-
-    def _sub(m):
-        inner = m.group(1)
-        text = _html.unescape(inner.decode("utf-8", "replace"))
-        if not _looks_like_mermaid(text):
-            return m.group(0)
-        rewritten = inner.replace(rb"\n", b"&lt;br/&gt;")
-        return b'<pre class="mermaid">' + rewritten + b"</pre>"
-
-    return _CODEBLOCK_RE.sub(_sub, body)
-
-
-def _normalize_mermaid_runtime(body: bytes) -> bytes:
-    """페이지 저작 mermaid <script>(esm/umd·버전 제각각)를 제거하고 서버 표준
-    pinned UMD 런타임으로 치환. 코드펜스 저작(`<pre><code>`)은 먼저 `class="mermaid"`
-    로 재작성(Issue256) 후 처리. `class="mermaid"` 블록이 있을 때만 런타임 주입."""
-    body = _rewrite_mermaid_codeblocks(body)
-    if b'class="mermaid"' not in body:
-        return body
-
-    def _drop(m):
-        return b"" if _MERMAID_LOADER_RE.search(m.group(0)) else m.group(0)
-
-    body = _MERMAID_SCRIPT_RE.sub(_drop, body)
-    return _inject_before_body_end(body, MERMAID_RUNTIME)
-
-
-# Issue: a모드(`..show`) htm 은 Claude 가 매 렌더 `<style>` 전체를 손으로 재작성하므로
-#   canonical 헤더 CSS(`header { position:sticky; background:hsl(238,45%,80%) … }`)를
-#   일관되게 재현하지 못한다(관측: 5개 중 3개가 `header{}` 규칙 누락 → `<header>` 가
-#   무스타일 body flow 로 흘러 보라 바·중앙 제목·버튼 chip 이 사라짐). Issue244(mermaid)
-#   와 동일 철학으로 서버가 단일 권위로 강제한다: `<header>` 엘리먼트는 있는데 그것을
-#   스타일하는 `header{` 규칙이 없으면 canonical 헤더 CSS 를 `<head>` 에 주입한다.
-#   (이미 `header{` 규칙이 있으면 저작본을 존중하고 no-op.)
-# Issue616_6: 표시 계층 경로 축약 — 사용자 홈 절대경로(`/Users/<이름>/…`)가 화면에 그대로 나가면
-#   사용자 이름이 제품 표면에 노출된다. 표시 문자열에서만 `~` 로 줄인다(링크·기능이 쓰는 값은 건드리지 않는다).
-def _tilde_home(text):
-    """문자열 속 홈 디렉토리 접두를 `~` 로. 형제 접두(`/Users/xx` vs `/Users/xxy`)는 경계로 거른다."""
-    if not isinstance(text, str) or not text:
-        return text
-    home = os.path.expanduser("~").rstrip("/")
-    if not home or home == "/":
-        return text
-    return re.sub(re.escape(home) + r"(?![\w.-])", "~", text)
-
-
-_HTML_RAW_BLOCK_RE = re.compile(rb"(<script\b.*?</script>|<style\b.*?</style>)", re.IGNORECASE | re.DOTALL)
-_HTML_TEXT_NODE_RE = re.compile(rb">([^<>]+)<")
-
-
-def _tilde_home_html(body: bytes) -> bytes:
-    """HTML 의 **보이는 텍스트 노드**만 홈 경로를 `~` 로. 속성(href·title·data-*)과 script·style 은 보존 —
-    링크·복사·에디터 열기가 실제 경로를 쓰기 때문이다."""
-    home = os.path.expanduser("~").rstrip("/").encode("utf-8")
-    if not home or home == b"/" or home not in body:
-        return body
-    pat = re.compile(re.escape(home) + rb"(?![\w.-])")
-    out = []
-    for part in _HTML_RAW_BLOCK_RE.split(body):
-        if part[:7].lower() == b"<script" or part[:6].lower() == b"<style":
-            out.append(part)
-        else:
-            out.append(_HTML_TEXT_NODE_RE.sub(lambda m: b">" + pat.sub(b"~", m.group(1)) + b"<", part))
-    return b"".join(out)
-
-
-# Issue616_9: 초기 로드 무게 — /hub 228KB·/boards 712KB 는 거의 텍스트라 gzip 으로 1/4~1/5 이다.
-#   1KB 미만은 압축 이득이 헤더 비용보다 작아 그대로 둔다. 클라이언트가 gzip 을 받는다고 밝힌 경우만.
-_GZIP_MIN_BYTES = 1024
-
-
-def _maybe_gzip(body: bytes, accept_encoding: str):
-    """(본문, Content-Encoding|None). Accept-Encoding 에 gzip 이 있고 본문이 충분히 클 때만 압축."""
-    import gzip as _gz
-    if len(body) < _GZIP_MIN_BYTES:
-        return body, None
-    if not re.search(r"(^|[\s,])gzip(\s*;\s*q=(?!0(\.0*)?\b)[0-9.]+)?\s*(,|$)", accept_encoding or "", re.IGNORECASE):
-        return body, None
-    return _gz.compress(body, compresslevel=5), "gzip"
+# Issue698 U1: _ask_modal_snippet~_maybe_gzip(모달 조각·본문 재작성·mermaid 런타임·홈 경로 축약·gzip)는 html_text.py 로 이동(상단 재노출)
 
 
 # Issue616_5: 핀봇 카드 본문 — 사람용 한 줄. prj3#Issue1011 이 배분 payload 에 `summary` 를 기록하면 그것을 우선,
@@ -1100,129 +498,10 @@ def _fbot_task_line(text, summary=None) -> str:
     return t
 
 
-_HEADER_EL_RE = re.compile(rb"<header\b", re.IGNORECASE)
-_HEADER_CSS_RE = re.compile(rb"header\s*\{", re.IGNORECASE)
-HUB_HEADER_CSS = (
-    b'<style id="hub-header-normalized">'
-    b"header { position: sticky; top: 0; z-index: 100; display: flex; align-items: center;"
-    b"  justify-content: space-between; gap: 1rem; flex-wrap: wrap; padding: 0.9rem 1.4rem;"
-    b"  margin-inline: calc(50% - 50vw); background: hsl(238,45%,80%); color: #1a1a1a; }"
-    b"header > .hub-link { flex: 0 0 auto; }"
-    b"header h1 { margin: 0; font-size: 1.15rem; flex: 1 1 auto; min-width: 0; text-align: center; }"
-    b"header .header-actions { display: flex; align-items: center; gap: 0.5rem; flex: 0 0 auto; }"
-    b"header .proj-badge, header .sess-link, header .hub-link, header button {"
-    b"  display: inline-flex; align-items: center; line-height: 1; color: #1a1a1a;"
-    b"  text-decoration: none; cursor: pointer; white-space: nowrap; background: rgba(0,0,0,0.08);"
-    b"  border: 1px solid rgba(0,0,0,0.15); padding: 0.2rem 0.6rem; border-radius: 6px; font-size: 0.85rem; }"
-    b"header .hub-nav { display: flex; align-items: center; gap: 0.3rem; flex: 0 0 auto; flex-wrap: wrap; }"
-    b"header .hub-nav a { display: inline-flex; align-items: center; line-height: 1; color: #1a1a1a;"
-    b"  text-decoration: none; white-space: nowrap; background: rgba(0,0,0,0.05);"
-    b"  border: 1px solid rgba(0,0,0,0.12); padding: 0.2rem 0.55rem; border-radius: 6px; font-size: 0.8rem; }"
-    b"header .hub-nav a:hover { background: rgba(0,0,0,0.16); text-decoration: underline; }"
-    b"header .hub-nav a[aria-current=page] { background: rgba(0,0,0,0.18); font-weight: 600; }"
-    b"header .copy-link, header .close-btn { justify-content: center; padding: 0.2rem 0.5rem; }"
-    b"header .close-btn { margin-left: 0.6rem; }"
-    b"header .close-btn:hover { background: rgba(200,0,0,0.18); }"
-    b"header .proj-badge:hover, header .sess-link:hover, header .hub-link:hover, header button:hover {"
-    b"  background: rgba(0,0,0,0.16); text-decoration: underline; }"
-    b"</style>"
-)
+# Issue698 U1: _HEADER_*_RE·HUB_HEADER_CSS·HUB_BODY_CSS·_normalize_hub_*_css·_H1_RE·_synthesize_hub_header 는 html_text.py 로 이동(상단 재노출)
 
 
-# 본문 폭·표 정규화 (Issue: 문서 body max-width 중앙정렬로 헤더(full-bleed)와 폭 불일치 +
-#   표 셀 넘침 잘림). 저작본 body{max-width} 를 무시하고 창 전체 폭 사용 + 표/코드/이미지가
-#   컨테이너를 넘지 않게 강제. 항상 주입(header CSS 와 달리 저작본 유무 무관), <body> 직전에
-#   넣어 <head> 저작 스타일보다 뒤 → 동일 특이도 tie 를 이기고 !important 로 확실히 override.
-HUB_BODY_CSS = (
-    b'<style id="hub-body-normalized">'
-    b"body { max-width: none !important; margin: 0 !important;"
-    b"  padding: 0 1.4rem 3rem !important; box-sizing: border-box; }"
-    b"table { width: 100% !important; table-layout: auto; }"
-    b"th, td { overflow-wrap: anywhere; word-break: break-word; }"
-    b"pre, code { max-width: 100%; overflow-x: auto; }"
-    b"img { max-width: 100%; height: auto; }"
-    b"</style>"
-)
-
-
-def _normalize_hub_body_css(body: bytes) -> bytes:
-    """저작 문서의 body max-width 중앙정렬을 무력화하고 창 전체 폭으로 렌더,
-    표·코드·이미지가 뷰포트를 넘지 않게 강제(셀 텍스트는 wrap). 항상 주입."""
-    return _inject_before_body_end(body, HUB_BODY_CSS)
-
-
-def _normalize_hub_header_css(body: bytes) -> bytes:
-    """`<header>` 엘리먼트가 있는데 그것을 스타일하는 `header{` CSS 규칙이 없으면
-    canonical 헤더 CSS 를 `<head>` 에 주입(없으면 <body> 직전, 그것도 없으면 prepend).
-    이미 `header{` 규칙이 있으면 저작본 존중 no-op."""
-    if not _HEADER_EL_RE.search(body):
-        return body
-    if _HEADER_CSS_RE.search(body):
-        return body
-    low = body.lower()
-    idx = low.rfind(b"</head>")
-    if idx < 0:
-        idx = low.find(b"<body")
-    if idx < 0:
-        return HUB_HEADER_CSS + body
-    return body[:idx] + HUB_HEADER_CSS + body[idx:]
-
-
-# 구 builder 산출 issue-map/projects-map 은 `<header>` 없이 `<h1>` 바만 방출했다(신 builder,
-#   prj3 Issue320 부터 canonical <header> 방출). 이미 생성된 stale 맵은 재생성 전까지 헤더
-#   아이콘이 없으므로, serve 시점에 첫 `<h1>` 을 canonical <header>(🗂hub-link + 📁proj-badge +
-#   ✕close)로 승격한다. 🔗 복사 버튼은 COPY_LINK_SHIM, header CSS 는 _normalize_hub_header_css
-#   가 후속으로 채운다. 이미 `<header>` 가 있으면(신 builder·authored) no-op.
-_H1_RE = re.compile(rb"<h1\b[^>]*>(.*?)</h1>", re.IGNORECASE | re.DOTALL)
-
-
-def _synthesize_hub_header(body: bytes, proj_cwd: str, proj_label: str) -> bytes:
-    """헤더 없는 builder 맵(issue-map/projects-map)에 canonical <header> 합성 주입.
-    첫 <h1> 을 헤더로 승격. proj_cwd 는 📁 proj-badge 의 /open-project 대상."""
-    if _HEADER_EL_RE.search(body):
-        return body
-    m = _H1_RE.search(body)
-    if not m:
-        return body
-    label = html.escape(proj_label)
-    cwd_esc = html.escape(proj_cwd)
-    onclick = (
-        "event.preventDefault();fetch('/open-project',{method:'POST',"
-        "headers:{'Content-Type':'application/json'},"
-        "body:JSON.stringify({cwd:'" + cwd_esc + "'})})"
-        ".then(function(r){return r.json();}).then(function(j){if(j&&j.error)"
-        "alert('VSCode 열기 실패: '+j.error);})"
-        ".catch(function(){alert('hub 서버 미응답 — VSCode 열기 실패');});"
-    )
-    pre = (
-        '<header>\n'
-        '  <a class="hub-link" href="/hub" target="fpm-hub" '
-        'title="통합 모니터링 Hub">'
-        '<img src="/fpm-icon.png" alt="Hub" '
-        'style="height:1.2em;vertical-align:-0.25em;"></a>\n'
-        '  <h1>'
-    ).encode("utf-8")
-    post = (
-        '</h1>\n'
-        '  <nav class="header-actions">\n'
-        '    <a class="proj-badge" href="#" '
-        'title="클릭 → VSCode 로 ' + label + ' 열기" '
-        'onclick="' + onclick + '">\U0001F4C1 ' + label + '</a>\n'
-        '    <button type="button" class="close-btn" '
-        'title="이 문서 탭 닫기" '
-        'onclick="window.close()">✕</button>\n'
-        '  </nav>\n'
-        '</header>'
-    ).encode("utf-8")
-    return body[:m.start()] + pre + m.group(1) + post + body[m.end():]
-
-
-pids_lock = threading.Lock()
-pids = {}  # cwd_hash -> set[int]  (Issue16: stop 제어 대상으로 등록된 runner PIDs)
-
-# Issue17 Phase 1: 세션 상태 모델
-sessions_lock = threading.Lock()
-sessions = {}  # (cwd_hash, sid) -> {mode, content_type, content, capabilities, created, updated}
+# pids·sessions(+락) — Issue698 C0: hub_core 로 이동(상단 재노출). Issue16 pids: cwd_hash -> set[int] / Issue17 sessions: (cwd_hash, sid) -> {...}
 
 # Issue29 Phase 6: ephemeral preview entries (sessions table 미반영, SSE 미전파)
 preview_lock = threading.Lock()
@@ -1235,7 +514,7 @@ start_ts = time.time()
 # 다른 프로젝트 디렉토리를 주기적으로 스캔하지 않고, 생산자(htm 스킬·dashboard runner)가
 # /register-doc 로 등록한 파일 목록(data/hub/*.json)만 hub 에 노출한다.
 # REPO_ROOT = server.py(.../services/hub/) → ___pm 루트 (dirname 3회)
-REPO_ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+REPO_ROOT = HUB_REPO_ROOT  # Issue699: 단일 출처 hub_core.HUB_REPO_ROOT(같은 식 — hub 디렉토리 3단계 위). 분리 모듈의 import 시점 경로 상수도 같은 값에서 유도
 
 
 def _registered_project_entries() -> list:
@@ -1314,98 +593,71 @@ def _project_doc_root(abs_path: str) -> str:
     return best
 
 
-def _platform_key() -> str:
-    """플랫폼 정규화 1단어 — Darwin | Windows | Linux (Issue466).
-
-    `platform.system()` 원문은 분기에 쓰기 나쁘다 — Windows 는 실행 셸에 따라
-    `Windows` / `MINGW64_NT-…` / `MSYS_NT-…` / `CYGWIN_NT-…` 로 제각각이다.
-    셸쪽 `_fpm_platform`(sh/fpm_function.sh)과 같은 취지의 단일 판정 지점.
-    """
-    sysname = platform.system()
-    if sysname == "Darwin":
-        return "Darwin"
-    if sysname == "Windows" or sysname.startswith(("MINGW", "MSYS", "CYGWIN")):
-        return "Windows"
-    return "Linux"                       # Linux·WSL·기타 POSIX
+# Issue721: md 링크 대상 추출 — 인라인 `](dest)`·`](<dest>)` 와 참조 정의 `[id]: dest`.
+#   놓쳐도 안전하다(그 링크는 클라에서 vscode://file 로 떨어질 뿐) — 정밀 파서가 아니라 후보 수집기.
+_MD_LINK_DEST_RE = re.compile(r"\]\(\s*(?:<([^>\n]+)>|([^)\s]+))|^[ ]{0,3}\[[^\]\n]+\]:[ \t]*<?([^\s>]+)", re.M)
+_MD_OPEN_MAX = 200
 
 
-def _open_cmd(target: str, editor: str | None = None) -> list:
-    """플랫폼별 '열기' 명령 조립 (Issue432 · 에디터 지정 3축화 Issue466).
-
-    종전엔 `["open", …]` 를 7곳에서 직접 썼고 **플랫폼 분기가 없었다.**
-    `open` 은 macOS 전용이라 Linux·Windows 에서 그대로 깨진다 — fg1(Linux)에서
-    드러나지 않은 이유는 헤드리스라 "열기" 를 쓸 일이 없었을 뿐이다.
-    cdf(Issue340)가 셸 함수 쪽은 고쳤으나 이 서버는 손대지 않은 채였다.
-
-    `editor` 미지정 = **기본 연결 프로그램**으로 열기
-      macOS `open` / Linux `xdg-open` / Windows `cmd /c start "" …`
-
-    `editor` 지정(vscode|zed) = **그 에디터로 열기** (Issue466)
-      · macOS — `open -a "<앱 표시 이름>"`. 표시 이름 계약은 `_editor_app_name()` 소유
-      · 그 외 — "앱 표시 이름" 개념 자체가 없다. **실행 파일을 직접 호출**한다
-                (`_editor_bin()` — 셸 `_fpm_editor_bin` 과 같은 해석 순서)
-      · Windows 의 `code.cmd` 등 배치 런처는 CreateProcess 가 직접 못 띄우므로
-        `cmd /c` 를 앞에 붙인다
-
-    ⚠️ 종전 인자는 `app`(macOS 표시 이름)이었다. 표시 이름은 macOS 밖에서 의미가
-    없어 비-macOS 가 통째로 무시할 수밖에 없었던 것이 Issue466 의 원인 — 그래서
-    계약을 **에디터 식별자**로 바꿨다. 표시 이름 해석은 이 안에서만 일어난다.
-    """
-    plat = _platform_key()
-    if plat == "Darwin":
-        app = _editor_app_name(editor) if editor else None
-        return ["open"] + (["-a", app] if app else []) + [target]
-    if editor:
-        binp = _editor_bin(editor)
-        if binp:
-            if plat == "Windows" and binp.lower().endswith((".cmd", ".bat")):
-                # `.cmd`/`.bat` 은 CreateProcess 가 직접 실행하지 못한다(cmd 해석 필요).
-                return ["cmd", "/c", binp, target]
-            return [binp, target]
-        # 조용한 무시 금지 — 왜 기본 연결로 떨어졌는지 남긴다.
-        log(f"[open] 에디터 지정 폴백({plat}) — '{editor}' 실행 파일 미탐지. "
-            f"data/editor.yml 의 bin_{editor} 에 절대경로를 지정하면 해소됨: {target}")
-    if plat == "Windows":
-        # `start` 는 cmd 내장이라 셸을 거쳐야 한다. 첫 "" 는 창 제목 자리(필수).
-        return ["cmd", "/c", "start", "", target]
-    return ["xdg-open", target]          # Linux·기타 POSIX
+def _vscode_file_uri(target: str, line: str = "") -> str:
+    """Issue770: `vscode://file<abs>[:줄]` — POSIX 절대경로는 이미 `/` 로 시작해 그대로 붙는다.
+    Windows 네이티브 경로(`C:\\x\\a.ts`)는 `vscode://file/C:/x/a.ts` 형태여야 한다(`/` 구분 + 앞 슬래시)."""
+    p = target.replace("\\", "/") if os.sep == "\\" else target
+    if not p.startswith("/"):
+        p = "/" + p
+    return "vscode://file" + p + (":" + line if line else "")
 
 
-def _open_target(target: str, editor: str | None = None, what: str = "") -> None:
-    """열기 실행 + 실패를 삼키지 않는다."""
-    try:
-        subprocess.Popen(_open_cmd(target, editor),
-                         stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-    except (OSError, subprocess.SubprocessError) as e:
-        log(f"[open] 실패({_platform_key()}): {what or target} — {e}")
+def _md_openable_targets(md_text: str, doc_abs: str) -> list:
+    """Issue721: md 의 로컬 `.md` 링크 중 `/md-doc` 가 **실제로 열어 주는** 절대경로 목록.
+
+    클라(md_shell `localHref`)는 서버 판정을 모른다 — 링크마다 `/md-doc` 로 보냈다가 403 이 나면 안 되고,
+    `_project_doc_root` 판정을 JS 로 복제하면 갈린다. 그래서 판정은 여기(서버 한 곳)서 하고 결과만 싣는다.
+    경로 계산은 클라와 같은 규칙(상대 → 문서 폴더 기준 · `~/` → 홈 · `file://[localhost]/` → 절대,
+    `?`·`#` 제거, 퍼센트 디코드, `..` 정규화 — realpath 아님)이라 클라가 만든 문자열과 그대로 맞는다."""
+    home = os.path.expanduser("~").rstrip(os.sep)
+    with registry_lock:
+        reg = load_registry(HTM_REGISTRY)
+    reg_paths = {os.path.realpath(e.get("path")) for e in reg if e.get("path")}
+    out, seen = [], set()
+    doc_dir = os.path.dirname(doc_abs) if doc_abs else ""
+    for m in _MD_LINK_DEST_RE.finditer(md_text or ""):
+        href = m.group(1) or m.group(2) or m.group(3) or ""
+        path = re.split(r"[?#]", href, maxsplit=1)[0]
+        low = path.lower()
+        fm = re.match(r"file://(?:localhost)?(/.*)$", path, re.I)
+        if fm:
+            cand = unquote(fm.group(1))
+        elif path.startswith("~/"):
+            cand = home + unquote(path[1:])
+        elif not path or re.match(r"[a-z][a-z0-9+.\-]*:", low) or path[0] in "/#?" or not doc_dir:
+            continue
+        else:
+            cand = doc_dir + "/" + unquote(path)
+        parts = []
+        for seg in cand.split("/"):
+            if not seg or seg == ".":
+                continue
+            if seg == "..":
+                if parts:
+                    parts.pop()
+                continue
+            parts.append(seg)
+        cand = "/" + "/".join(parts)
+        if not cand.lower().endswith(".md") or cand in seen:
+            continue
+        seen.add(cand)
+        if os.path.realpath(cand) in reg_paths or _project_doc_root(cand):
+            out.append(cand)
+        if len(seen) >= _MD_OPEN_MAX:
+            break
+    return out
 
 
-def _open_editor_then_uri(workspace: str, editor: str, uri: str,
-                          delay: float = 0.4) -> None:
-    """워크스페이스 창을 먼저 보장·전면화한 뒤(delay 초) URI 로 탭을 포커스 (Issue466).
-
-    종전엔 `bash -c 'open -a <앱> <cwd>; sleep 0.4; open <uri>'` 셸 문자열이었다 —
-    `open` 이 macOS 전용인 데다 `bash` 존재까지 전제해 **2중으로 macOS 전용**이었다.
-    두 단계를 각각 `_open_cmd()` 로 조립하고 순서만 지연 스레드가 지킨다(셸 의존 0).
-
-    첫 spawn 은 **동기**로 낸다 — 호출부가 예외를 500 으로 변환하는 계약을 유지하기
-    위함. 지연 후 URI 는 배경 스레드가 내고 실패는 로그로 남긴다.
-    """
-    subprocess.Popen(_open_cmd(workspace, editor),
-                     stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-
-    def _later():
-        time.sleep(delay)
-        try:
-            subprocess.Popen(_open_cmd(uri),
-                             stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-        except (OSError, subprocess.SubprocessError) as e:
-            log(f"[open] URI 열기 실패({_platform_key()}): {uri} — {e}")
-
-    threading.Thread(target=_later, daemon=True, name="open-editor-uri").start()
+# Issue699 U4: 플랫폼별 열기 명령(`_platform_key`·`_open_cmd`·`_open_target`·`_open_editor_then_uri`)은 open_handlers.py 로 이동(상단 `from open_handlers import …` 재노출).
 
 
-DATA_HUB_DIR = os.path.join(REPO_ROOT, "data", "hub")
+DATA_HUB_DIR = hub_data_dir()  # Issue714 — 격리(FPM_TMP_ROOT)면 그 아래, 운영은 <repo>/data/hub
 # Issue255: /htm-res 로 serve 허용하는 이미지 확장자 화이트리스트
 _HTM_RES_EXTS = {".png", ".jpg", ".jpeg", ".webp", ".gif", ".svg"}
 
@@ -1433,86 +685,14 @@ LIVE_DISMISS_TTL = 120.0
 #   a 문서를 serve 할 때 `?ask=<id>` 로 조회해 **모달로 얹는다**.
 #   ⚠️ a 문서 파일은 재작성하지 않는다 — registry·mtime·아카이브(htm-lifecycle-design)
 #   가 흔들린다. 주입은 serve 시점 한정.
-ASK_PENDING = os.path.join(DATA_HUB_DIR, "ask-pending.json")
-ASK_PENDING_TTL = 86400.0        # 24h — 저장소 위생용(표시 판정 아님)
-ASK_PENDING_MAX = 50             # 레코드 상한 (form_html 을 통째로 안는다)
-ASK_FORM_HTML_MAX = 512 * 1024   # 조각 1건 크기 상한
-registry_lock = threading.Lock()
-
-
-def load_registry(path: str) -> list:
-    """data/hub/*.json 레지스트리 로드. 파일 부재·JSON 파손 시 빈 리스트 반환."""
-    try:
-        with open(path, encoding="utf-8") as f:
-            data = json.load(f)
-        return data if isinstance(data, list) else []
-    except (OSError, ValueError):
-        return []
-
-
-def save_registry(path: str, entries: list) -> None:
-    """레지스트리 원자적 저장 (tmp 파일 → os.replace). data/hub/ 부재 시 생성."""
-    os.makedirs(os.path.dirname(path), exist_ok=True)
-    tmp = path + ".tmp"
-    with open(tmp, "w", encoding="utf-8") as f:
-        json.dump(entries, f, ensure_ascii=False, indent=2)
-    os.replace(tmp, path)
+# ASK_PENDING·ASK_PENDING_TTL·ASK_PENDING_MAX·ASK_FORM_HTML_MAX → ask.py (Issue701 U7 — 값 상수는 ask 소유, 아래 `__getattr__` 가 읽기 호환)
+# registry_lock·load_registry·save_registry → hub_core.py (Issue701 U7 — 코어 레지스트리 API, 상단 import 로 재노출)
 
 
 # ── Issue452: ask-pending 저장소 접근 (load/save_registry 재사용 — 같은 data/hub json) ──
 
-def _ask_pending_gc(entries: list) -> list:
-    """TTL·상한 초과 레코드 제거. **저장소 위생만** 하고 표시 여부는 판정하지 않는다.
-
-    표시 TTL 을 두지 않는 이유: b모드 폼 파일은 10분 polling 이 끝나도 열려 있고
-    JSON paste-back 으로 회수된다(`fpm-ask-form-template.js`). 모달만 먼저 사라지면
-    같은 질문의 회수 수단이 표면마다 갈린다."""
-    now = time.time()
-    alive = [e for e in entries
-             if isinstance(e, dict) and e.get("id")
-             and now - float(e.get("created") or 0) <= ASK_PENDING_TTL]
-    alive.sort(key=lambda e: float(e.get("created") or 0))
-    return alive[-ASK_PENDING_MAX:]
-
-
-def _ask_pending_find(ask_id: str, abs_path: str):
-    """`?ask=<id>` → pending 레코드. **문서가 맞을 때만** 반환(없으면 None → 평범한 serve).
-
-    id 를 다른 문서 URL 에 붙여도 맥락이 어긋난 모달이 뜨지 않도록 doc_path 를 대조한다.
-    아카이브 이동 self-heal(Issue289)로 경로가 갈릴 수 있어 basename 을 2차 기준에 둔다."""
-    if not ask_id:
-        return None
-    with registry_lock:
-        entries = _ask_pending_gc(load_registry(ASK_PENDING))
-    want = os.path.realpath(abs_path)
-    for e in entries:
-        if e.get("id") != ask_id:
-            continue
-        doc = os.path.realpath(e.get("doc_path") or "")
-        if doc == want or os.path.basename(doc) == os.path.basename(want):
-            return e
-        return None
-    return None
-
-
-def _ask_pending_drop(cwd: str, sid: str = "") -> int:
-    """응답 회수 성공분 소멸. `POST /answer` 가 유일 호출자 — 새 회수 경로를 만들지 않는다.
-
-    매칭 축은 `_handle_answer` 의 answered 마킹과 같다(cwd). 양쪽에 sid 가 다 있으면
-    sid 까지 일치해야 지운다 — 다른 세션의 질문을 대신 소멸시키지 않도록."""
-    with registry_lock:
-        raw = load_registry(ASK_PENDING)
-        entries = _ask_pending_gc(raw)
-        kept = []
-        for e in entries:
-            esid = e.get("sid") or ""
-            if (e.get("cwd") or "") == cwd and (not esid or not sid or esid == sid):
-                continue
-            kept.append(e)
-        dropped = len(entries) - len(kept)
-        if dropped or len(entries) != len(raw):
-            save_registry(ASK_PENDING, kept)
-    return dropped
+# Issue701 U7: ask-pending 저장소 접근(`_ask_pending_gc`·`_ask_pending_find`·`_ask_pending_drop`)은 ask.py 로 이동(상단 `from ask import …` 재노출).
+#   ASK_PENDING 등 값 상수는 ask 소유 — server 에서는 `__getattr__` 가 읽기 호환(패치는 `ask.ASK_PENDING`).
 
 
 def _htm_entry_mtime(e: dict) -> float:
@@ -1782,31 +962,8 @@ def doc_cache_put(path: str, mtime_ts: float, data) -> None:
         _doc_parse_cache[path] = {"mtime_ts": mtime_ts, "data": data}
 
 
-# Issue258: 레벨 로깅 (prj15 fSnippet Logger 모델). hub_setting.yml `log_level` 이 임계값 결정.
-#   config 값 미만 레벨은 파일·stderr 양쪽 억제. 기본 INFO — VERBOSE/DEBUG 는 필요 시 config 로 개방.
-#   Chrome AX 크래시(Issue237/258)처럼 hub 코드로 못 잡는 크래시의 "직전 이벤트 타임라인"을
-#   서버측에서 상관 분석하기 위한 진단 인프라. crank log_level→VERBOSE 하면 렌더·SSE·탭 브레드크럼 노출.
-LOG_LEVELS = {"VERBOSE": 0, "DEBUG": 1, "INFO": 2, "WARNING": 3, "ERROR": 4, "CRITICAL": 5}
-LOG_EMOJI = {"VERBOSE": "💬", "DEBUG": "🐛", "INFO": "ℹ️", "WARNING": "⚠️", "ERROR": "❌", "CRITICAL": "🚨"}
-_LOG_THRESHOLD = 2  # INFO 기본. _load_hub_setting() 이 log_level 파싱 시 갱신(_apply_log_level).
-
-
-def log(msg: str, level: str = "INFO") -> None:
-    lv = LOG_LEVELS.get(level.upper(), 2)
-    if lv < _LOG_THRESHOLD:
-        return
-    ts = time.strftime("%Y-%m-%d %H:%M:%S")
-    line = f"[{ts}] {LOG_EMOJI.get(level.upper(), '')} [{level.upper()}] {msg}\n"
-    sys.stderr.write(line)
-    try:
-        with open(LOG_FILE, "a") as f:
-            f.write(line)
-    except Exception:
-        pass
-
-
-def cwd_hash(cwd: str) -> str:
-    return hashlib.md5(cwd.encode("utf-8")).hexdigest()[:8]
+# Issue258: 레벨 로깅 — Issue698 C0: LOG_LEVELS·LOG_EMOJI·log()·cwd_hash 는 hub_core 로 이동(상단 재노출).
+#   임계값은 모듈 전역 `_LOG_THRESHOLD` 재바인딩이 아니라 홀더 `log_state.threshold` (hub_setting.yml log_level → _apply_log_level).
 
 
 # Issue127 후속: hub 활성 세션 카드 제목을 VSCode 탭 제목(ai-title)과 일치시키기.
@@ -1991,6 +1148,67 @@ def _live_session_title(cwd: str, sid: str, entry: dict):
     if isinstance(lbl, str) and lbl.strip():
         return lbl.strip()
     return _session_first_prompt(cwd, sid)
+
+
+def _md_inline_plain(line: str) -> str:
+    """md 한 줄 → 카드 요약용 평문 (Issue783 B1).
+
+    종전엔 `[*`_[]()]` 문자를 통째로 지워 링크 URL 이 본문에 이어 붙고(`task.mdvscode://…`)
+    식별자 안 밑줄이 사라졌다(`mg-layers_task.md` → `mg-layerstask.md`). 표지만 벗기고 내용은 남긴다:
+    이미지 → alt · 링크 → 표시 텍스트 · 인라인 코드 → 내용 · `**`/`__`/단어 경계의 `*`·`_` 강조 표지 제거 · 목록 표지 제거."""
+    t = re.sub(r"^(?:[-*+]|\d+[.)])\s+(?:\[[ xX]\]\s+)?", "", line.strip())
+    t = re.sub(r"!\[([^\]]*)\]\([^)]*\)", r"\1", t)
+    t = re.sub(r"\[([^\]]*)\]\([^)]*\)", r"\1", t)
+    t = re.sub(r"`([^`]*)`", r"\1", t)
+    t = re.sub(r"(\*\*|__)(.+?)\1", r"\2", t)
+    t = re.sub(r"(?<![\w*])\*(?!\s)(.+?)(?<!\s)\*(?![\w*])", r"\1", t)
+    t = re.sub(r"(?<!\w)_(?!\s)(.+?)(?<!\s)_(?!\w)", r"\1", t)
+    return t.strip()
+
+
+_SHELL_I18N_KEYS = ("shell.untitled", "shell.closeAll", "shell.hintClose", "shell.hintSwitch",
+                    "shell.claimFailed", "shell.denied", "shell.evicted")   # Issue783 B4 — /hub-shell JS 사전
+
+
+_ASK_SID_PREFIX_MIN = 8  # Issue782 — 접두 복원은 이보다 짧은 sid(ex) cwd md5 대체값이 아닌 임의 짧은 값)에 쓰지 않는다
+
+
+def ask_session_meta(cwd: str, sid: str) -> dict:
+    """`..ask` 질문 레코드의 세션 축 → `{sid: 전체 세션 id, title: 카드 제목}` (Issue782). 못 찾으면 `{}`.
+
+    생산자(prj3 ask-common.sh `ask_ctx_sid`)는 inbox 폴더용 sid 를 32자로 자른다 — 36자 UUID 와 일치하지 않는다.
+    새 생산자는 `session_id` 를 따로 싣지만 구 레코드는 잘린 값뿐이라 다음 순서로 복원한다:
+      1) live 세션 정확 일치 → 2) 세션 JSONL 정확 일치 → 3) live 세션 **유일** 접두 일치 → 4) 세션 JSONL **유일** 접두 일치.
+    접두 일치가 둘 이상이면 추측하지 않는다(엉뚱한 세션으로 이동시키는 것보다 표기를 비우는 편이 낫다).
+    제목은 카드와 같은 판정 단일 지점 `_live_session_title` 을 쓴다 — 모달과 카드의 세션 이름이 갈리지 않게."""
+    sid = (sid or "").strip()
+    if not sid or not re.fullmatch(r"[A-Za-z0-9_-]{1,128}", sid):
+        return {}
+    cwd = os.path.abspath(os.path.expanduser(cwd)) if cwd else ""
+    full, entry = "", None
+    with sessions_lock:
+        exact = [(k, v) for k, v in sessions.items() if k[1] == sid]
+        pref = [(k, v) for k, v in sessions.items() if k[1] != sid and k[1].startswith(sid)] if not exact else []
+    if exact:
+        full, entry = sid, exact[0][1]
+    elif _resolve_session_jsonl(cwd, sid):
+        full = sid
+    elif len(sid) >= _ASK_SID_PREFIX_MIN:
+        live_ids = {k[1] for k, _ in pref}
+        if len(live_ids) == 1:
+            full, entry = pref[0][0][1], pref[0][1]
+        elif not live_ids:
+            names = {os.path.basename(p)[:-len(".jsonl")]
+                     for p in glob.glob(os.path.join(PROJECTS_BASE, "*", glob.escape(sid) + "*.jsonl"))}
+            if len(names) == 1:
+                full = names.pop()
+    if not full:
+        return {}
+    try:
+        title = _live_session_title(cwd, full, entry) or ""
+    except Exception:
+        title = ""
+    return {"sid": full, "title": title}
 
 
 def _html_escape(s):
@@ -2493,7 +1711,7 @@ def _project_emoji(cwd: str) -> str:
     exact = _load_projects_emojis().get(abs_cwd, "")
     if exact:
         return exact
-    return _resolve_project_root(abs_cwd).get("emoji", "")
+    return _resolve_project_identity(abs_cwd).get("emoji", "")
 
 
 def _classify_model_tier(model_id: str) -> str:
@@ -2532,195 +1750,9 @@ def _load_projects_list() -> list:
     return rows
 
 
-# Issue284: 이슈맵 문서(`Issue_map.htm`) 탐지 — issue-map 스킬(prj3 Issue246) 산출물.
-#   위치 규약: `Issue.md` 와 같은 폴더(= nPTiR 루트). 세션 cwd 가 하위 폴더로 드리프트해도
-#   찾도록 상위로 최대 _ISSUE_MAP_MAX_UP 단계 거슬러 올라가며 Issue.md 보유 디렉토리를 찾는다.
-#   파일명은 `Issue_map.htm` 고정 (prj1#Issue286 / prj3#Issue246 합의 — 후보 목록 없음).
-ISSUE_MAP_NAME = "Issue_map.htm"
-# Issue293: 프로젝트 트리 맵(`Projects_map.htm`) — `Projects.md` 의 `# Project Tree` 섹션을
-#   projects-map 생성기(.claude/skills/projects-map/build_projects_map.py)가 렌더한 산출물.
-#   이슈맵과 달리 **___pm 루트에 1개만** 존재하므로 cwd 파라미터가 없고 경로는 서버 고정 —
-#   클라이언트 입력면이 0 이라 traversal 게이트 자체가 성립하지 않는다(진입점 `_ip_allowed()` 만 적용).
-#   gitignore 대상(재생성물)이라 부재가 정상 상태일 수 있어 404 는 재생성 안내로 응답한다.
-PROJECTS_MAP_NAME = "Projects_map.htm"
-PROJECTS_MAP_BUILDER = ".claude/skills/projects-map/build_projects_map.py"
-
-
-# Issue631: projects-map «프로젝트 그룹» 패널 — 정본은 `data/groups.yml` 하나, 읽기·쓰기 모두 `sh/pm-group`
-#   (스키마 검증·원자 교체)을 경유한다. 서버가 groups.yml 을 직접 쓰지 않는다 — 검증이 갈라지지 않게.
-_PMG_NAME_RE = re.compile(r"^[a-z][a-z0-9-]*$")
-_PMG_ID_RE = re.compile(r"^[0-9]+[a-z]?[0-9]*$")
-
-
-def _pm_group_run(base: str, args: list) -> tuple:
-    """pm-group 1회 실행 → (rc, stdout, stderr 사유). 타임아웃·실행 실패는 rc 124/127."""
-    exe = os.path.join(base, "sh", "pm-group")
-    if not os.path.isfile(exe):
-        return 127, "", f"pm-group 없음: {exe}"
-    try:
-        r = subprocess.run([sys.executable, exe, *args], capture_output=True, text=True,
-                           timeout=10, env=dict(os.environ, FPM_BASE=base))
-    except subprocess.TimeoutExpired:
-        return 124, "", "pm-group 타임아웃(10s)"
-    except OSError as e:
-        return 127, "", f"pm-group 실행 실패: {e}"
-    err = (r.stderr or "").strip().replace("❌ pm-group: ", "")
-    return r.returncode, r.stdout, err
-
-
-def projects_map_groups_read(base: str = None) -> tuple:
-    """GET /projects-map/groups → (status, {groups:{name:{desc,members}}, projects:{id:name}})."""
-    rc, out, err = _pm_group_run(base or REPO_ROOT, ["--json"])
-    if rc != 0:
-        return 500, {"error": err or "pm-group --json 실패"}
-    try:
-        return 200, json.loads(out)
-    except ValueError as e:
-        return 500, {"error": f"pm-group 출력 해석 실패: {e}"}
-
-
-def projects_map_groups_apply(base: str, body: dict) -> tuple:
-    """POST /projects-map/groups — op=add|set|rm. 입력은 pm-group 인자로 가기 전에 형태만 거르고,
-    성립 기준(이름 규칙·구성원 2개 이상·레지스트리 존재)은 pm-group 이 판정한다."""
-    base = base or REPO_ROOT
-    op = body.get("op") if isinstance(body, dict) else None
-    name = body.get("name") if isinstance(body, dict) else None
-    if op not in ("add", "set", "rm"):
-        return 400, {"error": "op 는 add|set|rm 중 하나"}
-    if not isinstance(name, str) or not _PMG_NAME_RE.match(name):
-        return 400, {"error": "그룹 이름 규칙 위반 — 소문자로 시작하는 [a-z0-9-] (kebab)"}
-    if op == "rm":
-        args = ["rm", name]
-    else:
-        members = body.get("members")
-        desc = body.get("desc")
-        if not isinstance(members, list) or not all(isinstance(m, str) and _PMG_ID_RE.match(m) for m in members):
-            return 400, {"error": "members 는 프로젝트 번호 문자열 목록"}
-        if desc is not None and (not isinstance(desc, str) or len(desc) > 300 or "\n" in desc):
-            return 400, {"error": "desc 는 300자 이하 한 줄"}
-        args = [op, name, *members]
-        if desc is not None:
-            args += ["--desc", desc]
-    rc, _out, err = _pm_group_run(base, args)
-    if rc != 0:
-        return 400, {"error": err or f"pm-group rc={rc}"}
-    return 200, {"status": "ok"}
-# Issue472: 아이덴티티 카드뷰(`Identity_map.htm`) — 각 프로젝트 CLAUDE.md frontmatter 의
-#   L1 필드를 `sh/fpm-identity-collect` 가 렌더한 산출물. projects-map 과 같은 등급
-#   (___pm 루트 1개 고정·클라이언트 입력면 0)이라 게이트도 같다.
-#   ⚠️ 이 페이지는 알림을 보내지 않는다 — 상태를 노출할 뿐이다(prj6 oracle-identity 조항 6).
-IDENTITY_MAP_NAME = "Identity_map.htm"
-IDENTITY_BUILDER = "sh/fpm-identity-collect"
-_IDENTITY_TTL = 30.0             # CLAUDE.md 50개 stat 결과 캐시 수명(초)
-_identity_stale_cache: dict = {}  # {"expire": ts, "src": mtime}
-_ISSUE_MAP_MAX_UP = 6
-_ISSUE_MAP_TTL = 30.0            # 탐지 결과 캐시 수명(초) — /hub 폴링 5s 대비 stat 6배 절감
-_issue_map_cache: dict = {}      # cwd(str) -> (expire_ts, path|None, has_graph: bool, stale: bool)
-_issue_map_lock = threading.Lock()
-# Issue623: 서버가 `Issue.md` 를 직접 세던 섹션·헤더 미러(Issue284_3·290·361)는 제거했다 —
-#   완료 판정은 생성기(`build_issue_map.py`) 한 곳이다. 배지는 맵 집계를 읽는다(`_issue_open_count`).
-
-# ── Issue363: 판정 소스를 **서빙될 맵 파일 자신**으로 둔다 ──────────────────────────
-#   카드 🗺️ 는 "누르면 관계도가 보인다"는 약속이다. 그러니 판정이 답해야 할 질문은
-#   *"지금 Issue.md 를 다시 빌드하면 그래프가 나오는가"* 가 아니라
-#   *"지금 서빙될 파일 안에 그래프가 있는가"* 다. 후자를 보면 아이콘과 서빙 결과는
-#   **정의상** 일치한다 — 두 축의 갱신 주기가 달라도 어긋날 수 없다.
-#
-#   ⚠️ 이 설계 이전 두 번의 시도가 모두 같은 이유로 실패했다:
-#     * `Issue.md` 정규식 미러 — 빌더 규칙(`DEP_NULL_TOKENS`·`settled`·고립 노드)을
-#       따라가지 못해 세 번 갈라졌다(Issue290 → Issue361 → Issue363).
-#     * 빌더 in-process import — 미러는 없앴지만 판정축이 여전히 "재빌드하면 나올 결과"라
-#       스냅샷과 어긋났다. prj1 실측에서 **실제 그래프(노드 6개)가 있는 맵의 아이콘이
-#       사라지는** 회귀를 냈다. 축을 바꾼 것이지 없앤 것이 아니었다.
-#
-#   계약: 생성기 `build_issue_map.py` 는 그래프 유무와 무관하게 `ISSUE-MAP:GRAPH:START/END`
-#   블록을 쓰고, 그 안에 그래프면 렌더된 `<svg>`, 아니면 "생략했습니다" 안내를 넣는다
-#   (생성기 L760~778). 따라서 **블록 안의 `<svg` 유무**가 판정이다.
-#   ⚠️ 생성기는 prj3(글로벌 SCAR) 자산이다 — 이 마커 규약을 바꾸려면 양쪽을 함께 고쳐야 한다.
-_ISSUE_MAP_GRAPH_START = "ISSUE-MAP:GRAPH:START"
-_ISSUE_MAP_GRAPH_END = "ISSUE-MAP:GRAPH:END"
-_ISSUE_MAP_HEAD_BYTES = 262144   # 마커 블록은 문서 앞부분(실측 ~100행) — 전량 로드 회피
-
-
-def _issue_map_has_graph(map_path: str) -> bool:
-    """맵 파일이 실제 관계도를 담고 있는가 — `ISSUE-MAP:GRAPH` 블록 안의 `<svg` 유무.
-
-    간선이 0 이면 생성기가 블록 안에 "생략했습니다" 안내만 넣으므로 열 가치가 없다
-    (Issue284_1 의 원래 의도 — 아이콘은 "볼 것이 있을 때만"). 판정 대상이 서빙될
-    파일 자신이라 아이콘과 서빙 결과가 어긋날 수 없다.
-
-    마커가 없는 구버전 맵은 문서 전체의 `<svg` 로 폴백한다 — 마커 도입 전 산출물에서
-    아이콘이 통째로 사라지지 않게 하기 위함이다. 읽기 실패는 False(아이콘 숨김).
-    """
-    try:
-        with open(map_path, encoding="utf-8", errors="replace") as f:
-            head = f.read(_ISSUE_MAP_HEAD_BYTES)
-    except OSError:
-        return False
-    i = head.find(_ISSUE_MAP_GRAPH_START)
-    if i < 0:
-        return "<svg" in head
-    j = head.find(_ISSUE_MAP_GRAPH_END, i)
-    return "<svg" in (head[i:] if j < 0 else head[i:j])
-
-
-def _issue_map_scan(cwd: str) -> tuple:
-    """cwd 기준 (맵 절대경로|None, 맵이 그래프 보유, 맵 stale 여부) 반환. TTL 캐시."""
-    if not cwd:
-        return None, False, False
-    now = time.time()
-    with _issue_map_lock:
-        hit = _issue_map_cache.get(cwd)
-        if hit and hit[0] > now:
-            return hit[1], hit[2], hit[3]
-    found, has_graph, stale = None, False, False
-    try:
-        d = os.path.realpath(os.path.expanduser(cwd))
-        home = os.path.realpath(os.path.expanduser("~"))
-        for _ in range(_ISSUE_MAP_MAX_UP):
-            issue_md = os.path.join(d, "Issue.md")
-            if os.path.isfile(issue_md):
-                cand = os.path.join(d, ISSUE_MAP_NAME)
-                if os.path.isfile(cand):
-                    found = cand
-                    # Issue363: 판정 대상은 서빙될 파일 자신 — `Issue.md` 를 보지 않는다.
-                    has_graph = _issue_map_has_graph(cand)
-                    # Issue363(①): 맵은 생성 시점 스냅샷이라 `Issue.md` 가 더 새로우면
-                    #   내용이 낡았다. 아이콘 노출 여부는 바꾸지 않고 흐림 표식으로만
-                    #   고지한다 — 재생성은 `/fpm-issue-map` 수동.
-                    try:
-                        stale = os.path.getmtime(issue_md) > os.path.getmtime(cand)
-                    except OSError:
-                        stale = False
-                break
-            parent = os.path.dirname(d)
-            # 루트·홈 도달 시 중단 ($HOME 자체가 nPTiR 루트인 prj0 은 위 분기에서 이미 처리)
-            if parent == d or d == home:
-                break
-            d = parent
-    except OSError:
-        found, has_graph, stale = None, False, False
-    with _issue_map_lock:
-        _issue_map_cache[cwd] = (now + _ISSUE_MAP_TTL, found, has_graph, stale)
-    return found, has_graph, stale
-
-
-def _issue_map_cache_drop(root: str) -> None:
-    """Issue503: 재생성 직후 stale·그래프 판정을 즉시 다시 계산하게 만든다.
-    TTL(`_ISSUE_MAP_TTL`)을 기다리면 방금 누른 🔄 가 아무 일도 안 한 것처럼 보인다.
-    캐시 키는 **요청 cwd**(맵 루트의 하위 폴더일 수 있음 — Issue282 드리프트)라
-    루트 at-or-under 키를 전부 버린다."""
-    root = os.path.realpath(os.path.expanduser(root or ""))
-    if not root:
-        return
-    pref = root.rstrip(os.sep) + os.sep
-    with _issue_map_lock:
-        for k in list(_issue_map_cache):
-            kr = os.path.realpath(os.path.expanduser(k))
-            if kr == root or kr.startswith(pref):
-                _issue_map_cache.pop(k, None)
-
-
+# Issue699 U2: 이슈맵 탐지·캐시·생성·배지 집계·프로젝트 트리/아이덴티티 맵 상수·pm-group 실행은 project_maps.py 로 이동(상단 `from project_maps import …` 재노출).
+#   server 에 남긴 것: 아래 `_issue_map_roots`·`_issue_map_cwd_for`·`_issue_map_openable`(server 의 패치 가능 이름·`_load_projects_list` 에 의존)과
+#   그룹 래퍼 2개(REPO_ROOT 를 호출 시점에 읽는다). `_issue_map_builder` 패치는 `project_maps._issue_map_builder` 로 한다.
 def _issue_map_roots() -> set:
     """Issue503: 이슈맵 게이트의 cwd 화이트리스트 — 활성 hub 프로젝트 ∪ `Projects.md` 등록 트리.
     GET `/issue-map` 과 POST `/issue-map/rebuild` 가 **같은 함수**를 쓴다. 읽기와 쓰기의
@@ -2736,29 +1768,6 @@ def _issue_map_roots() -> set:
         if p:
             roots.add(os.path.realpath(os.path.expanduser(p)))
     return roots
-
-
-def _issue_map_within(target: str, roots) -> bool:
-    """at-or-under 판정 — 세션 cwd 가 하위 폴더로 드리프트해도(Issue282) 링크가 살아야 한다."""
-    return any(target == root or target.startswith(root.rstrip(os.sep) + os.sep)
-               for root in roots)
-
-
-# Issue634: 이슈맵 embed 판 — «그림만»: `.im-v`(변형 본문) 밖 전부·첫 figure 밖 전부·확대 툴바·캡션을 숨긴다.
-#   `:has` 가드 — `.im-v` 가 없는 구 builder 맵을 통째로 빈 화면으로 만들지 않는다.
-ISSUE_MAP_EMBED_CSS = (
-    '<style id="im-embed">'
-    # `html > body` — 뒤에 붙는 HUB_BODY_CSS(`body{padding:0 1.4rem 3rem !important}`)를 특이도로 이긴다
-    "html, html > body { margin: 0 !important; padding: 0 !important; }"
-    "body:has(> .im-v) > *:not(.im-v) { display: none !important; }"
-    ".im-v > *:not(figure:first-of-type) { display: none !important; }"
-    ".im-v figure { margin: 0 !important; }"
-    ".im-v .zoom-bar, .im-v figcaption { display: none !important; }"
-    # 맵의 `.zoom-vp{max-height:75vh}` 는 iframe 안에서 vh = iframe 높이 → 풍선이 iframe 을 그림에 맞춰 줄이면
-    #   그림도 같이 잘리는 순환. embed 판은 높이 제한을 풀고 스크롤은 풍선(iframe)이 맡는다.
-    ".im-v .zoom-vp { max-height: none !important; overflow: visible !important; }"
-    "</style>"
-).encode("utf-8")
 
 
 def _issue_map_cwd_for(proj_cwd: str) -> str:
@@ -2791,228 +1800,14 @@ def _issue_map_openable(cwd: str, roots=None) -> str | None:
     return root if _issue_map_within(root, roots) else None
 
 
-# Issue503: 생성기 경로는 `commands/fpm-issue-map.md` 의 2단계 resolver(플러그인 번들 →
-#   글로벌 SCAR)를 미러한다. 하드코딩은 플러그인 전용 설치 환경에서 영구 실패한다(Issue316).
-_ISSUE_MAP_BUILDER_CANDS = (
-    os.path.join(REPO_ROOT, "plugins", "fpm-core", "skills", "fpm-issue-map",
-                 "build_issue_map.py"),
-    os.path.expanduser("~/.claude/skills/issue-map/build_issue_map.py"),
-)
+def projects_map_groups_read(base: str = None) -> tuple:
+    """GET /projects-map/groups — Issue699 U2: 구현은 project_maps. base 기본값 REPO_ROOT 는 **호출 시점**에 여기서 읽는다(테스트 패치 유효)."""
+    return project_maps.projects_map_groups_read(base or REPO_ROOT)
 
 
-def _issue_map_builder() -> str | None:
-    for c in _ISSUE_MAP_BUILDER_CANDS:
-        if os.path.isfile(c):
-            return c
-    return None
-
-
-# prj3#Issue818: 생성 본체 — POST `/issue-map/rebuild`(Issue503)와 GET `/issue-map` 부트스트랩이 **같은 함수**를
-#   쓴다(«읽기와 쓰기가 같은 함수» 계약). 동시 요청이 같은 산출물을 겹쳐 쓰지 않게 직렬화한다.
-_issue_map_gen_lock = threading.Lock()
-
-
-def _issue_map_generate(root: str) -> dict:
-    """`root`(= Issue.md 디렉토리)에서 생성기를 돌려 `Issue_map.htm` 을 만든다.
-
-    반환: `{"ok": bool, "status": int, "error": str, "bytes": int, "elapsed": float}` — 실패는 사유를 싣는다
-    (조용히 200 을 삼키면 버튼·링크가 «눌렀는데 그대로» 로 보인다). 게이트는 호출자 몫이다."""
-    builder = _issue_map_builder()
-    if not builder:
-        return {"ok": False, "status": 500, "error": "issue-map 생성기 없음 (플러그인·글로벌 양쪽 부재)"}
-    t0 = time.time()
-    with _issue_map_gen_lock:
-        try:
-            pr = subprocess.run([sys.executable, builder], cwd=root,
-                                capture_output=True, text=True, timeout=180)
-        except subprocess.TimeoutExpired:
-            log(f"issue-map generate — timeout: {root}", "WARNING")
-            return {"ok": False, "status": 504, "error": "생성기 180초 초과 — 중단"}
-        except OSError as e:
-            return {"ok": False, "status": 500, "error": f"생성기 실행 실패: {e}"}
-    if pr.returncode != 0:
-        tail = (pr.stderr or pr.stdout or "").strip().splitlines()[-6:]
-        log(f"issue-map generate — builder rc={pr.returncode}: {root}", "WARNING")
-        return {"ok": False, "status": 500, "error": f"생성기 rc={pr.returncode}\n" + "\n".join(tail)}
-    # 캐시를 버려야 방금 만든 결과가 곧바로 보인다 — 안 버리면 TTL 동안 stale 표식·부재 판정 유지.
-    _issue_map_cache_drop(root)
-    out = os.path.join(root, ISSUE_MAP_NAME)
-    size = os.path.getsize(out) if os.path.isfile(out) else 0
-    elapsed = round(time.time() - t0, 2)
-    log(f"issue-map generate — ok {os.path.basename(root)} {size}B {elapsed}s")
-    return {"ok": True, "status": 200, "error": "", "bytes": size, "elapsed": elapsed}
-
-
-def _issue_map_fail_page(root: str, error: str) -> bytes:
-    """prj3#Issue818: 부트스트랩 실패 화면 — JSON 404 막다른 길 대신 사유 + 재시도 버튼(POST rebuild)."""
-    cwd_js = json.dumps(root)
-    return (
-        "<!doctype html><html lang=\"ko\"><head><meta charset=\"utf-8\">"
-        "<meta name=\"viewport\" content=\"width=device-width,initial-scale=1\">"
-        f"<title>이슈맵 생성 실패</title></head><body style=\"font-family:system-ui,sans-serif;padding:1.5rem\">"
-        f"<h1>🗺 이슈맵을 만들지 못했습니다</h1><p>프로젝트: <code>{html.escape(root)}</code></p>"
-        f"<pre style=\"white-space:pre-wrap;background:rgba(127,127,127,0.12);padding:0.8rem\">{html.escape(error)}</pre>"
-        "<button type=\"button\" id=\"map-retry\">🔄 다시 생성</button> <span id=\"map-retry-r\"></span>"
-        "<script>(function(){var b=document.getElementById('map-retry'),r=document.getElementById('map-retry-r');"
-        "b.onclick=function(){b.disabled=true;r.textContent='⏳';"
-        "fetch('/issue-map/rebuild',{method:'POST',headers:{'Content-Type':'application/json'},"
-        "body:JSON.stringify({cwd:" + cwd_js + "})})"
-        ".then(function(x){return x.json().catch(function(){return {error:'HTTP '+x.status};})"
-        ".then(function(j){if(x.ok&&!j.error){location.reload();}else{b.disabled=false;r.textContent=j.error||'실패';}});})"
-        ".catch(function(){b.disabled=false;r.textContent='hub 서버 미응답';});};})();</script>"
-        "</body></html>"
-    ).encode("utf-8")
-
-
-# Issue503: 🔄 "관계도 재생성" 버튼을 **serve 시점에 주입**한다 (`COPY_LINK_SHIM` 동형).
-#   생성기가 버튼을 심지 않는 이유 둘 — ① 이미 만들어진 맵에는 버튼이 없어 *재생성해야
-#   재생성 버튼이 생기는* 닭·달걀이 된다 ② `file://` 로 연 맵에는 눌러도 아무 일이 없는
-#   거짓 버튼이 남는다(fetch 상대경로가 서버에 닿지 않는다). 서버 주입은 둘 다 없다.
-def _issue_map_rebuild_shim(cwd: str, stale: bool) -> bytes:
-    cwd_js = json.dumps(cwd)
-    title = ("Issue.md 가 더 최신입니다 — 클릭하면 관계도를 재생성합니다"
-             if stale else "Issue.md 기준으로 관계도 재생성")
-    label = "\U0001F504 갱신" if stale else "\U0001F504"
-    js = (
-        "<script>(function(){"
-        "function ins(){"
-        "var nav=document.querySelector('header .header-actions');if(!nav)return;"
-        "if(nav.querySelector('.map-rebuild'))return;"
-        "var b=document.createElement('button');b.type='button';b.className='map-rebuild';"
-        "b.title=" + json.dumps(title) + ";b.textContent=" + json.dumps(label) + ";"
-        "b.style.justifyContent='center';b.style.padding='0.2rem 0.5rem';"
-        + ("b.style.background='rgba(255,170,0,0.28)';" if stale else "")
-        + "b.onclick=function(){"
-        "if(b.disabled)return;var o=b.textContent;b.disabled=true;b.textContent='\u23F3';"
-        "fetch('/issue-map/rebuild',{method:'POST',headers:{'Content-Type':'application/json'},"
-        "body:JSON.stringify({cwd:" + cwd_js + "})})"
-        ".then(function(r){return r.json().catch(function(){return {error:'HTTP '+r.status};})"
-        ".then(function(j){return {ok:r.ok,j:j};});})"
-        ".then(function(x){if(x.ok&&x.j&&!x.j.error){b.textContent='\u2713';"
-        "setTimeout(function(){location.reload();},400);}"
-        "else{b.disabled=false;b.textContent=o;"
-        "alert('\uc774\uc288\ub9f5 \uc7ac\uc0dd\uc131 \uc2e4\ud328 \u2014 '"
-        "+((x.j&&x.j.error)||'\uc54c \uc218 \uc5c6\ub294 \uc624\ub958'));}})"
-        ".catch(function(){b.disabled=false;b.textContent=o;"
-        "alert('hub \uc11c\ubc84 \ubbf8\uc751\ub2f5 \u2014 "
-        "\uc774\uc288\ub9f5 \uc7ac\uc0dd\uc131 \uc2e4\ud328');});};"
-        "var c=nav.querySelector('.copy-sid')||nav.querySelector('.copy-link')"
-        "||nav.querySelector('button[onclick*=\"window.close\"]')"
-        "||nav.querySelector('.close-btn');"
-        "if(c){nav.insertBefore(b,c);}else{nav.appendChild(b);}}"
-        "if(document.readyState==='loading')"
-        "{document.addEventListener('DOMContentLoaded',ins);}else{ins();}"
-        "})();</script>"
-    )
-    return js.encode("utf-8")
-
-
-def _issue_map_path(cwd: str):
-    """cwd 기준 이슈맵 문서 절대경로 반환. 없으면 None. (serve 용 — 그래프 유무 무관)"""
-    return _issue_map_scan(cwd)[0]
-
-
-def _issue_map_visible(cwd: str) -> bool:
-    """카드에 🗺️ 를 렌더할지 여부 — 맵 파일 존재 **AND 그 파일이 그래프를 담고 있음**.
-
-    판정 대상이 서빙될 파일 자신이라 아이콘과 서빙 결과는 정의상 일치한다(Issue363).
-    serve(`/issue-map`)는 `_issue_map_path` 기준이라, 아이콘이 사라져도 기존 URL 은 살아있다.
-
-    ⚠️ 남는 한계: 맵에 그래프가 없는데 `Issue.md` 에 새 depends 가 생긴 경우 아이콘은 뜨지
-    않는다 — 지금 서빙할 것이 없으니 옳은 동작이나, 재생성하면 그래프가 생긴다는 사실은
-    카드에 드러나지 않는다. 맵 자동 갱신은 별개 문제다(생성기가 prj3 소관)."""
-    path, has_graph, _stale = _issue_map_scan(cwd)
-    return bool(path) and has_graph
-
-
-def _issue_map_exists(cwd: str) -> bool:
-    """맵 **파일** 자체가 있는가 — 그래프 유무는 묻지 않는다 (Issue372).
-
-    `_issue_map_visible` 과 갈라 두는 이유: 그래프가 비었다고 문서가 빈 것은 아니다.
-    간선이 0 이어도 이슈 목록·완료 이력은 그대로 실려 있고 `/issue-map` 은 그것을
-    정상 serve 한다(serve 판정은 `_issue_map_path` — 그래프를 보지 않는다).
-    "열 가치가 있는가"(문서 존재)와 "관계도가 있는가"(그래프)는 다른 질문이며,
-    소비처가 둘을 3단으로 표현할 수 있도록 신호를 분리한다."""
-    return bool(_issue_map_scan(cwd)[0])
-
-
-def _issue_map_stale(cwd: str) -> bool:
-    """맵 파일이 `Issue.md` 보다 오래됐는지 (Issue363 ①). 아이콘 표식 전용 부속 신호로,
-    아이콘 노출 여부 자체(`_issue_map_visible`)에는 영향을 주지 않는다 —
-    '낡았다'와 '그릴 것이 없다'는 다른 사실이다."""
-    path, _has_graph, stale = _issue_map_scan(cwd)
-    return bool(path) and stale
-
-
-# Issue316: 카드 배지 — "활성 세션 수" 대신 "미완료 이슈 수"를 보여준다(세션 수는 카드 바디의
-#   live-list 에 이미 목록으로 표시되어 정보 손실 없음).
-# Issue623: 그 수는 **프로젝트 이슈맵(`Issue_map.htm`)이 보여 주는 집계**다 — 서버가 `Issue.md` 를
-#   따로 세지 않는다. 종전 자체 순회는 완료 섹션을 `{"✅ 완료"}` 하나로만 알아봐, 완료 섹션명이
-#   `🏁 완료-해결순` 인 fSnippet 이 미완료 0건인데 배지 20 을 냈다(2026-10-09 실측). 생성기는
-#   정규화 접두 일치(Issue390)로 같은 Issue.md 를 맞게 셌다 — 판정이 두 벌로 갈라진 것이었다.
-#   계약: 생성기가 맵 머리 `<div class="meta">` 에 쓰는 기본 변형 집계
-#   `<span class="im-v" data-variant="base">이슈 N건 · 완료 M건</span>` → 미완료 = N − M.
-#   변형 span 이 없는 구버전 맵(Issue974 이전)은 첫 집계 문구로 폴백한다.
-#   ⚠️ 생성기는 prj3(글로벌 SCAR) 자산 — 문구를 바꾸면 `test_issue_badge_map_issue623.py` 가 깨진다.
-_ISSUE_MAP_COUNT_BASE_RE = re.compile(
-    r'data-variant="base"[^>]*>\s*이슈\s*(\d+)건\s*·\s*완료\s*(\d+)건')
-_ISSUE_MAP_COUNT_ANY_RE = re.compile(r"이슈\s*(\d+)건\s*·\s*완료\s*(\d+)건")
-_issue_map_count_cache: dict = {}  # map_path -> (mtime, open_count|None)
-_issue_map_count_lock = threading.Lock()
-
-
-def _find_issue_md(cwd: str) -> str | None:
-    """cwd 기준 상위로 최대 _ISSUE_MAP_MAX_UP 단계 거슬러 올라가며 Issue.md 경로를 찾는다.
-    `_issue_map_scan` 과 동일한 탐색 규약이나, Issue_map.htm 존재 여부와 무관하게
-    Issue.md 자체 경로를 반환한다."""
-    if not cwd:
-        return None
-    try:
-        d = os.path.realpath(os.path.expanduser(cwd))
-        home = os.path.realpath(os.path.expanduser("~"))
-        for _ in range(_ISSUE_MAP_MAX_UP):
-            issue_md = os.path.join(d, "Issue.md")
-            if os.path.isfile(issue_md):
-                return issue_md
-            parent = os.path.dirname(d)
-            if parent == d or d == home:
-                break
-            d = parent
-    except OSError:
-        return None
-    return None
-
-
-def _issue_map_open_count(map_path: str):
-    """맵 파일 머리의 집계 문구 → 미완료 수. 문구가 없거나 읽기 실패면 None(거짓 0 금지).
-    맵 mtime 을 키로 캐시한다 — 재생성되면 즉시 새 값."""
-    try:
-        mtime = os.path.getmtime(map_path)
-    except OSError:
-        return None
-    with _issue_map_count_lock:
-        hit = _issue_map_count_cache.get(map_path)
-        if hit and hit[0] == mtime:
-            return hit[1]
-    count = None
-    try:
-        with open(map_path, encoding="utf-8", errors="replace") as f:
-            head = f.read(_ISSUE_MAP_HEAD_BYTES)
-        m = _ISSUE_MAP_COUNT_BASE_RE.search(head) or _ISSUE_MAP_COUNT_ANY_RE.search(head)
-        if m:
-            count = max(int(m.group(1)) - int(m.group(2)), 0)
-    except OSError:
-        count = None
-    with _issue_map_count_lock:
-        _issue_map_count_cache[map_path] = (mtime, count)
-    return count
-
-
-def _issue_open_count(cwd: str):
-    """cwd 기준 미완료 이슈 수 — 이슈맵 집계(Issue623). 맵이 없으면 None(카드 배지 `–`).
-    맵 탐색·30초 TTL 은 `_issue_map_scan` 을 공유한다(아이콘·stale 과 같은 파일을 본다)."""
-    path = _issue_map_scan(cwd)[0]
-    return _issue_map_open_count(path) if path else None
+def projects_map_groups_apply(base: str, body: dict) -> tuple:
+    """POST /projects-map/groups — Issue699 U2: 구현은 project_maps. base 기본값 REPO_ROOT 는 호출 시점에 읽는다."""
+    return project_maps.projects_map_groups_apply(base or REPO_ROOT, body)
 
 
 # Issue352: .hub-state 디렉토리 스캔 결과 단기 캐시. collect(5초 polling)가 프로젝트 수만큼
@@ -3096,163 +1891,8 @@ def _htm_state_file(path: str) -> tuple:
     return state_dir, os.path.join(state_dir, f"{h}__{_htm_label(path)}")
 
 
-# ── Issue420: aoa-mq 큐 수집 ──────────────────────────────────────────────
-# 경로 knob 은 tick(mcp/aoa-mq/aoa-mq-tick.sh:33)과 **같은 것**을 쓴다. 하드코딩하면
-#   prj5 레거시 큐(~/_git/___common/data/aoa/mq)를 보게 되어 화면과 실제가 갈린다.
-MQ_DIR = os.environ.get("AOA_MQ_DIR") or os.path.join(
-    os.path.expanduser("~"), ".claude", "data", "aoa", "mq")
-MQ_DONE_LIMIT = 40          # 종결분은 최근 N 건만 — 전량이면 화면이 과거로 덮인다
-
-def _mq_read_dir(d, limit=None):
-    """큐 디렉토리의 *.json 을 dict 목록으로. 깨진 파일은 건너뛰되 개수는 센다."""
-    out, broken = [], 0
-    try:
-        names = sorted(os.listdir(d), reverse=True)
-    except OSError:
-        return out, broken
-    for nm in names:
-        if not nm.endswith(".json"):
-            continue
-        if limit is not None and len(out) >= limit:
-            break
-        try:
-            with open(os.path.join(d, nm), encoding="utf-8") as fh:
-                item = json.load(fh)
-        except Exception:
-            broken += 1
-            continue
-        if isinstance(item, dict):
-            item.setdefault("id", nm[:-5])
-            # Issue504: mtime 을 **읽는 자리에서** 같이 싣는다. in_progress 경과의 폴백
-            #   기준이고, 나중에 다시 stat 하면 그 사이 종결·정리로 파일이 사라진 건이
-            #   통째로 "기준 시각 없음" 이 된다 — 감시에서 빠지는 항목을 만들지 않는 것이
-            #   tick 7.7 절의 목적이므로 여기도 같은 쪽으로 붙인다.
-            try:
-                item["_mtime"] = int(os.path.getmtime(os.path.join(d, nm)))
-            except OSError:
-                item["_mtime"] = 0
-            out.append(item)
-    return out, broken
-
-# Issue504 — in_progress 경과 배지. 화면 쪽 절반이고, 감시 쪽 절반은 prj3#Issue638_1
-#   (`mcp/aoa-mq/aoa-mq-tick.sh` 7.7 절)이 이미 세웠다. 둘은 **같은 임계**를 봐야 한다 —
-#   화면의 ⚠ 와 Discord 통지가 다른 시점에 켜지면 사람이 둘 중 무엇을 믿을지 갈린다.
-#   🔴 그래서 숫자를 이쪽에 복제하지 않고 prj3 policy.yml 을 **읽는다**.
-def _mq_policy(key, default=None):
-    """policy.yml 의 평탄 키 1개. 파싱 규칙은 tick 의 `pol()` 과 같다.
-
-    YAML 파서를 쓰지 않는 이유: 정본 소비자인 tick 이 grep/sed 로 읽으므로, 여기서만
-    정교하게 읽으면 같은 파일을 두 문법으로 해석하게 된다(주석·인용 처리가 갈린다).
-    실패는 예외로 올리지 않고 default 로 떨어진다 — 배지 하나 때문에 /mq 가 통째로
-    죽는 것이 더 나쁘다.
-    """
-    try:
-        with open(os.path.join(MQ_DIR, "policy.yml"), encoding="utf-8") as fh:
-            pat = re.compile(r"^\s*%s\s*:\s*(.*)$" % re.escape(key))
-            for line in fh:
-                m = pat.match(line)
-                if not m:
-                    continue
-                v = m.group(1).split("#")[0].strip()
-                return v if v else default
-    except Exception:
-        pass
-    return default
-
-
-def _mq_wip_stale_hours():
-    """적체 임계(시간). 정본은 prj3 policy `wip_stale_hours`, 부재·오류 시 tick 과 같은 6."""
-    try:
-        return max(0, int(float(_mq_policy("wip_stale_hours", "6"))))
-    except (TypeError, ValueError):
-        return 6
-
-
-_MQ_WIP_FMTS = ("%Y-%m-%dT%H:%M:%S", "%Y-%m-%dT%H:%M")   # tick `iso2epoch` 가 받는 형식
-
-
-def _mq_wip_age(item, now):
-    """in_progress 경과 → (초, 기준). 규칙은 tick 7.7 절과 **같다**.
-
-    started_at → 없거나 파싱 불가면 큐 파일 mtime 으로 떨어진다. 기준 시각 부재가 곧
-    감시 면제가 되어서는 안 되기 때문이다. 둘 다 없으면 (None, "") 로 **미상을 드러낸다**
-    — 화면에서 조용히 빠지면 in_progress 를 재발견할 경로가 사라진다.
-    """
-    at = (item.get("started_at") or "").strip()
-    if at:
-        for fmt in _MQ_WIP_FMTS:
-            try:
-                return max(0, now - int(time.mktime(time.strptime(at, fmt)))), "started_at"
-            except ValueError:
-                continue
-    mt = item.get("_mtime") or 0
-    if mt:
-        return max(0, now - int(mt)), "mtime"
-    return None, ""
-
-
-def _mq_claimed_session(claimed_by):
-    """Issue526: `session:<sid>` → {sid, cwd}. 세션 꼴이 아니면 None.
-
-    cwd 는 hub `sessions` 레지스트리(sid 는 (cwd_hash, sid) 키의 둘째)에서 찾는다.
-    없으면 cwd=None — 종료·미등록 세션이다. 추측으로 채우지 않는다(틀린 창을 여느니 못 연다).
-    """
-    t = str(claimed_by or "").strip()
-    if not t.startswith("session:"):
-        return None
-    sid = t[len("session:"):].strip()
-    if not sid:
-        return None
-    cwd = None
-    with sessions_lock:
-        hs = [h for (h, s) in sessions.keys() if s == sid]
-    if hs:
-        with projects_lock:
-            for h in hs:
-                c = (projects.get(h) or {}).get("cwd")
-                if c:
-                    cwd = c
-                    break
-    if cwd:
-        return _claimed_with_view({"sid": sid, "cwd": cwd, "live": True}, hs)
-    # 종료된 세션(session_end 로 레지스트리에서 빠짐)도 /open-session 으로 resume 된다.
-    #   cwd 는 트랜스크립트에 **기록된 값**을 읽는다 — 추측이 아니다. 없으면 종전대로 None.
-    return _claimed_with_view({"sid": sid, "cwd": _transcript_cwd(sid), "live": False}, hs)
-
-
-def _claimed_with_view(sc, hs=()):
-    """Issue595: 집은 주체에 «열기 가능 여부»와 «열기 대체 URL»을 함께 싣는다.
-
-    can_open 은 헤더 버튼·/open-session 과 같은 판정(`_session_open_mode`) — 화면이 따로
-    추측하지 않는다. view_url 은 hub 세션 뷰(`/s/{h}/{sid}?token=`) — 레지스트리 밖이면
-    prj3#Issue737 종료 세션 폴백(트랜스크립트)으로 열린다. 대상 cwd 가 미등록 프로젝트면 None.
-    """
-    sid = sc["sid"]
-    sc["can_open"] = _session_open_mode(sid)[1]
-    sc["view_url"] = _session_view_url(sc.get("cwd"), sid, hs)
-    return sc
-
-
-def _session_view_url(cwd, sid, hs=()):
-    """세션 뷰 URL. 레지스트리 키(h)가 있으면 그것, 없으면 cwd 의 등록 프로젝트(정확 일치 →
-    가장 긴 상위 폴더). 토큰이 없으면 None — 열리지 않는 링크를 만들지 않는다."""
-    cands = list(hs or ())
-    if cwd:
-        cands.append(cwd_hash(cwd.rstrip("/")))
-    with projects_lock:
-        for h in cands:
-            tok = (projects.get(h) or {}).get("token")
-            if tok:
-                return f"/s/{h}/{sid}?token={tok}"
-        if not cwd:
-            return None
-        best = None
-        for h, p in projects.items():
-            pc = (p.get("cwd") or "").rstrip("/")
-            if pc and p.get("token") and (cwd == pc or cwd.startswith(pc + "/")):
-                if best is None or len(pc) > len(best[1]):
-                    best = (h, pc, p["token"])
-    return f"/s/{best[0]}/{sid}?token={best[2]}" if best else None
+# Issue700 U5: aoa-mq 큐 수집(`_mq_read_dir`·`_mq_policy`·in_progress 경과·`_mq_claimed_session`·`_claimed_with_view`·`_session_view_url`)은 mq.py 로 이동(상단 `from mq import …` 재노출).
+#   MQ_DIR·MQ_DONE_LIMIT 는 mq 소유 — server 에서는 `__getattr__` 가 읽기 호환(본문은 `mq.MQ_DIR`).
 
 
 # Issue595: VSCode 확장(anthropic.claude-code `extension.js` 의 목록 필터)이 세션 목록에서 빼는
@@ -3313,2448 +1953,20 @@ def _transcript_headless(sid):
             or head.get("session_kind") in _HEADLESS_SESSION_KINDS)
 
 
-# Issue624: «할 일 / 예약 / 대기» 분류 본체는 prj3 aoa-mq MCP 서버의 `_mq_class` 다
-#   (jq 짝은 `aoa-mq-lib.sh` AOA_MQ_JQ_CLASS — prj3#Issue1046). 🔴 여기에 규칙을 옮겨 적지 않는다 —
-#   세 번째 해석이 생기면 넛지·MCP list 와 화면의 숫자가 갈린다. 파일을 로드해 함수만 빌려 쓴다
-#   (`_org_mod` 와 같은 방식, mtime 이 바뀌면 다시 로드). 못 찾으면 None → 수집이 error 로 올린다.
-_MQ_CLASS_PATHS = tuple(p for p in (
-    os.environ.get("AOA_MQ_SERVER_PY"),
-    os.path.expanduser("~/.claude/mcp/aoa-mq/server.py"),   # candidate — 정본(prj3)
-) if p)
-_MQ_CLASS_MOD: dict = {}    # path -> (mtime, fn)
-_MQ_CLASS_LOCK = threading.Lock()
+# Issue700 U5: 분류 로더(`_mq_classifier`)·`_mq_collect`·/mq-doc 문서 조립(`_mq_find_item`·`_mq_message_md`·`_mq_item_md` 등)·`_mq_source_cwd` 는 mq.py 로 이동(상단 재노출).
 
 
-def _mq_classifier():
-    """prj3 `_mq_class(item, now_str)` 를 돌려준다. 어느 후보에도 없으면 None."""
-    import importlib.util
-    for path in _MQ_CLASS_PATHS:
-        try:
-            mt = os.stat(path).st_mtime
-        except OSError:
-            continue
-        with _MQ_CLASS_LOCK:
-            hit = _MQ_CLASS_MOD.get(path)
-            if hit and hit[0] == mt:
-                return hit[1]
-            try:
-                spec = importlib.util.spec_from_file_location("aoa_mq_server", path)
-                mod = importlib.util.module_from_spec(spec)
-                spec.loader.exec_module(mod)     # 최상위는 상수 정의뿐 — main() 은 __main__ 가드 안
-            except Exception:
-                continue
-            fn = getattr(mod, "_mq_class", None)
-            if not callable(fn):
-                continue
-            _MQ_CLASS_MOD[path] = (mt, fn)
-            return fn
-    return None
+# Issue700 U6: schedule.sh 호출 래퍼(`_schedule_collect`·`_schedule_sh`·`_schedule_catalog`·`_schedule_suggest`)와 잡 로그 뷰(`_sched_log_*`·`_fmt_bytes`)는 hub_schedule.py 로 이동(상단 `from hub_schedule import …` 재노출).
+#   SCHEDULE_SH 등 값 상수는 hub_schedule 소유 — server 에서는 `__getattr__` 가 읽기 호환(본문은 `hub_schedule.SCHEDULE_SH`).
 
 
-def _mq_collect():
-    """미종결 + 최근 종결분. 수집 실패는 숨기지 않고 error 로 올린다(조용한 0 금지).
+# Issue700 U5: 잡 탭 「⏰ 큐 예약」(`AOA_MQ_ENQUEUE`·`_mq_enqueue_job`)은 mq.py 로 이동(상단 재노출).
 
-    Issue506 — 진행 3종(`claimed_by`·`progress`·`result` + 짝 시각, prj3#Issue643)은
-    **해석하지 않고 그대로 통과**한다. `_mq_read_dir` 가 큐 JSON 전체를 싣고 여기서
-    키를 고르지 않으므로 별도 배선이 없다 — 이것이 계약이다. 🔴 여기에 화이트리스트를
-    세우면 prj3 가 필드를 하나 더할 때마다 화면이 조용히 그것을 떨어뜨린다(정본은 큐
-    파일이고 hub 는 렌더만 한다). 회귀는 test_mq_progress_issue506.py 가 지킨다.
-    """
-    q, qb = _mq_read_dir(os.path.join(MQ_DIR, "queue"))
-    d, db = _mq_read_dir(os.path.join(MQ_DIR, "queue_done"), MQ_DONE_LIMIT)
-    for it in q:
-        it["_bucket"] = "queue"
-    for it in d:
-        it["_bucket"] = "done"
-    err = None
-    if not os.path.isdir(MQ_DIR):
-        err = "큐 디렉토리 없음: %s (AOA_MQ_DIR 확인)" % MQ_DIR
-    elif qb or db:
-        err = "JSON 파싱 실패 %d건 (queue %d · done %d)" % (qb + db, qb, db)
-    # Issue504: 경과는 **서버가 계산해 실어 보낸다**. 클라이언트가 started_at 을 다시
-    #   파싱하면 tick 과 세 번째 해석이 생기고, 브라우저 시계가 틀린 만큼 화면이 틀린다.
-    now = int(time.time())
-    stale_h = _mq_wip_stale_hours()
-    for it in q:
-        if (it.get("status") or "") != "in_progress":
-            continue
-        age, basis = _mq_wip_age(it, now)
-        it["_wip_age_sec"] = age
-        it["_wip_basis"] = basis
-    # Issue526: 집은 주체가 세션이면 그 세션의 cwd 를 덧붙인다 — 화면이 /open-session 으로
-    #   바로 넘어가게. 원 필드(`claimed_by`)는 건드리지 않는다(위 docstring 계약).
-    #   cwd 가 null 이면 hub 레지스트리에 없는 세션(종료·미등록)이라는 뜻이다.
-    for it in q + d:
-        sc = _mq_claimed_session(it.get("claimed_by"))
-        if sc:
-            it["_claimed_session"] = sc
-    # prj3#Issue1060_1: 항목의 주제 prj(`subject_prj` — prj3 enqueue 가 본문 머리에서 뽑는다)를
-    #   «prjN · 폴더명» 표시값으로 붙인다. 총괄 [컨펌] 은 source 가 `봇@.claude` 라 «프로젝트» 열이
-    #   `.claude` 로만 보였다(2026-10-10). 원 필드는 건드리지 않는다(위 docstring 계약). 매핑이 없으면 번호만.
-    names = None
-    for it in q + d:
-        sp = it.get("subject_prj")
-        if not isinstance(sp, str) or not sp.startswith("prj"):
-            continue
-        if names is None:
-            names = {pid: os.path.basename(path) for pid, path in _registered_project_entries()}
-        nm = names.get(sp[3:])
-        it["_subject_label"] = "%s · %s" % (sp, nm) if nm else sp
-    # Issue624: 미종결분만 분류한다 — 종결분은 «할 일» 이 아니다. 시각 형식은 prj3 t_list 와 같다.
-    counts = {"action": None, "reserved": None, "wait": None}
-    cls = _mq_classifier()
-    if cls is None:
-        err = "; ".join(x for x in (err, "분류 함수 없음: prj3 aoa-mq server.py `_mq_class` (AOA_MQ_SERVER_PY 확인)") if x)
-    else:
-        counts = {"action": 0, "reserved": 0, "wait": 0}
-        now_str = time.strftime("%Y-%m-%dT%H:%M:%S", time.localtime(now))
-        for it in q:
-            c = cls(it, now_str)
-            it["_class"] = c
-            counts[c] = counts.get(c, 0) + 1
-    return {
-        "ok": err is None, "error": err, "mq_dir": _tilde_home(MQ_DIR),   # Issue616_6 — 표시용
-        "items": q + d, "open_count": len(q), "done_count": len(d),
-        "action_count": counts["action"], "reserved_count": counts["reserved"], "wait_count": counts["wait"],
-        "wip_stale_hours": stale_h,      # 임계 정본은 prj3 policy — 화면은 받아 쓰기만 한다
-        "ts": now,
-    }
 
+# Issue700 U6: `_schedule_user_cmd`·`_schedule_dispatch_job`(schedule.sh user/dispatch 호출)은 hub_schedule.py 로 이동(상단 재노출).
 
-# ── Issue565: /mq-doc 문서 뷰 ────────────────────────────────────────────────
-# 큐 표의 내용 열은 `esc()` 가 개행까지 뭉개 한 덩어리 산문이 된다. 문서 뷰는 mq 1건을
-#   `..show` 와 같은 md-doc 셸로 연다. md 는 큐 JSON 을 **읽는 자리에서** 조립하고 파일을
-#   만들지 않는다 — htm 폴더에 mq 사본을 쌓으면 정본이 둘이 된다(정본은 큐 파일, Issue506).
-#   ⚠️ 휴리스틱은 **보이는 구조만** 드러낸다: 번호(`N)`)·원문자(`①`)·선두 태그(`[..]`)·문장 끝.
-#      뜻을 해석해 재배열하지 않는다 — 원문은 📋 «내용 복사» 로 언제든 얻는다.
-_MQ_DOC_ID_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$")
-_MQ_TAGS_RE = re.compile(r"^\s*((?:\[[^\[\]\n]{1,30}\]\s*)+)")
-_MQ_ENUM_RE = re.compile(r"^(\d{1,2})[.)]\s+(.*)$")
-_MQ_ENUM_INLINE_RE = re.compile(r"(?:^|(?<=\s))(\d{1,2})\)\s")
-_MQ_SENT_RE = re.compile(r"(?<=[^\d\s.]\.)\s+")      # `v1.2 ` 의 숫자 뒤 점은 문장 끝이 아니다
-_MQ_CIRCLED = "①②③④⑤⑥⑦⑧⑨⑩⑪⑫⑬⑭⑮⑯⑰⑱⑲⑳"
-_MQ_MD_ESC_RE = re.compile(r"([\\`*_<>\[\]~|#])")
-# 경로·이슈·mq id 3종만 링크 후보다. 경로의 선두 경계는 /mq 화면 `PATH_RE`(resultHtml)와 같다 —
-#   상대경로 가운데(`mcp/aoa-mq/…`)를 절대경로로 집지 않는다. hub 문서 판정도 `HUB_DOC_RE` 와 같다.
-_MQ_INLINE_RE = re.compile(
-    r"(?P<path>(?:^|(?<=[\s(\[]))(?:~|/)[^\s\"'<>()\[\]]*/[^\s\"'<>()\[\]]+)"
-    # 경계는 `\b` 가 아니라 ASCII 로 판정한다 — 한글도 `\w` 라 `Issue556을` 에서 `\b` 가 서지 않는다
-    r"|(?P<iss>(?<![A-Za-z0-9_])prj(?P<ip>\d+(?:[a-z]\d*)?)(?P<sep>#| )Issue(?P<ii>\d+(?:_\d+)*)(?![\dA-Za-z_]))"
-    r"|(?P<mq>(?<![\d-])\d{8}-\d{6}-\d{3}(?![\d-]))")
-_MQ_HUB_DOC_RE = re.compile(r"^/.+/_doc_work/(?:htm|z_done/htm)/hub_htm_[^/]+\.md$")
 
-
-def _mq_find_item(mid):
-    """id → (item, 파일 경로). 형식 밖이면 ValueError, 없으면 (None, None).
-
-    `_mq_collect` 는 종결분을 최근 40건만 싣지만 문서 뷰는 그 한도와 무관하게 `<id>.json` 을
-    직접 연다 — 본문 속 링크로 들어온 옛 id 도 열려야 한다. id 는 파일명 조각이 되므로
-    `/`·`.` 없는 형식만 받는다(경로 탈출 차단). 깨진 JSON 은 RuntimeError — 조용히 404 로
-    뭉개면 "없다" 와 "읽지 못했다" 가 한 모양이 된다."""
-    mid = str(mid or "")
-    if not _MQ_DOC_ID_RE.match(mid):
-        raise ValueError("invalid mq id")
-    for sub, bucket in (("queue", "queue"), ("queue_done", "done")):
-        fp = os.path.join(MQ_DIR, sub, mid + ".json")
-        try:
-            with open(fp, encoding="utf-8") as fh:
-                item = json.load(fh)
-        except FileNotFoundError:
-            continue
-        except (OSError, ValueError) as e:
-            raise RuntimeError("mq 파일을 읽지 못함: %s (%s)" % (fp, e))
-        if not isinstance(item, dict):
-            raise RuntimeError("mq 파일 형식 오류(객체 아님): %s" % fp)
-        item.setdefault("id", mid)
-        item["_bucket"] = bucket
-        return item, fp
-    return None, None
-
-
-def _mq_md_esc(t):
-    return _MQ_MD_ESC_RE.sub(r"\\\1", str(t))
-
-
-def _mq_md_inline(text, self_id=""):
-    """평문 한 조각 → md. 저작 내용은 마크업이 되지 않게 이스케이프하고, 경로는 code,
-    `prjN#IssueM` 은 /issue, 다른 mq id 는 /mq-doc 링크로 세운다(자기 id 는 글자 그대로)."""
-    t = str(text or "").replace("\n", " ")
-    out, last = [], 0
-    for m in _MQ_INLINE_RE.finditer(t):
-        s = m.start()
-        if m.group("path"):
-            p = m.group("path").rstrip(".,;:!?)]")      # 문장부호가 경로 꼬리에 붙어 온다
-            out.append(_mq_md_esc(t[last:s]))
-            if _MQ_HUB_DOC_RE.match(p):
-                out.append("[%s](/md-doc?path=%s)" % (_mq_md_esc(os.path.basename(p)),
-                                                      quote(p, safe="")))
-            elif "`" in p:
-                out.append(_mq_md_esc(p))
-            else:
-                out.append("`%s`" % p)
-            last = s + len(p)
-        elif m.group("iss"):
-            out.append(_mq_md_esc(t[last:s]))
-            out.append("[%s](/issue?prj=%s&id=%s)" % (m.group("iss"), m.group("ip"), m.group("ii")))
-            last = m.end()
-        else:
-            mid = m.group("mq")
-            out.append(_mq_md_esc(t[last:s]))
-            out.append(mid if mid == self_id else "[%s](/mq-doc?id=%s)" % (mid, mid))
-            last = m.end()
-    out.append(_mq_md_esc(t[last:]))
-    md = "".join(out)
-    # 블록 머리의 `1. `·`- `·`+ ` 는 목록으로 먹힌다 — 글자로 남긴다
-    return re.sub(r"^(\d+)([.)])(\s)", r"\1\\\2\3", re.sub(r"^([-+])(\s)", r"\\\1\2", md))
-
-
-def _mq_tags(text):
-    """선두 `[태그] [태그]` → (태그 목록, 나머지)."""
-    m = _MQ_TAGS_RE.match(text)
-    if not m:
-        return [], text
-    return re.findall(r"\[([^\[\]\n]{1,30})\]", m.group(1)), text[m.end():].strip()
-
-
-def _mq_chips(tags):
-    return "".join("`%s` " % t.replace("`", "") for t in tags)
-
-
-def _mq_split_inline_enum(line):
-    """한 줄 안의 `1) … 2) …` (1부터 연번 2개 이상)만 쪼갠다. 앞부분이 있으면 첫 조각."""
-    cuts, want = [], 1
-    for m in _MQ_ENUM_INLINE_RE.finditer(line):
-        if int(m.group(1)) == want:
-            cuts.append(m.start())
-            want += 1
-    if len(cuts) < 2:
-        return [line]
-    head = line[:cuts[0]].strip()
-    return ([head] if head else []) + [line[a:b].strip() for a, b in zip(cuts, cuts[1:] + [len(line)])]
-
-
-def _mq_split_circled(text):
-    """`머리 — ① … ② …` → (머리, [① …, ② …]). 원문자 2개 이상일 때만."""
-    idx = [i for i, ch in enumerate(text) if ch in _MQ_CIRCLED]
-    if len(idx) < 2:
-        return text, []
-    head = text[:idx[0]].rstrip().rstrip("—–:-").rstrip()
-    return head, [text[a:b].strip() for a, b in zip(idx, idx[1:] + [len(text)])]
-
-
-def _mq_message_md(msg, self_id=""):
-    """본문 → (제목, md 조각). 제목은 첫 줄의 ` — ` 앞(선두 태그 제외)이고 헤더 h1 이 된다."""
-    text = str(msg or "").replace("\r\n", "\n").strip()
-    if not text:
-        return "", ""
-    lines = [ln.rstrip() for ln in text.split("\n")]
-    parts = _mq_split_inline_enum(lines[0].strip())
-    first, rest = parts[0], parts[1:] + lines[1:]
-    if _MQ_ENUM_RE.match(first):              # 첫 줄부터 번호 항목 — 제목으로 뗄 머리가 없다
-        first, rest = "", [first] + rest
-    tags, headline = _mq_tags(first)
-    title, lead = headline, ""
-    if " — " in headline:
-        a, b = headline.split(" — ", 1)
-        if a.strip() and len(a) <= 90:
-            title, lead = a.strip(), b.strip()
-    if not lead and len(title) > 90:
-        sents = _MQ_SENT_RE.split(title)
-        if len(sents) > 1 and len(sents[0]) <= 90:
-            title, lead = sents[0], " ".join(sents[1:])
-        else:
-            title, lead = title[:60].rstrip() + "…", headline
-    out = []
-    if tags:
-        out += [_mq_chips(tags).rstrip(), ""]
-    if lead:
-        sents = [s for s in _MQ_SENT_RE.split(lead) if s.strip()]
-        if len(sents) >= 2:
-            out += ["- " + _mq_md_inline(s, self_id) for s in sents]
-        else:
-            out.append(_mq_md_inline(lead, self_id))
-        out.append("")
-    # 이미 md 구조(펜스·표·헤딩·인용)를 가진 본문은 손대지 않는다 — 쪼개면 오히려 깨진다
-    if any(ln.lstrip().startswith(("```", "|", "#", ">")) for ln in rest):
-        out += ["\n".join(rest), ""]
-        return title, "\n".join(out)
-    items = []
-    for ln in rest:
-        items += [p for p in _mq_split_inline_enum(ln.strip()) if p]
-    if items:
-        n_enum = sum(1 for p in items if _MQ_ENUM_RE.match(p))
-        out += ["## 항목 (%d)" % n_enum if n_enum >= 2 else "## 상세", ""]
-        for p in items:
-            m = _MQ_ENUM_RE.match(p)
-            if m:
-                prefix, body = m.group(1) + ". ", m.group(2)
-            else:
-                mb = re.match(r"^[-*•·]\s+(.*)$", p)
-                prefix, body = "- ", (mb.group(1) if mb else p)
-            head, subs = _mq_split_circled(body)
-            if not head and subs:
-                head = subs.pop(0)
-            tg, head = _mq_tags(head)
-            out.append(prefix + _mq_chips(tg) + _mq_md_inline(head, self_id))
-            out += ["    - " + _mq_md_inline(s, self_id) for s in subs]
-        out.append("")
-    return title, "\n".join(out)
-
-
-def _mq_ts(v):
-    return str(v or "").replace("T", " ").strip()
-
-
-# Issue568 — «공은 누구에게 있나»(prj3#Issue770 aoa-mq.md). 🙋 = in_progress + 남은 needs_human ·
-#   ⏳ = waiting · 🔨 = 그 밖의 in_progress. /mq 화면 JS `ballOf()` 와 같은 규칙이다(두 곳 — 서버 md 와
-#   클라이언트 표 — 이 같은 말을 해야 한다. 규칙을 바꾸면 둘을 함께 고친다).
-_MQ_BALL = {"human": "🙋 내 차례", "wait": "⏳ 대기", "wip": "🔨 작업 중"}
-
-
-def _mq_ball(item):
-    st = str((item or {}).get("status") or "")
-    if st == "waiting":
-        return "wait"
-    if st == "in_progress":
-        return "human" if (item.get("needs_human") or []) else "wip"
-    return ""
-
-
-def _mq_item_md(item, target=None):
-    """mq 1건 → md 문서(frontmatter title + 요약·항목·진행·정보). `/mq-doc` 이 셸에 싣는다.
-    Issue568 — `target` 은 prj3 `aoa-mq-progress.sh target <id> --json` 결과(판정 단일 지점).
-    호출자가 넘기지 않으면 대상 prj 행을 세우지 않는다(여기서 추측하지 않는다)."""
-    mid = str(item.get("id") or "")
-    title, body = _mq_message_md(item.get("message"), mid)
-    title = "📮 " + (title or ("mq " + mid))
-    out = ["---", "title: " + title.replace("\n", " "), "---", "", body.rstrip(), ""]
-    prog = [("집은 주체", "claimed_by", "claimed_ts"), ("진행", "progress", "progress_ts"),
-            ("결과", "result", "result_ts")]
-    lines = []
-    for label, k, kt in prog:
-        v = str(item.get(k) or "").strip()
-        if not v:
-            continue       # Issue506 규약 — 없는 기록은 줄 자체를 세우지 않는다
-        ts = " (%s)" % _mq_ts(item.get(kt)) if item.get(kt) else ""
-        vl = [x for x in v.split("\n") if x.strip()]
-        head = ("`%s`" % vl[0].replace("`", "")) if k == "claimed_by" else _mq_md_inline(vl[0], mid)
-        lines.append("- **%s**%s — %s" % (label, ts, head))
-        lines += ["    - " + _mq_md_inline(x, mid) for x in vl[1:]]
-    if lines:
-        out += ["## 진행", ""] + lines + [""]
-    # Issue568 — 사람 몫 체크리스트(남은 것 · 해소 이력). 둘 다 없으면 절 자체를 세우지 않는다
-    need = [str(x) for x in (item.get("needs_human") or [])]
-    done = [x for x in (item.get("needs_human_done") or []) if isinstance(x, dict)]
-    if need or done:
-        out += ["## 🙋 사람 몫", ""]
-        out += ["- [ ] " + _mq_md_inline(x, mid) for x in need]
-        out += ["- [x] %s — %s (%s)" % (_mq_md_inline(str(d.get("item") or ""), mid), _mq_md_esc(d.get("by") or ""),
-                                       _mq_md_esc(_mq_ts(d.get("ts")))) for d in done]
-        out += [""]
-    st = "`%s`" % str(item.get("status") or "-").replace("`", "")     # code span 은 이스케이프를 풀지 않는다
-    if _mq_ball(item):
-        st = _MQ_BALL[_mq_ball(item)] + " · " + st
-    if item.get("type"):
-        st += " · " + _mq_md_esc(item["type"])
-    if item.get("kind"):
-        st += " (%s)" % _mq_md_esc(item["kind"])
-    asks = str(item.get("ask_count") or 0)
-    if item.get("last_ask_ts"):
-        asks += " · 마지막 " + _mq_ts(item["last_ask_ts"])
-    info = [("ID", "`%s`" % mid), ("상태", st),
-            ("버킷", "종결" if item.get("_bucket") == "done" else "미종결"),
-            ("마감", _mq_md_esc(_mq_ts(item.get("due_ts")))),
-            ("등록", _mq_md_esc(_mq_ts(item.get("created_ts")))),
-            ("출처", _mq_md_esc(item.get("source") or "")),
-            ("질의", asks),
-            ("잡", _mq_md_esc(item.get("job") or "")),
-            ("감시", _mq_md_esc(json.dumps(item["watch"], ensure_ascii=False)
-                                if isinstance(item.get("watch"), (dict, list)) else (item.get("watch") or ""))),
-            ("확인", _mq_md_esc(_mq_ts(item.get("ack_ts")))),
-            # Issue568 — 대기·승인·대상 prj. 필드가 없으면 행이 없다(Issue506 규약)
-            ("대기 조건", _mq_md_esc(item.get("wait_for") or "")),
-            ("재확인", _mq_md_esc(_mq_ts(item.get("recheck_ts")))),
-            ("승인", _mq_md_esc(" · ".join(x for x in (str(item.get("approved_by") or ""),
-                                                    _mq_ts(item.get("approved_ts"))) if x))),
-            ("대상 prj", _mq_md_esc(("%s · %s (판정: %s%s)" % (target.get("target") or "-", target.get("cwd") or "-",
-                                                             target.get("via") or "-",
-                                                             "" if target.get("resolved", True) else " · 미해결"))
-                                    if isinstance(target, dict) and (target.get("target") or target.get("cwd")) else ""))]
-    out += ["## 정보", "", "| 항목 | 값 |", "| :--- | :--- |"]
-    out += ["| %s | %s |" % (k, v.replace("\n", " ")) for k, v in info if v]
-    out += ["", "---", "", "[📮 큐 목록](/mq)", ""]
-    return "\n".join(out)
-
-
-def _mq_source_cwd(source):
-    """출처 `계정@프로젝트 (역할)` → 등록 프로젝트 경로(헤더 📁 배지). 못 찾으면 "" — 추측하지 않는다."""
-    t = str(source or "")
-    if "@" not in t:
-        return ""
-    name = re.split(r"[\s(]", t.split("@", 1)[1].strip(), maxsplit=1)[0]
-    if not name:
-        return ""
-    for r in (_load_projects_list() or []):
-        p = os.path.expanduser(r.get("path") or "").rstrip("/")
-        if p and os.path.basename(p) == name:
-            return p
-    return ""
-
-
-# prj3#Issue570: schedule.yml 선언을 화면에 세운다.
-#   🔴 YAML 을 여기서 파싱하지 않는다 — schedule-core.py 가 check·write·dispatch 의
-#      판정 근거이고, hub 가 따로 읽으면 두 벌로 갈린다. `status --json` 을 불러
-#      **렌더만** 한다(prj1 → prj3 단방향).
-SCHEDULE_SH = os.environ.get("SCHEDULE_SH") or os.path.join(
-    os.path.expanduser("~"), ".claude", "hooks", "schedule.sh")
-
-
-def _schedule_collect(runs=30):
-    """schedule.sh status --json 을 그대로 통과시킨다. 실패는 숨기지 않는다."""
-    err = None
-    if not os.path.isfile(SCHEDULE_SH):
-        err = "schedule.sh 없음: %s (SCHEDULE_SH 로 지정 가능)" % SCHEDULE_SH
-    else:
-        try:
-            pr = subprocess.run(["/bin/bash", SCHEDULE_SH, "status", "--json",
-                                 "--runs", str(runs)],
-                                capture_output=True, text=True, timeout=8)
-            if pr.returncode != 0:
-                tail = (pr.stderr or pr.stdout).strip().splitlines()
-                err = "status --json 실패(exit %d): %s" % (
-                    pr.returncode, tail[-1] if tail else "출력 없음")
-            else:
-                try:
-                    return json.loads(pr.stdout)
-                except Exception as e:
-                    err = "JSON 파싱 실패: %s" % e
-        except subprocess.TimeoutExpired:
-            err = "status --json 타임아웃(8초)"
-        except Exception as e:
-            err = "호출 실패: %s" % e
-    return {"ok": False, "error": err, "ts": int(time.time()),
-            "events": [], "jobs": [], "bindings": [], "runs": []}
-
-
-# prj3#Issue579: 스케줄 **쓰기**. 읽기(Issue570)와 같은 원칙 — hub 는 YAML 을 열지 않는다.
-#   🔴 여기서 파일을 직접 고치면 이름 충돌·고아 판정·원자성이 CLI 와 갈려 두 벌이 된다.
-#      `schedule.sh user …` 를 부르고 rc·stderr 를 **그대로 화면에 올린다**(조용한 성공 금지).
-_SCHED_NAME_RE = re.compile(r"^[a-z0-9][a-z0-9-]{0,39}$")
-
-
-def _schedule_sh(args, timeout=25):
-    """schedule.sh <args> — 리스트 인자·셸 미경유. (ok, 출력|사유)."""
-    if not os.path.isfile(SCHEDULE_SH):
-        return False, "schedule.sh 없음: %s (SCHEDULE_SH 로 지정 가능)" % SCHEDULE_SH
-    try:
-        pr = subprocess.run(["/bin/bash", SCHEDULE_SH] + args,
-                            capture_output=True, text=True, timeout=timeout)
-    except subprocess.TimeoutExpired:
-        return False, "schedule.sh %s 타임아웃(%d초)" % (args[0] if args else "", timeout)
-    except Exception as e:
-        return False, "호출 실패: %s" % e
-    if pr.returncode != 0:
-        return False, ((pr.stderr or "").strip() or (pr.stdout or "").strip()
-                       or "exit %d (출력 없음)" % pr.returncode)
-    return True, (pr.stdout or "").strip()
-
-
-# Issue580: 잡 로그 뷰(`/sched-log`) — 스케줄·잡 탭의 📄 가 여기로 온다.
-#   원장은 시각·rc·소요만 남기고 **무엇이 나왔는지**는 `<로그폴더>/<라벨>.out·.err` 에 있다.
-#   🔴 경로는 서버가 조립한다 — 클라이언트는 잡 라벨(+스텝 번호)만 넘기고, 폴더는
-#      `status --json` 의 잡 `log` 필드(없으면 prj3 기본 폴더)다. 사용자 경로 입력면이 없다.
-#   ⚠️ 로그는 `>>` 누적이다. Issue581: prj3#Issue780 이 회차 경계(시작 `── <ISO> <이벤트> <잡> pid=<pid> ──`
-#      · 끝 `── rc=<rc> <dur>s ──`)를 남기므로 `run=<pid>` 가 오면 **그 pid 구간만** 자른다(`.1` 회전본 포함).
-#      경계가 없는 옛 회차는 종전대로 끝부분을 보이고 «회차 구분 불가» 와 그 위치를 말한다 — 거짓 절단 금지.
-_SCHED_LOG_TAIL_LINES = 200
-_SCHED_LOG_TAIL_BYTES = 256 * 1024
-# prj3 schedule-core.py `_LOG_NOISE` 와 같은 거르기 — `bash -lc` 로그인 셸이 뱉는 잡음
-_SCHED_LOG_NOISE = ("tput:", ".bashrc:", "fpm: alias", "iterm2_shell_integration")
-
-
-def _sched_log_label(s):
-    """`<잡>` 또는 `<잡>#<N>`(다단계 잡의 스텝 라벨) → (잡, N|None). 형식 밖은 None."""
-    base, sep, n = str(s or "").partition("#")
-    if not _SCHED_NAME_RE.match(base):
-        return None
-    if not sep:
-        return base, None
-    if not re.fullmatch(r"[1-9][0-9]?", n):
-        return None
-    return base, int(n)
-
-
-def _sched_log_default_dir():
-    # SCHEDULE_SH = <prj3>/hooks/schedule.sh → <prj3>/data/schedule/log (schedule-run.sh LOG_DEFAULT)
-    return os.path.join(os.path.dirname(os.path.dirname(SCHEDULE_SH)), "data", "schedule", "log")
-
-
-def _sched_log_read(fp):
-    """끝부분만 읽는다 → (줄 목록, 앞을 잘랐는가, 크기, mtime)."""
-    st = os.stat(fp)
-    with open(fp, "rb") as fh:
-        cut = st.st_size > _SCHED_LOG_TAIL_BYTES
-        if cut:
-            fh.seek(-_SCHED_LOG_TAIL_BYTES, os.SEEK_END)
-        raw = fh.read()
-    lines = raw.decode("utf-8", "replace").splitlines()
-    if cut and lines:
-        lines = lines[1:]                      # seek 지점의 잘린 첫 줄
-    if len(lines) > _SCHED_LOG_TAIL_LINES:
-        lines, cut = lines[-_SCHED_LOG_TAIL_LINES:], True
-    return lines, cut, st.st_size, st.st_mtime
-
-
-# Issue581 — prj3#Issue780 소비 계약. 시작·끝 경계 정규식(형식이 바뀌면 여기 한 곳만 고친다)
-_SCHED_RUN_START_RE = re.compile(r"^── (\S+) (\S+) (\S+) pid=(\d+) ──$")
-_SCHED_RUN_END_RE = re.compile(r"^── rc=(\S+) (\d+)s ──$")
-_SCHED_RUN_SCAN_BYTES = 8 * 1024 * 1024       # 과거 회차를 찾으려면 끝부분(256K)보다 멀리 본다
-
-
-def _sched_log_run_slice(lines, pid):
-    """pid 회차 구간 → (줄 목록, 끝 경계 있음) | None. 시작 경계의 pid 가 **정확히** 같아야 한다.
-    끝 경계가 없으면(강제 종료·실행 중) 다음 회차 시작 전까지. 같은 pid 가 여럿이면 가장 최근 것."""
-    pid = str(pid)
-    starts = [i for i, ln in enumerate(lines)
-              if (m := _SCHED_RUN_START_RE.match(ln)) and m.group(4) == pid]
-    if not starts:
-        return None
-    i = starts[-1]
-    for j in range(i + 1, len(lines)):
-        if _SCHED_RUN_END_RE.match(lines[j]):
-            return lines[i:j + 1], True
-        if _SCHED_RUN_START_RE.match(lines[j]):
-            return lines[i:j], False
-    return lines[i:], False
-
-
-def _sched_log_read_scan(fp):
-    """회차 탐색용 — 끝에서 최대 _SCHED_RUN_SCAN_BYTES 까지 읽는다."""
-    with open(fp, "rb") as fh:
-        size = os.fstat(fh.fileno()).st_size
-        if size > _SCHED_RUN_SCAN_BYTES:
-            fh.seek(-_SCHED_RUN_SCAN_BYTES, os.SEEK_END)
-        lines = fh.read().decode("utf-8", "replace").splitlines()
-    return lines[1:] if size > _SCHED_RUN_SCAN_BYTES and lines else lines
-
-
-def _sched_log_find_run(fp, pid):
-    """현재 로그 → 회전본(`.1`) 순으로 pid 회차를 찾는다 → (구간, 끝 경계, 찾은 파일) | None."""
-    for cand in (fp, fp + ".1"):
-        if os.path.isfile(cand):
-            r = _sched_log_run_slice(_sched_log_read_scan(cand), pid)
-            if r:
-                return r[0], r[1], cand
-    return None
-
-
-def _fmt_bytes(n):
-    return "%dB" % n if n < 1024 else "%.1fK" % (n / 1024) if n < 1024 * 1024 else "%.1fM" % (n / 1048576)
-
-
-def _sched_log_fence(lines):
-    """로그 안의 ``` 가 펜스를 닫지 못하게 — 가장 긴 백틱 연속보다 1 길게."""
-    longest = max([len(m) for ln in lines for m in re.findall(r"`+", ln)] or [0])
-    return "`" * max(3, longest + 1)
-
-
-def _sched_log_section(label, kind, fp, run=None):
-    """→ (md 줄 목록, run 회차를 경계로 잘랐는가). run 이 있고 경계를 찾으면 그 구간만 보인다(Issue581)."""
-    name = os.path.basename(fp)
-    hit = _sched_log_find_run(fp, run) if run else None
-    if hit:
-        lines, ended, src = hit
-        head = "### %s — `%s` · 이 회차(pid=%s)" % (kind, os.path.basename(src), run)
-        out = [head, ""]
-        if src != fp:
-            out += ["_회전된 이전 로그 `%s` 에서 찾았다_" % os.path.basename(src), ""]
-        if not ended:
-            out += ["_끝 경계 없음 — 실행 중이거나 강제 종료된 회차다(다음 회차 시작 전까지 보인다)_", ""]
-        return out + _sched_log_body(lines), True
-    if not os.path.isfile(fp):
-        return ["### %s — `%s`" % (kind, name), "", "_비어 있음 — 파일이 없다_", ""], False
-    lines, cut, size, mtime = _sched_log_read(fp)
-    body = [x for x in lines if not any(k in x for k in _SCHED_LOG_NOISE)]
-    noise = [x for x in lines if any(k in x for k in _SCHED_LOG_NOISE)]
-    head = "### %s — `%s` · %s · 수정 %s" % (
-        kind, name, _fmt_bytes(size), time.strftime("%Y-%m-%d %H:%M:%S", time.localtime(mtime)))
-    out = [head, ""]
-    if cut:
-        out += ["_누적 로그의 끝 %d줄만 보인다 — 전체는 `%s`_" % (len(lines), fp), ""]
-    if os.path.isfile(fp + ".1"):
-        out += ["_회전된 이전 로그 `%s.1` 도 있다_" % name, ""]
-    return out + _sched_log_body(lines), False
-
-
-def _sched_log_body(lines):
-    """로그 줄 → 코드펜스 본문 + 잡음 접힘(로그인 셸 잡음은 지우지 않고 접는다)."""
-    body = [x for x in lines if not any(k in x for k in _SCHED_LOG_NOISE)]
-    noise = [x for x in lines if any(k in x for k in _SCHED_LOG_NOISE)]
-    out = []
-    if body:
-        f = _sched_log_fence(body)
-        out += [f + "text"] + body + [f, ""]
-    elif not noise:
-        out += ["_비어 있음_", ""]
-    if noise:
-        f = _sched_log_fence(noise)
-        # 잡음은 지우지 않고 접는다 — 드물게 진짜 원인이 섞여 있을 수 있다
-        out += ["<details><summary>잡음 %d줄 (로그인 셸 — 접힘)</summary>" % len(noise), "",
-                f + "text"] + noise + [f, "", "</details>", ""]
-    return out
-
-
-def _sched_log_md(label, data, run=None):
-    """잡 로그 뷰 md → (md, 대표 파일 경로). 잡이 선언에 없으면 None."""
-    parsed = _sched_log_label(label)
-    if not parsed:
-        return None
-    base, step = parsed
-    job = next((j for j in (data.get("jobs") or []) if j.get("name") == base), None)
-    if job is None:
-        return None
-    steps = job.get("steps") or []
-    if step is not None and step > len(steps):
-        return None
-    d = os.path.expanduser(str(job.get("log"))) if job.get("log") else _sched_log_default_dir()
-    # 라벨 규약(prj3 schedule-core `_run_binding`) — 단일 스텝 = 잡 이름, 다단계 = `<잡>#<N>`
-    if step is not None:
-        labels = ["%s#%d" % (base, step)]
-    elif len(steps) > 1:
-        labels = ["%s#%d" % (base, n) for n in range(1, len(steps) + 1)
-                  if steps[n - 1].get("kind") != "job"]      # job 스텝은 그 잡 자신의 로그에 남는다
-    else:
-        labels = [base]
-    shown = "%s#%d" % (base, step) if step is not None else base
-
-    md = ["---", "title: 잡 로그 — %s" % shown, "---", "",
-          "# 📄 %s 실행 로그" % shown, ""]
-    if job.get("desc"):
-        md += ["> %s" % job["desc"], ""]
-    md += ["| 항목 | 값 |", "| :-- | :-- |",
-           "| 로그 폴더 | `%s` |" % _tilde_home(d),
-           "| 스텝 | %d |" % len(steps), ""]
-
-    # 회차 — 원장(최신이 앞)에서 그 pid 를 찾는다. 자르지는 않는다
-    runs = [r for r in (data.get("runs") or []) if r.get("job") == shown]
-    # runs 는 전 잡 공용 최근 N건이라 5분 주기 시스템 잡에 밀려 창 밖으로 나간다(실측 daily-digest).
-    #   잡의 `last` 는 그 잡의 최신 행이므로 창에 없으면 맨 앞에 세운다 — 「최근」 칸 링크가 여기서 온다
-    last = job.get("last")
-    if (step is None and last and last.get("job") == shown
-            and (not runs or str(last.get("ts", "")) > str(runs[0].get("ts", "")))):
-        runs.insert(0, last)
-    # Issue581 — 섹션을 먼저 만든다(경계로 잘랐는지가 안내를 정한다)
-    sections, sliced, any_file, first = [], False, False, None
-    for lb in labels:
-        out_fp, err_fp = os.path.join(d, lb + ".out"), os.path.join(d, lb + ".err")
-        first = first or out_fp
-        any_file = any_file or os.path.isfile(out_fp) or os.path.isfile(err_fp)
-        sections += (["## 스텝 %s" % lb, ""] if len(labels) > 1 else ["## 출력", ""])
-        for kind, fp in (("stdout", out_fp), ("stderr", err_fp)):
-            sec, ok = _sched_log_section(lb, kind, fp, run)
-            sections += sec
-            sliced = sliced or ok
-    has_marks = any(_SCHED_RUN_START_RE.match(ln) for lb in labels for ext in (".out", ".err")
-                    if os.path.isfile(os.path.join(d, lb + ext))
-                    for ln in _sched_log_read(os.path.join(d, lb + ext))[0])
-
-    if run and sliced:
-        hit = next((i for i, r in enumerate(runs)
-                    if re.search(r"\bpid=%s\b" % re.escape(run), str(r.get("detail") or ""))), None)
-        if hit is not None:
-            r = runs[hit]
-            md += ["## 이 회차", "", "| 시각 | 이벤트 | rc | 상세 |", "| :-- | :-- | :-- | :-- |",
-                   "| %s | %s | rc=%s | %s |" % (str(r.get("ts", "")).replace("T", " "), r.get("event", ""),
-                                               r.get("rc", ""), r.get("detail", "")), ""]
-        md += ["> ✂️ 로그의 회차 경계로 잘랐다(`pid=%s`) — 아래는 **이 회차의 출력만**이다" % run, ""]
-    elif run:
-        hit = next((i for i, r in enumerate(runs)
-                    if re.search(r"\bpid=%s\b" % re.escape(run), str(r.get("detail") or ""))), None)
-        if hit is None:
-            md += ["> ⚠️ **회차 구분 불가** — `pid=%s` 를 최근 원장 %d건에서 찾지 못했다. 아래는 누적 로그 끝부분이다" % (run, len(runs)), ""]
-        else:
-            r = runs[hit]
-            md += ["## 이 회차", "", "| 시각 | 이벤트 | rc | 상세 |", "| :-- | :-- | :-- | :-- |",
-                   "| %s | %s | rc=%s | %s |" % (str(r.get("ts", "")).replace("T", " "), r.get("event", ""),
-                                               r.get("rc", ""), r.get("detail", "")), ""]
-            if hit == 0:
-                md += ["> ℹ️ **회차 구분 불가** — 이 회차가 마지막 실행이라 아래 끝부분에 그 출력이 들어 있다. "
-                       "다만 로그가 누적(`>>`)이고 회차 경계 표식이 없어 **어디서부터가 이 회차인지는 가를 수 없다**", ""]
-            else:
-                md += ["> ⚠️ **회차 구분 불가** — 이 회차 뒤로 %d회 더 실행됐다. 아래 끝부분은 **이후 회차의 출력**이고, "
-                       "이 회차만 잘라 볼 근거(경계 표식)가 로그에 없다" % hit, ""]
-    elif has_marks:
-        md += ["> ℹ️ 누적 로그의 끝부분이다 — 회차 하나만 보려면 「최근 실행」 행의 📄(`run=<pid>`)를 연다", ""]
-    else:
-        md += ["> ℹ️ **회차 구분 불가** — 누적 로그의 끝부분이다. 회차 경계 표식이 없어 회차별로 자르지 않는다", ""]
-
-    # Issue616_7: 로그 속 `— rc=0 279s —` 줄은 한 회차의 끝 표식인데 설명이 없어 로그 내용으로 읽혔다
-    md += ["> 📌 로그 중간의 `— rc=0 279s —` 같은 줄은 **회차 구분선**이다 — 한 번의 실행이 끝났다는 표식으로, "
-           "`rc` 는 종료 코드(0=성공)·뒤 숫자는 소요 초.", ""]
-    md += sections
-    if not any_file:
-        md += ["> ⚠️ **로그 파일 없음** — 아직 실행되지 않았거나 로그 폴더가 다르다(`%s`)" % _tilde_home(d), ""]
-    return "\n".join(md), first
-
-
-# prj3#Issue691: 잡 탭 — 카탈로그(스텝 후보)·프롬프트 제안. 수집·검증은 prj3 가 한다
-def _schedule_catalog():
-    ok, out = _schedule_sh(["catalog", "--json"], timeout=15)
-    if not ok:
-        return {"ok": False, "error": out}
-    try:
-        d = json.loads(out)
-    except Exception as e:
-        return {"ok": False, "error": "JSON 파싱 실패: %s" % e}
-    # scar 스텝 cwd 드롭다운 — 등록 프로젝트(번호·이름·경로). 선언에는 전개된 경로를 저장한다
-    d["projects"] = [{"id": r.get("id"), "name": r.get("name"),
-                      "path": os.path.expanduser(r.get("path") or "")}
-                     for r in (_load_projects_list() or []) if r.get("path")]
-    d["ok"] = True
-    return d
-
-
-def _schedule_suggest(prompt):
-    ok, out = _schedule_sh(["job", "suggest", "--prompt", prompt, "--json"], timeout=90)
-    if not ok:
-        return {"ok": False, "error": out}
-    try:
-        return json.loads(out)
-    except Exception as e:
-        return {"ok": False, "error": "JSON 파싱 실패: %s" % e}
-
-
-AOA_MQ_ENQUEUE = os.environ.get("AOA_MQ_ENQUEUE") or os.path.join(
-    os.path.expanduser("~"), ".claude", "mcp", "aoa-mq", "aoa-mq-enqueue.sh")
-
-
-def _mq_enqueue_job(name, due, arg=""):
-    """잡 탭 「⏰ 큐 예약」 — aoa-mq-enqueue.sh --job. 존재 검증은 helper 가 한다."""
-    if not os.path.isfile(AOA_MQ_ENQUEUE):
-        return False, "aoa-mq-enqueue.sh 없음: %s" % AOA_MQ_ENQUEUE
-    args = ["/bin/bash", AOA_MQ_ENQUEUE, "--job", name, "--due", due, "--source", "hub-ui@mq"]
-    if arg:
-        args += ["--arg", arg]
-    try:
-        pr = subprocess.run(args, capture_output=True, text=True, timeout=20)
-    except Exception as e:
-        return False, "호출 실패: %s" % e
-    if pr.returncode != 0:
-        return False, (pr.stderr or pr.stdout or "exit %d" % pr.returncode).strip()
-    return True, (pr.stdout or "").strip()
-
-
-def _schedule_user_cmd(args, timeout=25):
-    """schedule.sh 를 리스트 인자로 부른다 — **셸을 경유하지 않는다**.
-
-    잡의 `run` 은 사용자가 준 임의의 명령 문자열이다. 셸을 끼우면 그 문자열이
-    hub 프로세스 권한으로 즉시 해석된다. 리스트 인자로 넘기면 schedule.sh 는
-    그것을 **저장할 값**으로만 다루고, 실행은 launchd 시점에 래퍼가 한다.
-    """
-    if not os.path.isfile(SCHEDULE_SH):
-        return False, "schedule.sh 없음: %s (SCHEDULE_SH 로 지정 가능)" % SCHEDULE_SH
-    try:
-        pr = subprocess.run(["/bin/bash", SCHEDULE_SH, "user"] + args,
-                            capture_output=True, text=True, timeout=timeout)
-    except subprocess.TimeoutExpired:
-        return False, "schedule.sh user 타임아웃(%d초)" % timeout
-    except Exception as e:
-        return False, "호출 실패: %s" % e
-    out = (pr.stdout or "").strip()
-    err = (pr.stderr or "").strip()
-    if pr.returncode != 0:
-        # 사유는 prj3 가 이미 사람이 읽을 한 줄로 준다 — 가공하지 않고 그대로 올린다
-        return False, (err or out or "exit %d (출력 없음)" % pr.returncode)
-    return True, out
-
-
-def _schedule_dispatch_job(name, timeout=120, arg=""):
-    """지금 실행 — 선언된 잡을 지목한다(Issue540 의 dispatch --job).
-
-    prj3#Issue691: 사람이 누른 ▶ 는 멈춤을 뚫는다(`--force`). 결과는 `--json` 1줄로 받아
-    스텝 단위까지 말한다 — 래퍼가 종료코드 계약(0/10/11/12)을 갖게 되면서 가능해졌다.
-    """
-    if not os.path.isfile(SCHEDULE_SH):
-        return False, "schedule.sh 없음: %s" % SCHEDULE_SH
-    try:
-        # Issue540: 스케줄 행 메뉴의 ▶ 는 그 시각의 인자(morning 등)를 싣는다
-        pr = subprocess.run(["/bin/bash", SCHEDULE_SH, "dispatch", "--job", name,
-                             "--event", "hub-ui", "--force", "--json"]
-                            + (["--arg", arg] if arg else []),
-                            capture_output=True, text=True, timeout=timeout)
-    except subprocess.TimeoutExpired:
-        return False, "실행이 %d초를 넘겼다 — 잡은 계속 돌고 있을 수 있다" % timeout
-    except Exception as e:
-        return False, "호출 실패: %s" % e
-    if pr.returncode != 0:
-        return False, ((pr.stderr or "").strip() or "exit %d" % pr.returncode)
-    try:
-        r = json.loads((pr.stdout or "").strip().splitlines()[-1])
-    except Exception:
-        return True, (pr.stdout or "").strip() or "실행 완료"
-    steps = r.get("steps") or []
-    bad = [st for st in steps if st.get("result") not in ("ok", "skip")]
-    msg = "%s → %s (스텝 %d%s)" % (name, r.get("result"), len(steps),
-                                  (" · #%d %s" % (bad[0]["n"], bad[0]["result"])) if bad else "")
-    # prj3#Issue698: 실패 **사유**를 함께 올린다 — «failed» 한 단어로는 원인이 풀렸는지 알 수 없다
-    tail = (bad[0].get("tail") or []) if bad else []
-    if tail:
-        msg += "\n" + "\n".join("  " + x for x in tail)
-    return r.get("result") == "ok", msg
-
-
-# Issue420: /mq 페이지 template. hub 와 같은 "서버 내장" 방식 — 별도 정적 파일을 두면
-#   배포 경로가 하나 늘고 hub 셸의 CSS·다크모드와 갈린다.
-_MQ_PAGE_HTML = r"""<!DOCTYPE html>
-<html lang="ko"><head><meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
-<title>aoa-mq — 예약 큐 관리</title>
-<style>
-:root{--bg:#fff;--fg:#1a1a1a;--dim:#666;--line:#e3e3e3;--card:#fafafa;--accent:#3b6fd4}
-@media(prefers-color-scheme:dark){:root{--bg:#1b1b1d;--fg:#e8e8e8;--dim:#9a9a9a;--line:#333;--card:#232326;--accent:#7aa2f7}}
-*{box-sizing:border-box}
-body{margin:0;padding:1rem 1.2rem;background:var(--bg);color:var(--fg);
- font:14px/1.55 -apple-system,BlinkMacSystemFont,"Apple SD Gothic Neo",sans-serif}
-h1{font-size:1.15rem;margin:0 0 .2rem}
-/* Issue616_4: 공통 내비 — md 셸 헤더와 같은 마크업(md_shell.hub_nav) */
-.hub-nav{display:flex;flex-wrap:wrap;gap:.35rem;margin:0 0 .6rem}
-.hub-nav a{padding:.18rem .6rem;border:1px solid var(--line);border-radius:6px;font-size:.8rem;
- color:var(--fg);text-decoration:none;background:var(--card)}
-.hub-nav a:hover{border-color:var(--accent);color:var(--accent)}
-.hub-nav a[aria-current=page]{border-color:var(--accent);color:var(--accent);font-weight:600}
-.sub{color:var(--dim);font-size:.82rem;margin-bottom:.9rem}
-.bar{display:flex;flex-wrap:wrap;gap:.45rem;align-items:center;margin-bottom:.8rem;
- padding:.6rem;background:var(--card);border:1px solid var(--line);border-radius:8px}
-.bar input,.bar select{padding:.32rem .5rem;border:1px solid var(--line);border-radius:5px;
- background:var(--bg);color:var(--fg);font-size:.85rem}
-.bar input[type=search]{min-width:210px;flex:1}
-.chip{padding:.2rem .5rem;border-radius:99px;font-size:.74rem;border:1px solid var(--line);color:var(--dim)}
-table{width:100%;border-collapse:collapse;font-size:.85rem}
-th,td{padding:.5rem .55rem;border-bottom:1px solid var(--line);text-align:left;vertical-align:top}
-th{font-size:.76rem;color:var(--dim);cursor:pointer;user-select:none;white-space:nowrap}
-th:hover{color:var(--accent)}
-/* Issue501: 종전 `max-width:min(46vw,640px)` 은 **상한**이라 다른 열이 좁아져도 본문이
-   넓어지지 않았다. auto table layout 에서 `width:100%` 를 준 셀이 잉여 폭을 가져간다 —
-   나머지 열은 모두 nowrap 이라 각자의 최소 폭은 그대로 보장된다 */
-td.msg{width:100%;min-width:24rem;overflow-wrap:anywhere}   /* Issue656: 최소 폭 확보 + 안쪽 줄바꿈 — 긴 id·경로·decide 줄이 min-content 를 키워 표가 넘치던 것을 막는다 */
-td.msg ul.need li>span{min-width:0}
-/* Issue656_2: 자동 레이아웃은 내용(nowrap 칩·긴 출처·승인 줄)의 최소 폭 합이 창보다 크면 표가 넘쳐 sticky 처리 열이 내용 열을 덮었다.
-   고정 레이아웃 — 메타 열은 폭을 못 박고 내용 열이 나머지를 전부 먹는다. 열 안쪽은 줄바꿈으로 흡수하므로 표는 창 폭을 넘지 않는다 */
-table.mqq{table-layout:fixed;min-width:60rem}   /* Issue657: 표 최소 폭 — 창이 더 좁으면 아래 래퍼가 가로 스크롤(내용 열을 행 아래로 내리지 않는다) */
-.mqwrap{overflow-x:auto;max-width:100%}
-table.mqq th{white-space:normal}
-table.mqq th:nth-child(1){width:6.2rem}
-table.mqq th:nth-child(2){width:9.5rem}
-table.mqq th:nth-child(3){width:6.4rem}
-table.mqq th:nth-child(4){width:11rem}
-table.mqq th:nth-child(6){width:12.5rem}
-table.mqq td{overflow-wrap:anywhere}
-/* 처리 열은 창이 좁아도 화면 밖으로 밀리지 않게 붙여 둔다 — 밀리면 버튼을 아예 못 찾는다 */
-th:last-child,td:last-child{position:sticky;right:0;background:var(--bg);white-space:nowrap;box-shadow:-6px 0 6px -6px rgba(0,0,0,.25)}
-.id{font-family:ui-monospace,Menlo,monospace;font-size:.74rem;color:var(--dim);white-space:nowrap}
-/* Issue498: ID 는 `YYYYMMDD-HHMMSS-SEQ` 라 한 줄이면 19자 폭을 고정으로 먹는다. 날짜에서
-   끊어 2줄로 접으면 폭이 절반이고, 같은 날 항목끼리는 시각-순번만 보면 돼 오히려 읽기 쉽다 */
-td.id2{font-family:ui-monospace,Menlo,monospace;font-size:.74rem;white-space:nowrap;line-height:1.35}
-/* Issue500: 강조 반전 — 식별에 실제로 쓰는 것은 뒤의 시각-순번이고, 앞 8자리는 날짜다.
-   위(i)=시각-순번 흐림 · 아래(b)=날짜 진함 */
-td.id2 i{display:block;font-style:normal;font-size:.7rem;color:var(--dim);opacity:.75}
-td.id2 b{display:block;font-weight:400;color:var(--fg)}
-/* Issue500: 마감은 날짜·시각이 늘 함께 오는 한 값이라 접힌다 — 날짜 진함 위 · 시각 흐림 아래 */
-td.due2{font-family:ui-monospace,Menlo,monospace;font-size:.74rem;white-space:nowrap;line-height:1.35}
-td.due2 b{display:block;font-weight:400;color:var(--fg)}
-td.due2 i{display:block;font-style:normal;font-size:.7rem;color:var(--dim);opacity:.75}
-/* Issue500: 질의는 값이 거의 늘 0 이라 단독 열일 값어치가 없다 — 출처 아래로 내린다 */
-/* Issue501: `nowrap` 은 유지한다 — 줄바꿈은 srcCell() 이 넣은 <br> 로만 일어나야 하고,
-   조각 **안쪽**(`fbot-lead-sremsa`)이 임의 위치에서 깨지면 오히려 읽기 어렵다 */
-/* Issue656: nowrap 을 풀어 폭이 모자랄 때 접히게 한다(공백·`@` 에서만 — overflow-wrap:normal).
-   종전 nowrap 은 내용 열을 최소 폭으로 눌러 표가 가로로 넘치는 직접 원인이었다 */
-td.srcq{max-width:13rem;overflow-wrap:normal}
-td.srcq .from{font-size:.72rem;color:var(--dim)}
-td.srcq .q{display:block;margin-top:.22rem;font-size:.72rem;color:var(--dim)}
-/* Issue498: 상태·유형은 늘 같이 읽히고 값이 짧다 — 열을 합쳐 2줄로 쌓는다 */
-td.stty{overflow-wrap:normal}   /* Issue656: 칩(.st·.ball·.wip)은 각자 nowrap — 칩 사이에서만 접힌다 */
-td.stty .ty{display:block;margin-top:.22rem;font-size:.72rem;color:var(--dim)}
-th .k2{color:var(--dim);font-weight:400}
-th .k2:hover{color:var(--accent)}
-/* 정렬 방향 표시 — 헤더 클릭 정렬은 전부터 있었으나 표시가 없어 기능이 안 보였다 */
-th .si{font-style:normal;font-size:.68rem;margin-left:.15rem;color:var(--accent)}
-th.nosort{cursor:default}
-th.nosort:hover{color:var(--dim)}
-th [data-k].on,th[data-k].on{color:var(--accent);font-weight:600}
-.st{padding:.12rem .42rem;border-radius:4px;font-size:.72rem;white-space:nowrap}
-.st-due{background:#c0392b22;color:#c0392b}
-.st-pending{background:#8e44ad22;color:#8e44ad}
-.st-done_unacked{background:#27ae6022;color:#27ae60}
-.st-done,.st-confirmed,.st-dismissed{background:#7f8c8d22;color:#7f8c8d}
-/* Issue501: 본문이 잉여 폭을 가져가면서 처리 열이 버튼 1개 폭으로 수렴해 버튼이 세로로
-   쌓였다(4버튼 행이 4줄). 2열 그리드로 고정하면 폭은 버튼 2개분에 머물고 2개·3개·4개
-   어느 경우든 최대 2줄이다 */
-.acts{display:grid;grid-template-columns:repeat(2,auto);gap:.25rem;justify-content:end}
-button.a.go{border-color:var(--accent);color:var(--accent);font-weight:600}
-.st-in_progress{background:#e8912233;color:#b3701a}
-/* Issue568 — «공은 누구에게 있나». 🔨 작업 중(주황) · 🙋 내 차례(빨강) · ⏳ 대기(회색) */
-.ball{display:inline-block;padding:.05rem .45rem;border-radius:4px;font-size:.78rem;white-space:nowrap}
-.ball-wip{background:#e8912233;color:#b3701a}
-.ball-human{background:#c0392b22;color:#c0392b;font-weight:600}
-.ball-wait{background:#8882;color:var(--dim)}
-.wfor{font-size:.72rem;color:var(--dim);white-space:normal;margin-top:.15rem}
-ul.need{list-style:none;margin:.3rem 0 0;padding:0}
-ul.need li{display:flex;gap:.4rem;align-items:center;padding:.12rem 0}
-/* Issue504: 경과 배지. 평시는 상태 배지를 덮지 않게 흐리게 두고, 임계(prj3 policy
-   wip_stale_hours) 초과·미상만 경고색으로 튀어나오게 한다 — 모두가 빨가면 아무것도 안 보인다 */
-.wip{margin-left:.28rem;padding:.1rem .34rem;border-radius:4px;font-size:.68rem;white-space:nowrap;
- background:var(--card);color:var(--dim);border:1px solid var(--line)}
-/* Issue624: 병합 배지 — 본문 위 한 줄, 경과 배지처럼 흐리게 */
-.mrg{display:inline-block;margin-bottom:.15rem;padding:.05rem .34rem;border-radius:4px;font-size:.68rem;
- background:var(--card);color:var(--dim);border:1px solid var(--line);cursor:help}
-.wip.stale,.wip.warn{background:#c0392b22;color:#c0392b;border-color:transparent;font-weight:600}
-/* Issue506: 진행 3종(claimed_by·progress·result — prj3#Issue643 스키마)은 **내용 열 아래로**
-   쌓는다. 열을 새로 늘리지 않는 이유는 Issue501 에서 본문에 잉여 폭을 몰아준 결정이 그대로
-   유효하기 때문이다 — 열이 늘면 모바일에서 다시 갈린다. 본문보다 한 단계 작고 흐리게 둬야
-   «사용자가 요청한 것» 과 «그 뒤에 일어난 일» 이 한 덩어리로 읽히지 않는다 */
-td.msg .prog{margin-top:.26rem;font-size:.76rem;color:var(--dim);line-height:1.45}
-td.msg .prog .pl{display:inline-block;margin-right:.34rem;padding:.02rem .32rem;border-radius:3px;
- font-size:.68rem;background:var(--card);border:1px solid var(--line);white-space:nowrap}
-td.msg .prog .pl.who{color:#8e44ad}
-/* Issue526: 집은 주체(세션) → 세션 탭 이동 버튼. 글자처럼 보이되 눌린다는 것은 드러낸다 */
-td.msg .prog .who-go{font:inherit;color:var(--accent,#3b6fd4);background:none;border:0;padding:0;
- cursor:pointer;text-decoration:underline dotted;text-underline-offset:2px}
-td.msg .prog .who-go:hover{text-decoration-style:solid}
-td.msg .prog .who-go.off{color:var(--dim)}
-td.msg .prog .pl.now{color:#b3701a}
-td.msg .prog .pl.res{color:#1e8449}
-td.msg .prog code{font-family:ui-monospace,Menlo,monospace;font-size:.72rem;
- background:var(--card);padding:.02rem .26rem;border-radius:3px}
-td.msg .prog a{color:var(--accent)}
-/* Issue565: 내용 본문 = 문서 뷰(/mq-doc) 진입점. 누른다는 것이 보이되 표 전체가 링크처럼 번쩍이지 않게 hover 만 */
-td.msg .mbody{cursor:pointer;border-radius:4px;margin:-.1rem -.25rem;padding:.1rem .25rem}
-/* Issue616_7: 긴 본문은 3줄까지 — 전문은 클릭(문서 보기). Issue657: 제목(.mtitle)은 본문과 한 문단 — 굵게만 구분하고 줄은 나누지 않으며,
-   클램프는 문단 전체(.mbody 단일 자식 .mtxt)에 건다 */
-td.msg .mbody{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:3;line-clamp:3;overflow:hidden}
-td.msg .mrest{white-space:pre-line}
-td.msg .mtitle{font-weight:600}
-td.msg .mbody:hover{background:var(--card);box-shadow:inset 0 0 0 1px var(--line)}
-/* Issue565: 큐 행 📋 는 액션 묶음 왼쪽 — .acts 는 grid 블록이라 flex 로 한 줄에 세운다(Issue558 잡 행과 같은 자리) */
-.qacts{display:flex;gap:.3rem;align-items:flex-start;justify-content:flex-end}
-.qacts .mini.sid-copy{margin-left:0;padding:.22rem .45rem}
-button.a{padding:.22rem .45rem;font-size:.74rem;border:1px solid var(--line);border-radius:5px;
- background:var(--bg);color:var(--fg);cursor:pointer;white-space:nowrap}
-button.a:hover{border-color:var(--accent);color:var(--accent)}
-button.a[disabled]{opacity:.45;cursor:default}
-/* Issue565: 처리 버튼도 스케줄·잡 탭(.mini.danger)처럼 — 파괴적 액션(✕ 취소)만 붉은 hover */
-button.a.danger:hover{border-color:#c0392b;color:#c0392b}
-.note{margin:0 0 .8rem;padding:.6rem .7rem;background:var(--card);border-left:3px solid var(--accent);
- border-radius:0 6px 6px 0;font-size:.8rem;color:var(--dim)}
-.err{background:#c0392b18;border-left-color:#c0392b;color:#c0392b}
-tr.acked{opacity:.5}
-.cnt{color:var(--dim);font-size:.8rem;margin-left:auto}
-/* prj3#Issue570: 큐 ↔ 스케줄 탭. 액션 대상(큐)과 실행 이력(잡)은 성격이 달라 표를 섞지 않는다 */
-.tabs{display:flex;gap:.3rem;margin:.1rem 0 .9rem;border-bottom:1px solid var(--line)}
-.tab{padding:.4rem .8rem;font-size:.85rem;border:1px solid transparent;border-bottom:none;
- border-radius:6px 6px 0 0;background:none;color:var(--dim);cursor:pointer}
-.tab:hover{color:var(--fg)}
-.tab.on{background:var(--card);border-color:var(--line);color:var(--accent);font-weight:600;margin-bottom:-1px}
-.sec{margin:0 0 1.1rem}
-.sec h2{font-size:.9rem;margin:0 0 .35rem;color:var(--fg)}
-.sec .hint{color:var(--dim);font-size:.76rem;margin:0 0 .4rem}
-.badge{padding:.1rem .38rem;border-radius:4px;font-size:.7rem;white-space:nowrap;border:1px solid var(--line);color:var(--dim)}
-.badge.q{background:#8e44ad22;color:#8e44ad;border-color:transparent}
-/* prj3#Issue579 — 쓰기 UI. 시스템/사용자 구분과 폼·배너 */
-.badge.u{background:#3b6fd422;color:var(--accent);border-color:transparent}
-td.acts{white-space:nowrap;text-align:right}
-.mini{font:inherit;font-size:.72rem;padding:.12rem .45rem;margin-left:.25rem;cursor:pointer;
- border:1px solid var(--line);border-radius:4px;background:var(--card);color:var(--fg)}
-.mini:hover{border-color:var(--accent);color:var(--accent)}
-.mini.add{border-color:var(--accent);color:var(--accent)}
-.mini.danger:hover{border-color:#c0392b;color:#c0392b}
-.banner{padding:.4rem .6rem;border-radius:5px;font-size:.8rem;margin:.4rem 0}
-.banner.good{background:#27ae6022;color:#1e8449}
-.banner.bad{background:#c0392b22;color:#c0392b;white-space:pre-wrap}
-.form{border:1px solid var(--line);border-radius:6px;padding:.6rem .7rem;margin:.4rem 0;background:var(--card)}
-.form .frow{display:flex;align-items:center;gap:.5rem;margin-bottom:.35rem}
-.form label{width:5.2rem;flex:none;color:var(--dim);font-size:.78rem}
-.form input[type=text],.form input:not([type]){flex:1}
-.form input{font:inherit;font-size:.8rem;padding:.2rem .4rem;border:1px solid var(--line);
- border-radius:4px;background:var(--bg);color:var(--fg)}
-.form .rd{color:var(--fg);width:auto;font-size:.78rem;margin-right:.5rem}
-.form .rd input{margin-right:.15rem}
-/* prj3#Issue587 디자인 — 잡 표는 큐 표의 sticky 처리 열·flex 액션을 물려받지 않는다 */
-#pane-s th:last-child,#pane-s td:last-child{position:static;box-shadow:none;background:transparent}
-#pane-s .sub{display:flex;align-items:center;gap:.6rem;flex-wrap:wrap}
-#pane-s .subr{margin-left:auto;font-family:ui-monospace,Menlo,monospace;font-size:.72rem;color:var(--dim);opacity:.8}
-.sech{display:flex;align-items:center;gap:.6rem;margin-bottom:.4rem}
-.sech h2{margin:0}
-table.jobs td{vertical-align:middle;padding:.6rem .55rem}
-table.jobs tr.jrow:hover td{background:var(--card)}
-.jname{font-weight:600;font-size:.9rem;margin-bottom:.15rem}
-/* 너비 맞춤 — 전 열 nowrap + 명령 고정 상한(38vw)이면 창이 좁을 때 표가 오른쪽으로 넘친다.
-   잡 열이 **남는 폭만** 쓰게(width:100%+max-width:0 → 명령은 그 폭에서 말줄임) 하고,
-   언제 칩은 칩 단위로 줄바꿈한다 */
-table.jobs td:first-child{width:100%;max-width:0;min-width:11rem}
-.jcmd{display:block;font-family:ui-monospace,Menlo,monospace;font-size:.74rem;color:var(--dim);
- white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%;background:none;padding:0}
-.jmeta{font-size:.7rem;color:var(--dim);opacity:.75;margin-top:.15rem;font-family:ui-monospace,Menlo,monospace;
- white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-td.jwhen{white-space:normal;min-width:9rem}
-/* 스케줄 탭 — 첫 열이 «언제» 라 위 100% 규칙이 언제 열을 키우고 잡 이름을 한 글자씩 꺾었다.
-   잡 이름은 줄바꿈 없이 제 폭을 갖고, 남는 폭은 언제 열(설명 자리)이 쓴다 */
-table.jobs.sched td.jjob{white-space:nowrap;min-width:10rem}
-table.jobs.sched td.jjob .jdesc{white-space:normal;max-width:22rem}
-.bdesc{font-size:.8rem;color:var(--fg,inherit);margin:0 .4rem 0 .15rem;vertical-align:middle}
-.mini.bnote{padding:.05rem .4rem;font-size:.7rem;opacity:.45;vertical-align:middle}
-tr.jrow:hover .mini.bnote,.mini.bnote:focus{opacity:1}
-/* Issue540: 스케줄 ID 메뉴 — hub #sid-menu 와 같은 꼴 */
-td.sacts .mini.sid-copy{margin-left:0}
-#sch-menu{position:fixed;z-index:60;min-width:13rem;padding:4px;border:1px solid var(--line);border-radius:8px;
- background:var(--bg,#fff);box-shadow:0 6px 20px #0002;font-size:.82rem}
-#sch-menu[hidden]{display:none}
-#sch-menu .sch-menu-head{padding:.2rem .5rem .3rem;margin-bottom:2px;border-bottom:1px solid var(--line);
- font-family:ui-monospace,Menlo,monospace;font-size:.74rem;color:var(--dim);user-select:all}
-#sch-menu button{display:flex;gap:.45rem;align-items:center;width:100%;text-align:left;border:0;background:none;
- padding:.35rem .5rem;border-radius:5px;cursor:pointer;color:inherit;font:inherit}
-#sch-menu button:hover:not([disabled]){background:var(--card)}
-#sch-menu button[disabled]{opacity:.4;cursor:not-allowed}
-td.jwhen .chip{white-space:nowrap}
-td.jlast{white-space:nowrap}
-td.jnext{white-space:nowrap}
-td.sacts{white-space:nowrap;text-align:right;width:1%}
-td.sacts .mini{margin-left:.3rem;padding:.2rem .5rem}
-/* Issue554: 잡 탭 — 1열(잡 · 스텝)에 몰린 정보를 나눈다.
-   액션 6버튼은 3열 grid 로 접어 2행(실행·수정·멈춤 / 예약·🗓＋·삭제) — 가로 폭을 1열에 돌려준다 */
-td.sacts .agrid{display:inline-grid;grid-template-columns:repeat(3,auto);gap:.3rem}
-td.sacts .agrid .mini{margin-left:0}
-/* Issue558: 잡 행 📋 는 grid 왼쪽 — 첫 행(실행·수정·멈춤)과 같은 높이 */
-td.sacts .sid-copy+.agrid{margin-left:.3rem}
-/* 설명은 스케줄 탭(.bdesc + ✎)처럼 이름 옆 — 굵은 이름을 물려받지 않게 보통 굵기 */
-.jname .bdesc{font-weight:400;margin:0 .15rem 0 .5rem}
-.jname .mini.bnote{font-weight:400;margin-left:.35rem}
-/* 최근 열 둘째 줄 = 상태 표시(🔒·⏸) + 걸린 곳(🗓·⏰) */
-td.jlast .jref{margin-top:.25rem}
-td.jlast .jref .pill,td.jlast .jref .badge{margin-right:.35rem}
-/* Issue555: 스텝 열 — 내용 폭을 따르되 22rem 상한(칩은 .stp 15rem 상한 유지). 긴 cwd 메타는 그 폭에서 말줄임 */
-td.jsteps .jsteps-in{width:max-content;max-width:22rem}
-.chip{display:inline-flex;align-items:center;gap:.3rem;padding:.14rem .5rem;margin:.1rem .25rem .1rem 0;
- border-radius:99px;font-size:.74rem;background:#3b6fd414;color:var(--accent);border:1px solid #3b6fd433}
-.chip i{font-style:normal;font-family:ui-monospace,Menlo,monospace;font-size:.68rem;opacity:.85;
- background:#3b6fd41f;padding:0 .3rem;border-radius:99px}
-.chip u{text-decoration:none;font-size:.66rem;opacity:.8}
-.chip.manual{background:#8e44ad14;color:#8e44ad;border-color:#8e44ad33}
-.chip.sig{background:#e8912214;color:#b3701a;border-color:#e8912233}
-.chip.off{background:#c0392b14;color:#c0392b;border-color:#c0392b33}
-.pill{display:inline-block;padding:.1rem .45rem;border-radius:99px;font-size:.72rem;white-space:nowrap;font-weight:600}
-a.loglk{text-decoration:none;font-size:.8rem;margin-left:.15rem;opacity:.75}a.loglk:hover{opacity:1}.reslk{font-size:.78rem}.reslk.none{opacity:.55}a.reslk{text-decoration:none}
-.pill.ok{background:#27ae6022;color:#1e8449}
-.pill.bad{background:#c0392b22;color:#c0392b}
-.pill.warn{background:#e8912233;color:#b3701a}
-.pill.dim{background:#7f8c8d22;color:#7f8c8d;font-weight:500}
-/* Issue578 — 스케줄 부제의 발화 누락 요약 */
-.miss-sum{margin-left:.6rem;font-size:.8rem;color:var(--dim)}
-.miss-sum b.bad{color:#c0392b}
-details.detail{margin:0 0 1.1rem;border:1px solid var(--line);border-radius:6px;padding:.35rem .7rem;background:var(--card)}
-details.detail summary{cursor:pointer;font-size:.84rem;font-weight:600;color:var(--fg);user-select:none}
-details.detail summary .cnt{margin-left:.4rem}
-details.detail summary .hint{font-weight:400}
-details.detail[open] summary{margin-bottom:.2rem}
-table.runs td{padding:.35rem .55rem}
-.ftitle{font-size:.86rem;font-weight:600;margin:0 0 .5rem}
-.form .frow.top{align-items:flex-start}
-.form .frow.top label{padding-top:.3rem}
-.form .fopts{display:flex;gap:.4rem;flex:1}
-.form .fopts input:first-child{flex:1}
-.form input.mono{font-family:ui-monospace,Menlo,monospace}
-.form .fact{margin-top:.3rem;margin-bottom:0}
-.srow{display:flex;gap:.3rem;align-items:center;margin-bottom:.25rem}
-.srow{flex-wrap:wrap}
-.wdset{display:inline-flex;gap:2px}
-.mini.wd{min-width:1.9rem;padding:.15rem .3rem}
-.mini.wd.on{background:#5b4fd6;color:#fff;border-color:#5b4fd6}
-#s-newjob .form{margin:.3rem 0 .6rem;border-style:dashed}
-/* 시각·인자 칸은 폼의 flex:1 을 물려받지 않는다 — `.form input:not([type])` 가 (0,2,1) 이라 같은 특이도로 뒤에서 이긴다 */
-.form .srow input{flex:none}
-.form .fact .mini.add{background:var(--accent);color:#fff;border-color:var(--accent);font-weight:600;padding:.25rem .7rem}
-.form .fact .mini.add:hover{opacity:.9}
-.srow select{font:inherit;font-size:.78rem;padding:.15rem .3rem;border:1px solid var(--line);
- border-radius:4px;background:var(--bg);color:var(--fg)}
-label.sys{cursor:pointer;user-select:none}
-label.sys input{vertical-align:-1px;margin-right:.2rem}
-.empty{border:1px dashed var(--line);border-radius:6px;padding:1rem 1.1rem;color:var(--dim)}
-.empty p{margin:.2rem 0 .5rem}
-.empty b{color:var(--fg)}
-.badge.on{background:#27ae6022;color:#27ae60;border-color:transparent}
-.badge.off{background:#c0392b22;color:#c0392b;border-color:transparent}
-.rc0{color:#27ae60}.rcx{color:#c0392b;font-weight:600}
-code.run{font-family:ui-monospace,Menlo,monospace;font-size:.73rem;color:var(--dim);
- word-break:break-all;display:inline-block;max-width:min(52vw,700px)}
-/* prj3#Issue691 — 잡 탭(카탈로그). 스텝 요약·후보 카드·스텝 편집기 */
-#pane-j th:last-child,#pane-j td:last-child{position:static;box-shadow:none;background:transparent}
-#pane-j .sub{display:flex;align-items:center;gap:.6rem;flex-wrap:wrap}
-.stp{display:inline-block;margin:.08rem .2rem .08rem 0;padding:.08rem .4rem;border-radius:4px;font-size:.72rem;
- background:var(--card);border:1px solid var(--line);white-space:nowrap;max-width:15rem;overflow:hidden;text-overflow:ellipsis;vertical-align:middle}
-.stp.k-job{color:#8e44ad}.stp.k-scar{color:var(--accent)}.stp.k-script{color:#1e8449}.stp.k-sh{color:var(--dim)}.stp.k-prompt{color:#b9770e}
-.jdesc{font-size:.76rem;color:var(--dim);margin-top:.1rem}
-a.jl{color:var(--accent);text-decoration:none}a.jl:hover{text-decoration:underline}
-tr.paused td{opacity:.62}
-.pill.pz{background:#e8912233;color:#b3701a}
-.form textarea{flex:1;font:inherit;font-size:.82rem;min-height:3.2rem;padding:.3rem .45rem;border:1px solid var(--line);
- border-radius:4px;background:var(--bg);color:var(--fg);resize:vertical}
-.cands{display:grid;gap:.4rem;margin:.3rem 0 .5rem}
-.cand{border:1px solid var(--line);border-radius:6px;padding:.4rem .55rem;background:var(--bg);cursor:pointer}
-.cand.sel{border-color:var(--accent);box-shadow:0 0 0 1px var(--accent)}
-.cand.inv{border-color:#c0392b66}
-.cand .cn{font-weight:600;font-size:.84rem}.cand .cd{font-size:.76rem;color:var(--dim)}
-.cand .ci{font-size:.74rem;color:#c0392b;margin-top:.2rem}
-.hintchip{display:inline-block;margin:.1rem .25rem .1rem 0}
-.stepr{display:flex;gap:.3rem;align-items:center;margin-bottom:.25rem;flex-wrap:wrap}
-.stepr select,.stepr input{font:inherit;font-size:.78rem;padding:.15rem .3rem;border:1px solid var(--line);
- border-radius:4px;background:var(--bg);color:var(--fg)}
-.form .stepr input{flex:none}
-.stepr .sn{width:1.4rem;color:var(--dim);font-size:.72rem;text-align:right}
-/* Issue616_3: 375px 가로 넘침 — 표는 자체 가로 스크롤, 검색창 최소 폭 해제 */
-/* Issue657: 좁은 창은 카드가 아니라 메타 열을 줄인다 — 내용 열이 남는 폭을 받고 표 형태·열 순서는 그대로.
-   표가 래퍼 안에서 가로 스크롤되는 구간(≈1000px 이하)에서는 처리 열 sticky 를 푼다 — 붙여 두면 내용 열 끝을 덮는다 */
-@media(max-width:1200px){
-table.mqq th:nth-child(2){width:8.2rem}
-table.mqq th:nth-child(3){width:5.8rem}
-table.mqq th:nth-child(4){width:8.5rem}
-table.mqq th:nth-child(6){width:11rem}
-}
-@media(max-width:1010px){
-table.mqq th:last-child,table.mqq td:last-child{position:static;box-shadow:none;background:none}
-}
-@media(max-width:600px){
-body{padding:.6rem .7rem}
-.bar input[type=search]{min-width:0;width:100%}
-table{display:block;max-width:100%;overflow-x:auto}
-table.mqq{display:table}   /* Issue657: 큐 표는 래퍼(.mqwrap)가 스크롤 — 표 자체는 표 형태 유지 */
-table.mqq .acts{grid-template-columns:repeat(2,auto)}
-}
-</style></head><body>
-<!--HUB_NAV-->
-<h1>📮 aoa-mq — 예약 큐</h1>
-<div class="sub" id="sub">불러오는 중…</div>
-
-<div class="tabs">
-  <button class="tab on" id="tab-q" onclick="showTab('q')">📮 큐</button>
-  <button class="tab"    id="tab-s" onclick="showTab('s')">🗓 스케줄</button>
-  <button class="tab"    id="tab-j" onclick="showTab('j')">🧰 잡</button>
-  <!-- prj3#Issue584: 초기 활성 탭은 JS 가 주소(?tab=)를 보고 정한다 — 여기 `on` 은 기본값일 뿐 -->
-</div>
-
-<div id="pane-q">
-<div class="bar">
-  <input type="search" id="kw" placeholder="키워드 (본문·id·출처 전문 검색)">
-  <select id="f-status"><option value="">상태 전체</option></select>
-  <select id="f-type"><option value="">유형 전체</option></select>
-  <select id="f-source"><option value="">출처 전체</option></select>
-  <select id="f-bucket">
-    <option value="queue">미종결만</option>
-    <option value="">전체(종결 포함)</option>
-    <option value="done">종결만</option>
-  </select>
-  <span class="cnt" id="cnt"></span>
-</div>
-
-<div class="note" id="note">
-  <b>진행</b>=지금 착수(in_progress) — <b>종결이 아니다.</b> 세션 넛지에 작업 지시로 올라가고 큐에 남는다 ·
-  <b>완료</b>=다 했음(confirmed) · <b>확인</b>=통지를 봤음 — 후속 없이 닫음(acked_done) · <b>연기</b>=마감만 미룸(큐 유지) ·
-  <b>취소</b>=하지 않음(dismissed). 진행 외에는 누르면 목록에서 빠진다.
-</div>
-
-<div class="mqwrap"><table class="mqq"><thead><tr>
-  <th data-k="id" title="클릭 → 정렬 (다시 누르면 방향 반전)">ID<i class="si"></i></th>
-  <th data-k="status" title="클릭 → 정렬 (다시 누르면 방향 반전)">상태<i class="si"></i> <span class="k2" data-k="type">/ 유형<i class="si"></i></span></th>
-  <th data-k="due_ts" title="클릭 → 정렬 (다시 누르면 방향 반전)">마감<i class="si"></i></th>
-  <th data-k="source" title="클릭 → 정렬 (다시 누르면 방향 반전)">프로젝트 / 보낸 곳<i class="si"></i> <span class="k2" data-k="ask_count">/ 질의<i class="si"></i></span></th>
-  <th data-k="message" title="클릭 → 정렬 (다시 누르면 방향 반전)">내용<i class="si"></i></th>
-  <th class="nosort">처리</th>
-</tr></thead><tbody id="rows"></tbody></table></div>
-
-
-</div><!-- /pane-q -->
-
-<div id="pane-s" hidden>
-  <div class="sub" id="s-sub">불러오는 중…</div>
-  <div id="s-body"></div>
-</div>
-
-<!-- prj3#Issue691: 잡 탭 = `jobs:` 카탈로그. 큐·스케줄은 여기 있는 잡을 이름으로 지목한다 -->
-<div id="pane-j" hidden>
-  <div class="sub" id="j-sub">불러오는 중…</div>
-  <div id="j-body"></div>
-</div>
-
-<script>
-let DATA=[], SORT={k:"id",asc:false}, ACKED={};   // prj3#Issue553: id=등록시각이라 최신순이 기본. 종전 due_ts asc 는 마감 없는
-//   alert 를 맨 앞에 몰아 최근 항목을 화면 밖으로 밀어냈다(2026.09.06 실측)
-// Issue509: ACKED 는 **낙관적 표시**다 — 접수는 끝났지만 tick 이 아직 소비하지 않은
-//   항목을 「처리 중…」으로 그린다. 값은 액션 이름이 아니라 레코드다:
-//     {a:액션, at:누른 시각, st:누를 때 status, due:누를 때 due_ts, bk:누를 때 버킷}
-//   누를 때의 상태를 함께 적어 두지 않으면 «반영됐는가» 를 판정할 근거가 없다.
-//   종전엔 값이 액션 문자열뿐이었고 지우는 곳도 `j.consumed===true` 한 곳뿐이라,
-//   tick 이 락에 걸려 consumed:false 로 돌아오면 이 표시가 **영원히** 남았다. 60초 주기
-//   재조회가 돌아도 render() 가 ACKED 를 보고 계속 칩을 그려 액션 버튼이 복구되지
-//   않았고, F5 로 ACKED 가 초기화될 때만 정상으로 보였다 — 사용자 증언 "새로고침하면
-//   반영돼 있다" 가 이것이다(2026-09-20 실측).
-const ACK_TTL_MS=25000;                       // 이만큼 지나도 반영이 안 보이면 버튼을 되살린다
-// 접수 직후 후속 재조회 — tick 소비를 곧바로 따라간다. 마지막 한 번이 TTL 을 **넘겨야**
-//   만료 판정도 여기서 난다. 20초에서 끊으면 TTL(25초) 만료를 집을 수 있는 다음 기회가
-//   60초 주기 재조회뿐이라, 버튼 복구가 최대 40초 더 늦어진다(2026-09-20 브라우저 실측).
-const ACK_FOLLOW_MS=[2000,5000,10000,20000,ACK_TTL_MS+1500];
-let ACK_FOLLOW_T=[];
-// Issue504: 적체 임계(시간). **서버가 prj3 policy 에서 읽어 준 값**이고 여기서 정하지 않는다.
-//   못 받았으면 null 로 두고 강조를 끈다 — 임의의 기본값을 세우면 화면만 tick 과 갈린다.
-let STALE_H=null;
-const $=id=>document.getElementById(id);
-const esc=t=>String(t==null?"":t).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
-// Issue498: `20260919-112251-001` → 2줄. **첫 하이픈에서만** 끊는다 — 뒤 하이픈까지
-//   끊으면 순번 `001` 이 홀로 떨어져 3줄이 되고 행 높이만 늘어난다.
-// Issue500: 위아래·강조를 뒤집었다. 사람이 항목을 짚을 때 쓰는 것은 **시각-순번**이고
-//   날짜는 같은 날 안에서 아무것도 구분하지 못한다 — 그래서 날짜를 아래로 내렸다.
-function idCell(id){
-  const t=String(id==null?"-":id), i=t.indexOf("-");
-  if(i<0) return `<b>${esc(t)}</b>`;
-  return `<i>${esc(t.slice(i+1))}</i><b>${esc(t.slice(0,i))}</b>`;
-}
-// Issue501: 출처는 `claude@sreMsa (fbot-lead-sremsa)` 꼴 — `계정@프로젝트 (역할)` 3조각이다.
-//   분절점이 이미 `@` 뒤와 ` (` 앞에 있으므로 거기서만 접는다. 그러면 열 폭이 30자에서
-//   최장 조각 하나로 수렴하고, 남은 폭은 auto layout 이 본문 열로 넘긴다.
-//   ⚠️ 표시 계층에서만 끊는다 — 필터·검색은 원본 `x.source` 를 그대로 쓴다.
-function srcCell(v,subj){
-  const t=String(v==null||v===""?"-":v);
-  if(t==="-") return "-";
-  // Issue616_7: `계정@프로젝트 (역할)` 을 «프로젝트 / 보낸 곳» 두 줄로 — 계정·역할은 둘 다 «누가 보냈나» 이다.
-  //   프로젝트가 비면(봇이 홈에서 보낸 것) 대시. 원문은 title 로 남긴다.
-  const m=t.match(/^([^@]*)@([^ (]*)(?:\s*\(([^)]*)\))?\s*$/);
-  if(!m) return `<span title="${esc(t)}">${esc(t)}</span>`;
-  const acct=m[1].trim(), proj=m[2].trim(), role=(m[3]||"").trim();
-  const from=[acct,role].filter(Boolean).join(" · ")||"-";
-  // prj3#Issue1060_1: 주제 prj 가 있으면 그것이 «프로젝트» 다 — source 의 프로젝트는 «보낸 곳» 쪽 정보로 내린다.
-  if(subj) return `<span title="${esc(t)}"><b>${esc(subj)}</b><br><span class="from">보낸 곳 ${esc(from)}${proj?" @"+esc(proj):""}</span></span>`;
-  return `<span title="${esc(t)}"><b>${esc(proj||"–")}</b><br><span class="from">보낸 곳 ${esc(from)}</span></span>`;
-}
-// Issue500: `2026-09-19 09:00:00` → 날짜(진함) / 시각(흐림) 2줄. 마감 없는 alert 는
-//   빈 문자열이 아니라 `–` 한 줄로 — 빈 칸은 "값이 안 실렸다" 로도 읽힌다.
-function dueCell(v){
-  const t=String(v==null?"":v).replace("T"," ").trim();
-  if(!t||t==="-") return `<b>–</b>`;
-  const i=t.indexOf(" ");
-  if(i<0) return `<b>${esc(t)}</b>`;
-  return `<b>${esc(t.slice(0,i))}</b><i>${esc(t.slice(i+1))}</i>`;
-}
-
-// Issue504: 경과는 **읽는 단위**로 자른다 — `19800초` 는 사람이 임계와 비교하지 못한다.
-function fmtAge(s){
-  if(s<60) return "방금";
-  if(s<3600) return Math.floor(s/60)+"분";
-  if(s<86400) return Math.floor(s/3600)+"시간";
-  const d=Math.floor(s/86400), h=Math.floor((s%86400)/3600);
-  return h?`${d}일 ${h}시간`:`${d}일`;
-}
-// Issue504: in_progress 는 질의 선별(due·done_unacked)에도 stale 정리(handoff)에도 안 잡힌다
-//   — 이 표가 **유일한 재발견 경로**다(prj3#Issue638_1 진단). 상태 배지 옆에 경과를 세우고
-//   임계 초과분만 색·아이콘으로 가른다. 임계 비교는 tick 과 같은 규칙(시간 단위 내림 후 >=).
-//   ⚠️ 경과 미상을 **숨기지 않는다** — 숨기면 기준 시각 없는 항목이 화면에서만 면제된다.
-function wipCell(x){
-  if((x.status||"")!=="in_progress") return "";
-  const s=x._wip_age_sec;
-  if(s==null) return `<span class="wip warn" title="경과 판정 불가 — started_at 도 큐 파일 mtime 도 못 읽었다(면제가 아니라 미상)">경과 ?</span>`;
-  const stale=(STALE_H!=null && Math.floor(s/3600)>=STALE_H);
-  const basis=x._wip_basis==="mtime"?" · 기준: 큐 파일 mtime(started_at 없음)":"";
-  const thr=(STALE_H!=null)?` · 적체 임계 ${STALE_H}시간(prj3 policy wip_stale_hours)`:"";
-  return `<span class="wip${stale?" stale":""}" title="착수 후 ${fmtAge(s)} 경과${basis}${thr}">${stale?"⚠ ":""}${fmtAge(s)}</span>`;
-}
-
-// ── Issue568: «공은 누구에게 있나» (prj3#Issue770 aoa-mq.md) ──────────────────
-//   🙋 내 차례 = in_progress + 남은 needs_human · ⏳ 대기 = waiting · 🔨 작업 중 = 그 밖의 in_progress.
-//   서버 `_mq_ball()`(/mq-doc)과 같은 규칙이다 — 둘을 함께 고친다.
-function ballOf(x){
-  const st=x.status||"";
-  if(st==="waiting") return "wait";
-  if(st==="in_progress") return (x.needs_human||[]).length?"human":"wip";
-  return "";
-}
-function ballCell(x){
-  const b=ballOf(x);
-  if(b==="wait"){
-    const rc=String(x.recheck_ts||"").replace("T"," ").slice(5,16);
-    return `<span class="ball ball-wait" title="status=waiting — 기다리는 조건이 풀리면 [▶ 재개]">⏳ 대기</span>`
-      +`<div class="wfor">${esc(x.wait_for||"조건 미기재")}${rc?` · 재확인 ${esc(rc)}`:""}</div>`;
-  }
-  if(b==="human") return `<span class="ball ball-human" title="사람 몫이 남아 있다 — 아래 항목마다 [승인]">🙋 내 차례</span>${wipCell(x)}`;
-  if(b==="wip") return `<span class="ball ball-wip" title="status=in_progress">🔨 작업 중</span>${wipCell(x)}`;
-  return "";
-}
-// 🙋 사람 몫 — 항목마다 [승인]. 승인은 helper need-done 이 이력(needs_human_done)으로 옮긴다
-function needList(x){
-  const n=x.needs_human||[];
-  if(!n.length) return "";
-  return `<ul class="need">`+n.map((t,i)=>`<li><button class="a go" onclick="mqOp('${x.id}','need-done',this,${i})" title="이 항목을 사람이 결정·수행했음 → 해소">✓ 승인</button><span>${esc(t)}</span></li>`).join("")+`</ul>`;
-}
-// [컨펌] 항목 판정 — 머리(앞 장식 포함 16자 안)에 [컨펌]. 승인 기록(approved_ts) 없는 in_progress [컨펌]은
-//   [진행] 을 다시 낸다 — 착수 승인이 없으면 무인 기동(7.8)도 launch 도 하지 않는다(prj3#Issue770)
-function isConfirm(x){ return String(x.message||"").trimStart().slice(0,16).includes("[컨펌]"); }
-
-// ── Issue506: 진행 3종 표시 ───────────────────────────────────────────────
-// 스키마 쪽 절반은 prj3#Issue643 이 세웠고(`claimed_by`·`progress`·`result` + 짝 시각),
-// 여기는 **그것을 사람이 보는 자리**다. 종전 화면은 `in_progress` + 경과 배지까지만이라
-// *"누가 집었나·뭘 하나·결과가 뭔가"* 에 답하지 못했다.
-//   ⚠️ 필드가 없으면 **아무것도 렌더하지 않는다** — 빈 칸이나 `-` 를 세우면 "기록이 없다"
-//      와 "기록했는데 비었다" 가 한 모양이 된다. 기존 항목은 종전과 똑같이 한 줄이다.
-//   ⚠️ 종결분에도 똑같이 세운다 — 되짚기가 Issue643 이 노린 절반이다(`queue_done` 의
-//      `result` 가 handoff 를 만들지 않는 ack 경로의 유일한 답이다).
-
-// 집은 주체는 `session:<uuid>` / `bot:<bot_id>` 두 꼴뿐이다(prj3 session-inbox.sh 가
-// 세우는 유일한 지점). uuid 36자를 그대로 두면 이 줄이 본문 폭을 먹는다 — 세션은 앞 8자,
-// 봇은 bot_id 그대로 낸다.
-//   🔴 봇 **한글 호칭**으로 바꾸지 않는다: 그러려면 이 표가 fbot registry.db 를 읽어야 하고,
-//      그 순간 큐 밖 상태에 의존하게 된다(명세 "서버가 해석하지 않는다"). bot_id 는 원장·
-//      배분·넛지가 이미 쓰는 이름이라 표기를 그쪽에 맞추는 편이 갈라지지 않는다.
-//   원문은 title 로 남긴다 — 줄인 것이지 그것이 전부가 아님을 알 수 있어야 한다.
-//   ⚠️ 세션의 **앞 8자는 uuid 일 때만** 뜻이 있다. `session:sreMsa-prj61` 처럼 손으로
-//      적은 짧은 식별자(실큐에 실재)를 8자로 자르면 `sreMsa-p` 가 되어 읽을 수 없는
-//      글자가 된다 — 줄이는 목적은 폭이지 절단이 아니다. uuid 꼴일 때만 자른다.
-const UUIDISH=/^[0-9a-f]{8}-[0-9a-f]{4}-/i;
-function actorShort(v){
-  const t=String(v==null?"":v).trim();
-  const body = t.startsWith("session:") ? t.slice(8)
-             : t.startsWith("bot:")     ? t.slice(4) : t;
-  if(!body) return t;
-  if(UUIDISH.test(body)) return body.slice(0,8);
-  return body.length>24 ? body.slice(0,24)+"…" : body;   // 병리적 장문만 마지막 안전판
-}
-// 결과에 섞인 경로 중 **hub 가 열 수 있다고 보증하는 것**만 링크로 세운다.
-//   보증 범위는 `_htm_doc_autoregister()` 가 받아 주는 조건과 **같다** — 절대경로 ·
-//   부모 폴더 `_doc_work/{htm,z_done/htm}` · 파일명 `hub_htm_*.md`. 조건을 여기서
-//   새로 발명하면 화면과 라우트가 갈라져, 링크처럼 보이는데 403 이 떨어진다.
-//   벗어나는 것(상대경로 · `~/`(realpath 가 `~` 를 풀지 않는다) · 비 md · 미등록 md)은
-//   링크 대신 `<code>` 로 **드러내기만** 한다 — 죽은 링크를 만드느니 경로를 경로로
-//   보여 주는 쪽이 낫다(Issue469 결과의 "죽은 링크 금지"와 같은 규칙).
-//   ⚠️ 규약 밖이지만 registry 에 등록된 md 는 **놓친다**. 등록 여부는 클라이언트가 알 수
-//      없고, 놓치는 링크보다 틀린 링크가 나쁘다는 쪽을 골랐다.
-const HUB_DOC_RE=/^\/.+\/_doc_work\/(?:htm|z_done\/htm)\/hub_htm_[^\/]+\.md$/;
-//   표시는 파일명만, 전체 경로는 title — 이 표가 폭을 다루는 방식(Issue500·501)과 같다.
-//   ⚠️ 경로의 **시작은 토큰 경계**여야 한다. 종전 후보(선두 경계 없음)는 상대경로
-//      `mcp/aoa-mq/tick.sh` 의 가운데 `/aoa-mq/tick.sh` 를 경로로 집었다 — 존재하지
-//      않는 절대경로를 만들어 낸다. 놓치는 링크보다 틀린 링크가 나쁘므로 보수적으로 잡는다.
-//      뒤돌아보기(lookbehind)를 쓰지 않는 것은 브라우저 편차를 만들지 않기 위함이다.
-const PATH_RE=/(^|[\s(\[])((?:~|\/)[^\s"'<>()\[\]]*\/[^\s"'<>()\[\]]+)/g;
-function resultHtml(s){
-  const t=String(s==null?"":s);
-  let out="", last=0, m;
-  PATH_RE.lastIndex=0;
-  while((m=PATH_RE.exec(t))!==null){
-    const at=m.index+m[1].length, raw=m[2];
-    out+=esc(t.slice(last,at));
-    const p=raw.replace(/[.,;:!?)\]]+$/,"");      // 문장부호가 경로 꼬리에 붙어 온다
-    const base=p.split("/").pop()||p;
-    out += HUB_DOC_RE.test(p)
-      ? `<a href="/md-doc?path=${encodeURIComponent(p)}" target="_blank" title="${esc(p)}">${esc(base)}</a>`
-      : `<code title="${esc(p)}">${esc(base)}</code>`;
-    out+=esc(raw.slice(p.length));
-    last=at+raw.length;
-  }
-  return out+esc(t.slice(last));
-}
-// 한 줄 = 라벨 칩 + 값. `text` 가 비면 줄 자체가 없다(위 ⚠️).
-function progLine(cls,label,text,ts,inner){
-  if(text==null||String(text).trim()==="") return "";
-  const tip = ts ? `${label} · 기록 ${String(ts).replace("T"," ")}` : label;
-  return `<div class="prog"><span class="pl ${cls}" title="${esc(tip)}">${esc(label)}</span>`+
-         `${inner==null?esc(text):inner}</div>`;
-}
-// Issue526: 집은 주체가 **세션**이면 값을 버튼으로 세운다 — 누르면 hub 세션 카드와 같은
-//   `/open-session` 경로로 그 Claude Code 세션 탭에 포커스한다. cwd 는 서버가
-//   `_claimed_session` 으로 실어 준다(클라이언트가 레지스트리를 추측하지 않는다).
-//   cwd 가 없으면(종료·미등록 세션) 열 곳이 없으므로 sid 복사로 폴백 — Issue486 규약.
-//   봇 꼴은 현행 글자 그대로.
-function whoHtml(x){
-  const raw=x.claimed_by||"", sc=x._claimed_session;
-  if(!sc||!sc.sid) return `<span title="${esc(raw)}">${esc(actorShort(raw))}</span>`;
-  // Issue595: headless(`claude -p` 등 sdk-*) 세션은 VSCode 가 열 수 없다 — 딥링크를 쏘면 빈 새
-  //   세션이 뜬다. 서버 판정(can_open)을 따라 «📜 기록» 으로 세우고 hub 트랜스크립트 뷰를 연다.
-  //   대체 URL 이 없으면(미등록 cwd) 종전대로 sid 복사.
-  if(sc.can_open===false){
-    const tipH=`${raw}\nheadless 세션 — VSCode 에서 열 수 없음, 대화 기록 보기`;
-    return `<button class="who-go${sc.view_url?"":" off"}" data-sid="${esc(sc.sid)}" data-cwd=""`+
-           ` data-view="${esc(sc.view_url||"")}" onclick="openClaimed(this)" title="${esc(tipH)}">`+
-           `${esc(actorShort(raw))} 📜 기록</button>`;
-  }
-  //   live=false + cwd 있음 = 종료된 세션을 트랜스크립트 cwd 로 resume 한다(⏻ 표시).
-  const tip = !sc.cwd ? `${raw}\nhub 에 등록되지 않은 세션(종료·미등록) — 클릭하면 sid 복사`
-            : sc.live===false ? `${raw}\n종료된 세션 — 클릭하면 재개 (${sc.cwd})`
-            : `${raw}\n클릭 → 이 세션 탭으로 이동 (${sc.cwd})`;
-  const mark = !sc.cwd ? "" : sc.live===false ? " ⏻" : " ↗";
-  return `<button class="who-go${sc.cwd?"":" off"}" data-sid="${esc(sc.sid)}" data-cwd="${esc(sc.cwd||"")}"`+
-         ` onclick="openClaimed(this)" title="${esc(tip)}">${esc(actorShort(raw))}${mark}</button>`;
-}
-async function copySid(sid,why){
-  try{ await navigator.clipboard.writeText(sid); toast(`${why} — sid 복사됨`); }
-  catch(e){ prompt(`${why} — sid 를 복사하세요`, sid); }
-}
-async function openClaimed(btn){
-  const sid=btn.dataset.sid, cwd=btn.dataset.cwd, view=btn.dataset.view;
-  if(view){ openView(view,"세션 트랜스크립트"); return; }   // Issue595: headless → 트랜스크립트 뷰 (Issue602: 셸 탭)
-  if(!cwd) return copySid(sid,"hub 에 등록되지 않은 세션");
-  try{
-    const r=await fetch("/open-session",{method:"POST",headers:{"Content-Type":"application/json"},
-      body:JSON.stringify({cwd,sid})});
-    const j=await r.json();
-    if(!r.ok) throw new Error(j.error||("HTTP "+r.status));
-    // Issue237 과 같은 원격 응답 처리 — 창 보장(folder_uri) 후 세션 URI
-    if(j.uri){ if(j.folder_uri){ try{ window.open(j.folder_uri); }catch(e2){} } window.location.href=j.uri; return; }
-    toast(j.status==="opened-workspace" ? "워크스페이스 열림 (Zed 는 세션 딥링크 미지원)" : "세션 탭으로 이동");
-  }catch(e){ copySid(sid,"세션 열기 실패: "+e.message); }
-}
-// Issue565: 본문은 표에서 개행까지 뭉개진 산문이다 — 누르면 같은 항목을 `..show` 와 같은 md-doc 셸
-//   (`/mq-doc`)로 구조화해 연다. 진행 3종 줄은 감싸지 않는다(그 안의 세션 버튼·링크가 따로 눌려야 한다).
-function mqDocUrl(id){ return "/mq-doc?id="+encodeURIComponent(id); }
-// Issue602: 이 페이지가 hub 셸(/hub-shell, render_tab_mode: hub-internal)에 실려 있으면 새 화면은
-//   부모 셸의 내부 탭으로 연다 — 셸의 fpm-open-tab 계약(hub 홈 fpmOpenInShell 과 같은 메시지).
-//   단독 열람(최상위)이면 종전처럼 새 탭. ⚠️ `window.open(…,"_blank")` 를 직접 부르지 말고 이걸 거친다.
-function openView(url,title){
-  if(window.top!==window.self){
-    try{ window.parent.postMessage({type:"fpm-open-tab",view_url:url,title:title||"aoa-mq",content_type:"response"},"*"); return; }
-    catch(e){ /* 셸 미응답 → 새 탭 */ }
-  }
-  window.open(url,"_blank");
-}
-//   ⚠️ 텍스트를 끌어 선택하던 중이면 넘어가지 않는다 — 본문 일부를 복사하려던 손을 가로채지 않는다.
-function mqDocClick(ev,el){
-  if(ev&&ev.target&&ev.target.closest&&ev.target.closest("a,button")) return;
-  const sel=window.getSelection?String(window.getSelection()):"";
-  if(sel.trim()) return;
-  openView(mqDocUrl(el.dataset.id),"📮 "+el.dataset.id);   // Issue602: 셸 임베드면 내부 탭
-}
-// Issue624: 등록 시점 병합(prj3#Issue1046 `merged[]`·`group`)을 드러낸다 — 한 행이 여러 건을 품었다는 표시.
-function mergedBadge(x){
-  const m=Array.isArray(x.merged)?x.merged:[];
-  if(!m.length) return "";
-  const tip=(x.group?`묶음 ${x.group}\n`:"")+m.map(e=>`${e.ts||""} ${e.source||""}`).join("\n");
-  return `<span class="mrg" title="${esc(tip)}">➕ 병합 ${m.length}</span>`;
-}
-// Issue656_2: 제목이 먼저 보여야 한다 — 본문 첫 줄의 ` — ` 앞(90자 이내, 선두 [태그] 포함)을 굵게 하고
-//   나머지는 같은 문단에 이어 3줄까지(Issue657: 줄 분리 철회). 서버 `_mq_message_md`(문서 뷰)의 제목 판정과 같은 기준이다.
-//   제목으로 뗄 거리가 없는 한 줄 짧은 본문은 종전처럼 본문뿐이다(래퍼 안은 원문 그대로).
-function msgSplit(msg){
-  const text=String(msg==null?"":msg).replace(/\r\n/g,"\n").trim();
-  const nl=text.indexOf("\n");
-  const head=(nl<0?text:text.slice(0,nl)).trim(), more=nl<0?"":text.slice(nl+1).trim();
-  const i=head.indexOf(" — ");
-  if(i>0&&i<=90) return {title:head.slice(0,i).trim(), rest:[head.slice(i+3).trim(),more].filter(Boolean).join("\n")};
-  if(more&&head.length<=90) return {title:head, rest:more};
-  return {title:"", rest:text};
-}
-function msgInner(msg){
-  const p=msgSplit(msg);
-  return p.title?`<span class="mtxt"><b class="mtitle">${esc(p.title)}</b> <span class="mrest">${esc(p.rest)}</span></span>`:esc(p.rest);
-}
-function msgCell(x){
-  return mergedBadge(x)+`<div class="mbody" data-id="${esc(x.id)}" onclick="mqDocClick(event,this)" title="클릭 → 문서로 보기">${msgInner(x.message)}</div>`
-    + progLine("who","집은 주체",x.claimed_by,x.claimed_ts,whoHtml(x))
-    + progLine("now","진행",x.progress,x.progress_ts,null)
-    + progLine("res","결과",x.result,x.result_ts,resultHtml(x.result))
-    + needList(x);   // Issue568
-}
-
-// 액션 → 사람이 읽는 이름. 버튼 라벨과 통지 문구를 한 곳에서 맞춘다.
-const LBL={start:"진행",confirm:"완료",ack:"확인",snooze:"연기",dismiss:"취소",defer:"닫기"};
-// hub 셸의 toast() 는 이 페이지에 없다(별도 문서) — 최소 구현을 둔다.
-function toast(msg){
-  let el=document.getElementById("toast");
-  if(!el){ el=document.createElement("div"); el.id="toast";
-    el.style.cssText="position:fixed;left:50%;bottom:1.5rem;transform:translateX(-50%);"+
-      "background:#111;color:#fff;padding:.55rem 1rem;border-radius:6px;font-size:.9rem;"+
-      "opacity:0;transition:opacity .2s;z-index:99";
-    document.body.appendChild(el); }
-  el.textContent=msg; el.style.opacity="1";
-  clearTimeout(el._t); el._t=setTimeout(()=>{el.style.opacity="0";},2600);
-}
-// Issue509: 낙관적 표시를 **서버 사실과 맞추는 단일 지점**. 판정을 호출 경로마다
-//   흩어 두면 consumed 분기처럼 한쪽만 고쳐져 다시 갈라진다.
-//   반영의 증거는 셋 중 하나다 — ① 미종결 목록에서 사라졌다(종결) ② status 가
-//   달라졌다(start→in_progress, confirm→confirmed …) ③ due_ts 가 밀렸다(snooze).
-//   셋 다 아닌 채로 TTL 을 넘기면 반영이 늦은 것이지 화면이 잠길 이유는 아니므로
-//   표시를 걷고 버튼을 되살린다 — 다시 누를 수 있어야 사용자가 막히지 않는다.
-function reconcileAcked(){
-  const byId={}; DATA.forEach(x=>byId[x.id]=x);
-  const applied=[]; let expired=0;
-  for(const id of Object.keys(ACKED)){
-    const rec=ACKED[id], cur=byId[id];
-    if(!cur){ delete ACKED[id]; applied.push(rec.a); continue; }
-    // Issue568 — 승인 기록 없는 [컨펌] in_progress 의 [진행] 은 status 가 그대로다. approved_ts 가 생긴 것이 반영 증거
-    if(cur.status!==rec.st || (cur.due_ts||"")!==(rec.due||"") || cur._bucket!==rec.bk || (cur.approved_ts||"")!==(rec.ap||"")){
-      delete ACKED[id]; applied.push(rec.a); continue; }
-    if(Date.now()-rec.at>ACK_TTL_MS){ delete ACKED[id]; expired++; }
-  }
-  return {applied,expired};
-}
-// Issue509: 접수 직후 몇 초간 촘촘히 되읽는다. 정규 tick 은 5분 주기라 그때까지
-//   기다리면 화면이 멈춘 것과 구분되지 않는다. 남은 낙관적 표시가 없으면 조기 중단한다.
-function schedAckFollowUp(){
-  ACK_FOLLOW_T.forEach(clearTimeout); ACK_FOLLOW_T=[];
-  ACK_FOLLOW_MS.forEach(ms=>ACK_FOLLOW_T.push(setTimeout(()=>{
-    if(!Object.keys(ACKED).length) return;
-    load();
-  },ms)));
-}
-async function load(){
-  const r=await fetch("/mq-data",{cache:"no-store"});
-  const d=await r.json();
-  DATA=d.items||[];
-  STALE_H=(typeof d.wip_stale_hours==="number")?d.wip_stale_hours:null;   // Issue504
-  // Issue624: 셋 분리 숫자는 서버가 prj3 분류로 센 것을 그대로 쓴다(여기서 다시 세지 않는다).
-  //   null 이면 분류 함수를 못 찾은 것 — 종전 한 숫자로 두고 사유는 아래 note 가 띄운다.
-  $("sub").textContent=(d.action_count==null?`미종결 ${d.open_count}`
-    :`할 일 ${d.action_count} · 예약 ${d.reserved_count} · 대기 ${d.wait_count}`)
-    +` · 종결(최근) ${d.done_count} · ${d.mq_dir}`;
-  if(!d.ok){ const n=$("note"); n.className="note err"; n.textContent="⚠️ "+(d.error||"수집 실패"); }
-  fillOpts("f-status","status"); fillOpts("f-type","type"); fillOpts("f-source","source");
-  // Issue509: 그리기 **전에** 맞춘다. 순서가 뒤집히면 이미 반영된 항목이 한 프레임 동안
-  //   「처리 중…」으로 남아, 눈으로는 여전히 안 바뀐 것으로 읽힌다.
-  const rc=reconcileAcked();
-  render();
-  if(rc.expired) toast("아직 반영되지 않았다 — 버튼을 되살렸다. 다시 눌러도 된다");
-  else if(rc.applied.length===1) toast(`${LBL[rc.applied[0]]||rc.applied[0]} — 반영됨`);
-  else if(rc.applied.length) toast(`${rc.applied.length}건 반영됨`);
-}
-function fillOpts(el,key){
-  const sel=$(el), cur=sel.value;
-  const vals=[...new Set(DATA.map(x=>x[key]).filter(Boolean))].sort();
-  sel.innerHTML=sel.options[0].outerHTML+vals.map(v=>`<option>${esc(v)}</option>`).join("");
-  sel.value=cur;
-}
-function pass(x){
-  const kw=$("kw").value.trim().toLowerCase();
-  // Issue506: 화면에 뜨는 진행 3종도 haystack 에 넣는다 — 보이는 글자로 검색했는데
-  //   0건이 나오면 사용자는 필터가 아니라 **데이터가 없다**고 읽는다.
-  if(kw){ const hay=[x.id,x.message,x.source,x.status,x.type,
-                     x.claimed_by,x.progress,x.result,x.wait_for,(x.needs_human||[]).join(" ")].join(" ").toLowerCase();
-          if(!hay.includes(kw)) return false; }
-  for(const [el,key] of [["f-status","status"],["f-type","type"],["f-source","source"]]){
-    const v=$(el).value; if(v && x[key]!==v) return false;
-  }
-  const b=$("f-bucket").value; if(b && x._bucket!==b) return false;
-  return true;
-}
-function render(){
-  const rows=DATA.filter(pass).sort((a,b)=>{
-    let A=a[SORT.k], B=b[SORT.k];
-    if(SORT.k==="ask_count"){A=+A||0;B=+B||0;}
-    else {
-      // 빈 값(alert 의 due_ts 등)은 방향과 무관하게 **뒤로** 보낸다. String(A||"") 로
-      //   뭉개면 "" 가 최소값이라 asc 에서 맨 앞을 점령한다 — 18건이 상단을 덮어
-      //   당일 등록분이 41/42번째로 밀렸다(2026.09.06 실측).
-      const ae=(A==null||A===""), be=(B==null||B==="");
-      if(ae!==be) return ae?1:-1;
-      A=String(A||"");B=String(B||"");
-    }
-    return (A<B?-1:A>B?1:0)*(SORT.asc?1:-1);
-  });
-  // Issue568 — 🙋 내 차례는 정렬과 무관하게 맨 위. 사람이 답해야 멈춘 일이 풀린다
-  rows.sort((a,b)=>(ballOf(b)==="human")-(ballOf(a)==="human"));
-  // 현재 정렬 키에 ▲(오름)/▼(내림)를 단다. 키 요소 **직속** .si 만 고친다 — 상태 th 안에
-  //   유형 키가 들어 있어, 하위 전체를 잡으면 두 키의 표시가 같이 켜진다.
-  document.querySelectorAll("th[data-k],th [data-k]").forEach(el=>{
-    const on=el.dataset.k===SORT.k, si=el.querySelector(":scope > .si");
-    el.classList.toggle("on",on); if(si) si.textContent=on?(SORT.asc?"▲":"▼"):"";
-  });
-  $("cnt").textContent=`${rows.length} / ${DATA.length} 건`;
-  $("rows").innerHTML=rows.map(x=>{
-    const done=x._bucket==="done", ak=ACKED[x.id];
-    // Issue423: 상태에 따라 **의미 있는 액션만** 낸다.
-    //   종전엔 4개를 늘 보여줬는데, confirm 과 ack 은 tick 계약상 둘 다 종결이라
-    //   (confirmed / acked_done) 사용자에겐 같은 버튼이 둘로 보였다.
-    //   · done_unacked = 봇이 끝냈다는 **통지** → 사람이 할 일은 "봤다" 뿐
-    //   · due·pending  = 예약된 **작업**     → 했다·미룬다·버린다
-    const st0=(x.status||"");
-    // Issue424: 아직 **할 일**(scheduled 계열)과 이미 **끝난 통지**(done_unacked)는
-    // 사람이 취할 행동이 다르다. 전자엔 "완료" 보다 "진행" 이 먼저 오고, 후자엔
-    // "완료" 가 아니라 "확인" 이 맞다.
-    const notice = st0==="done_unacked";
-    const wip = st0==="in_progress";
-    const waiting = st0==="waiting";                                   // Issue568
-    const needStart = wip && isConfirm(x) && !x.approved_ts;           // Issue568 — 승인 기록 없는 [컨펌]
-    // Issue521: **결과가 이미 기록된 항목에 [진행] 을 내지 않는다.** 종전 렌더 조건은
-    //   `wip` 하나뿐이라, 일이 끝나고 사람 ACK 만 남은 항목에도 [진행] 이 떴다. 누르면
-    //   다시 in_progress 로 세우고 세션 넛지에 올라가 **없는 일을 다시 시킨다**
-    //   (실례 `20260920-021216-001` — `진행`·`결과` 가 다 찼고 담당 PM 이 "재위임으로는
-    //   풀리지 않는다" 고 명시 보고했는데도 활성이었다).
-    //   남기는 것은 `완료`·`연기`·`취소` — 결과가 있는 항목에 사람이 할 일은 종결 판정뿐이다.
-    //   빈 값 판정은 msgCell 의 progLine 과 같은 식이다 — 화면에 「결과」 줄이 보이는
-    //   것과 이 버튼이 사라지는 것이 **같은 조건**이어야 사용자가 둘을 연결해 읽는다.
-    const hasResult = x.result!=null && String(x.result).trim()!=="";
-    const acts=done?'<span class="chip">종결됨</span>':
-      (ak?`<span class="chip">처리 중…</span>`:
-      // Issue562: 통지는 [확인] 하나. 종전 [확인](acked_done)·[버림](dismissed)은 사람에겐 같은
-      //   «읽고 닫기» 였고, prj3 handoff 도 둘 다 «후속 없음» 으로 닫는다
-      //   (policy `handoff_no_followup_actions` — prj3#Issue681 에서 acked_done 편입).
-      //   의미가 맞는 ack 하나만 남긴다. 후속이 필요한 통지는 [진행]·/mq-handoff 경로가 따로 있다.
-      (notice
-        ? `<div class="acts">
-        <button class="a" onclick="act('${x.id}','ack',this)" title="통지를 봤음 → acked_done (후속 없이 닫음)">👁 확인</button>
-      </div>`
-        : `<div class="acts">
-        ${waiting?`<button class="a go" onclick="mqOp('${x.id}','resume',this)" title="기다리던 조건이 풀렸다 → 원래 상태로(wait_from)">▶ 재개</button>`:''}
-        ${((wip&&!needStart)||waiting||hasResult)?'':`<button class="a go" onclick="act('${x.id}','start',this)" title="착수 승인 — 대상 prj 에서 즉시 기동한다(종결 아님)">▶ 진행</button>`}
-        ${wip?`<button class="a" onclick="mqOp('${x.id}','wait',this)" title="외부 조건을 기다려야 한다 → ⏳ 대기(적체·무인 기동·넛지에서 빠진다)">⏸ 대기로</button>`:''}
-        <button class="a" onclick="act('${x.id}','confirm',this)" title="다 했음 → confirmed 로 종결">✓ 완료</button>
-        <button class="a" onclick="act('${x.id}','snooze',this)" title="마감을 N일 뒤로 — 큐에 남는다">⏳ 연기</button>
-        <button class="a danger" onclick="act('${x.id}','dismiss',this)" title="하지 않기로 함 → dismissed">✕ 취소</button>
-      </div>`));
-    // Issue565: mq ID 메뉴 — 스케줄(Issue540)·잡(Issue558) 탭 📋 와 같은 꼴. 종결·처리 중 행에도 단다(복사는 상태와 무관)
-    const mqIdBtn=`<button class="mini sid-copy" data-kind="mq" data-id="${esc(x.id)}" onclick="mqMenuOpen(this)" aria-haspopup="menu" aria-label="mq ID 메뉴">📋</button>`;
-    return `<tr class="${ak?'acked':''}">
-      <td class="id2" title="${esc(x.id)} — 위: 등록 시각-순번 · 아래: 등록 날짜">${idCell(x.id)}</td>
-      <td class="stty">${ballCell(x)||`<span class="st st-${esc(x.status||'')}">${esc(x.status||'-')}</span>${wipCell(x)}`}
-        <span class="ty">${esc(x.type||'-')}</span></td>
-      <td class="due2">${dueCell(x.due_ts)}</td>
-      <td class="srcq">${srcCell(x.source,x._subject_label)}
-        <span class="q">질의 ${x.ask_count||0}</span></td>
-      <td class="msg">${msgCell(x)}</td>
-      <td><div class="qacts">${mqIdBtn}${acts}</div></td></tr>`;
-  }).join("")||'<tr><td colspan="6" style="color:var(--dim);padding:1rem">조건에 맞는 항목이 없습니다.</td></tr>';
-}
-// Issue568 — ⏳[▶ 재개] · 🔨[⏸ 대기로] · 🙋[✓ 승인]. 전이는 prj3 helper 가 한다(/mq-progress 얇은 래퍼)
-async function mqOp(id,op,btn,idx){
-  const body={op,id};
-  if(op==="wait"){
-    const why=prompt("무엇을 기다리나요? (대기 조건 한 줄)",""); if(!why||!why.trim()) return;
-    const d=prompt("며칠 뒤 다시 확인할까요?","3"); if(d===null) return;
-    body.for=why.trim(); if(String(d).trim()) body.recheck="+"+String(d).trim()+"d";
-  }
-  if(op==="need-done"){   // 번호가 아니라 항목 문자열로 보낸다(서버 _mq_progress_cmd 주석)
-    const it=(DATA.find(x=>x.id===id)||{}).needs_human||[]; body.text=it[idx]; if(!body.text) return; }
-  const box=btn.closest(".acts")||btn.closest("ul.need")||btn.parentElement;
-  const bs=box?box.querySelectorAll("button"):[btn]; bs.forEach(b=>b.disabled=true);
-  try{
-    const r=await fetch("/mq-progress",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(body)});
-    const j=await r.json().catch(()=>({}));
-    if(!r.ok||!j.ok) throw new Error(j.error||("HTTP "+r.status));
-    toast({resume:"재개됨",wait:"⏳ 대기로 옮김","need-done":"승인됨"}[op]+(j.out?" — "+j.out:""));
-    await load();
-  }catch(e){ toast("실패: "+e.message); bs.forEach(b=>b.disabled=false); }
-}
-// Issue568 — [진행] 응답의 즉시 기동 결과(서버가 launch 를 부른 경우)를 사람이 읽는 1줄로
-function launchNote(L){
-  if(!L) return "";
-  return L.launched?` · 대상 prj 기동 — ${L.detail||"ok"}`:` · 기동 안 됨 — ${L.reason||"사유 미상"}`;
-}
-async function act(id,action,btn){
-  let arg="";
-  if(action==="snooze"){
-    const d=prompt("며칠 연기할까요?","1"); if(!d) return; arg=":"+d;
-  }
-  if(action==="dismiss" && !confirm("취소(드롭)하면 큐에서 제거됩니다. 진행할까요?")) return;
-  btn.closest(".acts").querySelectorAll("button").forEach(b=>b.disabled=true);
-  const q="aoa-mq-ack:"+id+":"+action+arg;
-  try{
-    const r=await fetch("/mq-ack",{method:"POST",headers:{"Content-Type":"application/json"},
-      body:JSON.stringify({question:q})});
-    const j=await r.json();
-    if(!j.ok) throw new Error(j.error||"실패");
-    // Issue509: 누를 때의 상태를 함께 적는다 — reconcileAcked() 의 판정 근거다.
-    const row=DATA.find(x=>x.id===id)||{};
-    ACKED[id]={a:action,at:Date.now(),st:row.status,due:row.due_ts,bk:row._bucket,ap:row.approved_ts};
-    render();
-    // 서버가 consume 까지 마쳤으면(consumed) 데이터를 다시 읽는다 — 종결된 항목은
-    // 미종결 목록에서 **실제로 사라진다**. 종전엔 화면 문구만 바뀌어 "안 지워진다" 로 보였다.
-    if(j.consumed){ delete ACKED[id]; await load(); toast(`${LBL[action]||action} — 처리됨${launchNote(j.launch)}`); }
-    else {
-      // Issue502: 종전엔 무조건 "다음 tick(≤5분)이 반영" 이라고 단정했다. tick 락이
-      //   고아면 그 약속은 30분(LOCK_STALE_MINS)간 지켜지지 않는다 — 사용자는 눌러도
-      //   아무 일이 없는 화면을 보면서 곧 반영된다는 말만 듣게 된다.
-      const L=j.lock||{}, m=Math.round((L.age_sec||0)/60);
-      if(L.held && L.alive===false)
-        toast(`${LBL[action]||action} 접수 — ⚠️ tick 이 멈춰 있다(고아 락 ${m}분). ${j.lock_note||"반영 지연"}`);
-      else if(L.held)
-        toast(`${LBL[action]||action} 접수 — tick 이 도는 중(${m}분째). 끝나면 반영`);
-      else
-        toast(`${LBL[action]||action} 접수 — 다음 tick(≤5분)이 반영`);
-      // Issue509: 소비하지 못했어도 **접수는 이미 끝났다**. 종전엔 여기서 재조회를
-      //   하지 않아 60초 주기 tick 까지 화면이 멈춘 것처럼 보였다. 한 번 즉시 읽고,
-      //   뒤이어 tick 이 소비하는 순간을 후속 폴링이 따라잡는다.
-      await load();
-      schedAckFollowUp();
-    }
-  }catch(e){
-    alert("접수 실패: "+e.message);
-    btn.closest(".acts").querySelectorAll("button").forEach(b=>b.disabled=false);
-  }
-}
-["kw","f-status","f-type","f-source","f-bucket"].forEach(i=>$(i).addEventListener("input",render));
-// Issue498: 상태·유형을 한 열로 합치면서 정렬 키가 같은 th 안에 둘이 됐다. th 자신과
-//   내부 `[data-k]` 를 모두 대상으로 잡고, 버블링을 끊어 두 핸들러가 겹쳐 돌지 않게 한다.
-document.querySelectorAll("th[data-k],th [data-k]").forEach(el=>el.onclick=ev=>{
-  ev.stopPropagation();
-  const k=el.dataset.k; SORT.asc = SORT.k===k ? !SORT.asc : true; SORT.k=k; render();
-});
-load(); setInterval(load,60000);
-
-// ── prj3#Issue570: 스케줄 탭 ─────────────────────────────────────────
-// 데이터는 **탭을 열 때** 처음 가져온다(지연 로드) — 큐 탭 초기 렌더를 늦추지 않는다.
-let SDATA=null, SLOADED=false;
-// prj3#Issue584: 탭은 **주소를 갖는다**. 종전엔 둘 다 `/mq` 라 스케줄을 보다 새로고침하면
-//   큐로 튕겼고 북마크·뒤로가기도 안 됐다. 별도 라우트를 신설하지 않는 이유는 Issue570
-//   결정("화면이 늘면 어디를 볼지 다시 갈린다")이 그대로 유효하기 때문이다 — 쿼리로 가른다.
-//     /mq                → 큐
-//     /mq?tab=schedule   → 스케줄 (행 = 잡 × 시각 1쌍)
-//     /mq?tab=job        → 잡 (카탈로그 — prj3#Issue691)
-const TABQ={q:null, s:"schedule", j:"job"};
-function showTab(t, push){
-  for(const k of ["q","s","j"]){ $("pane-"+k).hidden=(k!==t); $("tab-"+k).classList.toggle("on",k===t); }
-  if(t!=="q" && !SLOADED){ SLOADED=true; loadSchedule(); }
-  if(push!==false){
-    const u=new URL(location.href);
-    if(!TABQ[t]) u.searchParams.delete("tab"); else u.searchParams.set("tab",TABQ[t]);
-    for(const k of ["new","edit"]) u.searchParams.delete(k);      // 딥링크는 첫 진입 전용
-    if(u.href!==location.href) history.pushState({tab:t}, "", u);
-  }
-}
-function tabFromUrl(){
-  const v=(new URLSearchParams(location.search).get("tab")||"").toLowerCase();
-  return (v==="schedule"||v==="s") ? "s" : (v==="job"||v==="j") ? "j" : "q";
-}
-addEventListener("popstate", ()=>showTab(tabFromUrl(), false));   // 뒤로가기
-showTab(tabFromUrl(), false);                                     // 첫 진입·새로고침
-let SDEEP=false;   // 딥링크는 첫 로드에 한 번만 적용한다 — 갱신마다 폼이 다시 열리면 안 된다
-async function loadSchedule(){
-  try{
-    const r=await fetch("/schedule-data",{cache:"no-store"});
-    SDATA=await r.json();
-  }catch(e){ SDATA={ok:false,error:"수집 실패: "+e.message,events:[],jobs:[],bindings:[],runs:[]}; }
-  // prj3#Issue587·691: 딥링크 — &sys=1 (시스템 포함)
-  //   ?tab=job&new=1 (새 잡) · ?tab=job&edit=<잡> (잡 수정) · ?tab=schedule&new=1 (새 스케줄)
-  //   ?tab=schedule&edit=<잡> 은 종전 링크 호환 — 잡 수정은 잡 탭 소관이라 그리로 넘긴다
-  if(!SDEEP){ SDEEP=true;
-    const q=new URLSearchParams(location.search);
-    if(q.get("sys")==="1") SSYS=true;
-    renderSchedule(); renderJobs();
-    const tab=tabFromUrl();
-    if(tab==="j" && q.get("new")==="1") jfOpen();
-    else if(q.get("edit")) jobEdit(q.get("edit"));
-    else if(tab==="s" && q.get("new")==="1") bindForm();
-    return;
-  }
-  renderSchedule(); renderJobs();
-}
-function rcCls(v){ return String(v)==="0" ? "rc0" : "rcx"; }
-// prj3#Issue584: 화면은 **내가 만든 루틴**을 위한 곳이다.
-//   시스템 배선(aoa-mq-tick·hub-probe…)이 기본으로 보이면 사용자 잡이 그 사이에 묻힌다.
-//   ⚠️ 지우지는 않는다 — Issue570 이 세운 관측("안 도는 건가" 오해 해소)은 그대로 필요하다.
-//      기본을 끄고 체크박스로 되살리면 두 요구가 다 선다.
-let SSYS=false;
-function toggleSys(on){
-  SSYS=!!on; renderSchedule(); renderJobs();
-  const u=new URL(location.href);                 // 딥링크와 같은 축 — 새로고침해도 상태가 남는다
-  if(SSYS) u.searchParams.set("sys","1"); else u.searchParams.delete("sys");
-  history.replaceState(null,"",u);
-}
-
-// prj3#Issue587 디자인 — 잡 한 행이 "무엇을·언제·최근·다음·액션" 을 다 답한다.
-//   종전엔 잡·실행시각·배선 표 셋이 같은 사실(daily-digest 가 07:03·23:03 에 돈다)을
-//   흩어 놓고 정작 잡 행에는 "언제" 가 없었다. 3축은 저장 구조이지 읽는 구조가 아니다.
-//   이벤트·배선 표는 launchd 등재 상태를 보는 관측용이라 접힘 상세로 내린다(Issue570 유지).
-function humanWhen(e){
-  if(!e) return "";
-  if(e.type==="timer"){
-    const m=String(e.spec||"").match(/^(\d+)\s*([smh]?)$/);
-    if(!m) return esc(e.spec);
-    const n=+m[1], u=m[2]||"s";
-    return u==="h"?`${n}시간마다`:u==="m"?(n%60===0&&n>=60?`${n/60}시간마다`:`${n}분마다`):`${n}초마다`;
-  }
-  if(e.type==="calendar"){
-    // prj3#Issue691 후속: 날짜 축(weekday·day·month) — «매주 월·금 09:00» · «매월 1·15일» · «매년 1월 15일»
-    const WD={sun:"일",mon:"월",tue:"화",wed:"수",thu:"목",fri:"금",sat:"토"};
-    const WDN=["일","월","화","수","목","금","토"];
-    const lst=v=>String(v).split(",").map(x=>x.trim()).filter(Boolean);
-    if(e.weekday!=null&&e.weekday!=="") return `매주 ${lst(e.weekday).map(x=>/^\d$/.test(x)?WDN[+x]:(WD[x.slice(0,3).toLowerCase()]||x)).join("·")} ${esc(e.spec)}`;
-    if(e.month!=null&&e.month!=="") return `매년 ${esc(e.month)}월 ${esc(e.day)}일 ${esc(e.spec)}`;
-    if(e.day!=null&&e.day!=="") return `매월 ${lst(e.day).map(esc).join("·")}일 ${esc(e.spec)}`;
-    return `매일 ${esc(e.spec)}`;
-  }
-  return esc(e.name);            // state·probe — 신호원 이름이 곧 "언제" 다
-}
-function rcPill(rc){
-  const v=String(rc??"");
-  if(v==="0") return '<span class="pill ok">✓ 0</span>';
-  if(v==="timeout") return '<span class="pill warn">⏱ timeout</span>';
-  if(v==="skip") return '<span class="pill dim">↷ skip</span>';
-  if(v==="pause") return '<span class="pill pz">⏸ pause</span>';     // prj3#Issue691 — 전환 기록
-  if(v==="resume") return '<span class="pill dim">▶ resume</span>';
-  return `<span class="pill bad">✗ ${esc(v)}</span>`;
-}
-function fmtTs(ts){ return esc(String(ts||"").replace("T"," ").slice(5,16)); }
-// Issue580: 실행 결과 링크 — rc pill 옆 📄 → 잡 로그 뷰(/sched-log). 회차는 원장 detail 의 pid 로 싣는다.
-//   전환 기록(pause·resume)·락 skip 은 실행이 아니라 출력이 없다 — 링크를 달지 않는다.
-//   ⚠️ 로그에 회차 경계가 없어 뷰는 누적 끝부분 + «회차 구분 불가» 로 답한다(서버 소관)
-function logLink(r){
-  if(!r||!r.job||["pause","resume","skip"].includes(String(r.rc??""))) return "";
-  const pid=(String(r.detail||"").match(/\bpid=(\d+)/)||[])[1];
-  const u="/sched-log?job="+encodeURIComponent(r.job)+(pid?"&run="+pid:"");
-  return ` <a class="loglk" href="${u}" target="_blank" rel="noopener" title="실행 결과 로그 (stdout·stderr)">📄</a>`;
-}
-
-// Issue593: 잡 «📄 최신 결과» — prj3#Issue893 `result`(선언 glob)·`result_latest`({path,mtime}) 를 그대로 렌더한다(glob 재해석 없음).
-//   result 없음 → 칸 없음 · 일치 0건 → «결과 없음» 회색 · .htm/.html 은 1차 범위 밖 → 파일명만 회색(거짓 링크 금지)
-function ago(sec){
-  const d=Math.max(0,Math.floor(Date.now()/1000-sec));
-  return d<60?"방금":d<3600?`${Math.floor(d/60)}분 전`:d<86400?`${Math.floor(d/3600)}시간 전`:`${Math.floor(d/86400)}일 전`;
-}
-function resultLink(j){
-  if(!j||!(j.result||[]).length) return "";
-  const l=j.result_latest;
-  if(!l||!l.path) return '<span class="id reslk none" title="result 선언과 일치하는 파일 없음">결과 없음</span>';
-  const name=String(l.path).split("/").pop(), when=l.mtime?` · ${ago(l.mtime)}`:"";
-  if(/\.html?$/i.test(name)) return `<span class="id reslk none" title="htm 결과는 이 화면에서 열지 않는다">${esc(name)}${when}</span>`;
-  return `<a class="reslk" href="/sched-result?job=${encodeURIComponent(j.name)}" target="_blank" rel="noopener" title="${esc(l.path)}">📄 최신 결과 ${esc(name)}${when}</a>`;
-}
-
-// Issue578 — 발화 누락(prj3#Issue775 schedule-core `missed_slots()` 판정 그대로 — hub 는 렌더만).
-//   up = 기계가 켜져 있었는데 안 돌았다(결함 → ⚠ 빨강) · off = 꺼져 있어서 못 돌았다(회색)
-function missedCell(ms){
-  const m=ms||[]; if(!m.length) return "";
-  const up=m.filter(x=>x.cause==="up").length;
-  const tip=m.map(x=>`${String(x.slot||"").replace("T"," ").slice(0,16)} — ${x.cause==="up"?"가동 중 누락":"꺼짐"}`).join("\n");
-  return up?` <span class="pill bad" title="${esc(tip)}">⚠ 누락 ${m.length}</span>`
-           :` <span class="pill dim" title="${esc(tip)}">꺼짐 누락 ${m.length}</span>`;
-}
-function missedSummary(M,evs){
-  if(!M||typeof M.expected!=="number") return "";
-  const all=evs.flatMap(e=>e.missed||[]), up=all.filter(x=>x.cause==="up").length;
-  return ` <span class="miss-sum" title="calendar 기대 슬롯 ↔ 실행 원장 대조(prj3 schedule-core)">최근 ${esc(M.hours)}h 기대 ${esc(M.expected)} · 발화 ${esc(M.fired)}`
-    +(all.length?` · <b class="${up?"bad":""}">${up?"⚠ ":""}누락 ${all.length}</b> (가동 중 ${up} · 꺼짐 ${all.length-up})`:"")+`</span>`;
-}
-function renderSchedule(){
-  const d=SDATA||{}; const sub=$("s-sub");
-  const keep=x=>SSYS||x.source==="user";
-  const allEv=d.events||[], allBd=d.bindings||[];
-  const evs=allEv.filter(keep), bds=allBd.filter(keep);
-  const evByName=Object.fromEntries(allEv.map(e=>[e.name,e]));   // 사용자 배선이 시스템 이벤트(t-5m)를 써도 찾아야 한다
-  const jobBy=Object.fromEntries((d.jobs||[]).map(j=>[j.name,j]));
-  const userJobs=new Set((d.jobs||[]).filter(j=>j.source==="user").map(j=>j.name));
-  const rns=(d.runs||[]).filter(r=>SSYS||userJobs.has(String(r.job).split("#")[0]));
-  const nUserB=allBd.filter(b=>b.source==="user").length;
-  const nSysB=allBd.length-nUserB;
-
-  if(!d.ok){ sub.className="sub"; sub.innerHTML='<span style="color:#c0392b">⚠️ '+esc(d.error||"수집 실패")+'</span>'; }
-  else sub.innerHTML=`<span class="subl">내 스케줄 <b>${nUserB}</b> 건`
-    +` <label class="sys"><input type="checkbox" ${SSYS?"checked":""} onchange="toggleSys(this.checked)">`
-    +` 시스템 배선 ${nSysB} 건도 보기</label>${missedSummary(d.missed,allEv)}</span>`
-    +`<span class="subr" title="${esc(SSYS?(d.yml||""):(d.user_yml||""))}">${esc(((SSYS?d.yml:d.user_yml)||"").split("/").slice(-2).join("/"))}</span>`;
-
-  // ── prj3#Issue691: 행 = 바인딩(잡 × 시각 1쌍). «무엇을» 은 잡 탭이 소유하고 여기는 «언제» 만 말한다
-  const rows=bds.map(b=>{
-    const e=evByName[b.event]||{}, j=jobBy[b.job]||{};
-    const sys=b.source!=="user";
-    const sig=e.type&&!(e.type==="timer"||e.type==="calendar");
-    const when=`<span class="chip${sig?" sig":""}" title="${esc(b.event)}">${humanWhen(e)}`
-      +(b.arg?`<i>${esc(b.arg)}</i>`:"")+(b.unless?`<u title="unless ${esc(b.unless)}">조건</u>`:"")+`</span>`
-      // 스케줄 1건 설명 — 잡 desc(무엇을)와 별개로 «이 시각에 왜». 사용자 행만 ✎ 로 고친다
-      +(b.desc?`<span class="bdesc">${esc(b.desc)}</span>`:"")
-      +(sys?"":`<button class="mini bnote" title="${b.desc?"설명 수정":"설명 추가"}" onclick="bindNote('${esc(b.job)}','${esc(b.event)}')">✎${b.desc?"":" 설명"}</button>`);
-    const l=j.last;
-    const last=l?`${rcPill(l.rc)}${logLink(l)} <span class="id">${fmtTs(l.ts)}</span>`:'<span class="id">—</span>';
-    const pz=b.paused?'<span class="pill pz" title="이 시각만 멈춤">⏸ 멈춤</span>'
-            :j.paused?'<span class="pill pz" title="잡 전체가 멈춤 — 잡 탭에서 재개">⏸ 잡 멈춤</span>':"";
-    const jlink=`<a class="jl" href="?tab=job&edit=${encodeURIComponent(b.job)}" onclick="event.preventDefault();jobEdit('${esc(b.job)}')">${esc(b.job)}</a>`;
-    const badge=sys?' <span class="badge" title="data/schedule.yml — 사람이 편집한다">🔒 시스템</span>':"";
-    // Issue540: 스케줄 ID 메뉴 — hub 📋 세션 ID 메뉴(Issue383·384)와 같은 꼴·같은 hover 규약
-    const idBtn=`<button class="mini sid-copy" data-job="${esc(b.job)}" data-event="${esc(b.event)}" onclick="schMenuOpen(this)" aria-haspopup="menu" aria-label="스케줄 ID 메뉴">📋</button>`;
-    const act=idBtn+(sys?'':(b.paused
-        ?`<button class="mini" title="이 시각 재개" onclick="bindPause('${esc(b.job)}','${esc(b.event)}',false)">▶ 재개</button>`
-        :`<button class="mini" title="이 시각만 멈춤" onclick="bindPause('${esc(b.job)}','${esc(b.event)}',true)">⏸ 멈춤</button>`)
-      +`<button class="mini danger" title="이 시각 해제(잡은 남는다)" onclick="bindDel('${esc(b.job)}','${esc(b.event)}')">✕ 해제</button>`);
-    return `<tr class="jrow${(b.paused||j.paused)?" paused":""}">
-      <td class="jwhen">${when}</td>
-      <td class="jjob"><div class="jname">${jlink}${badge}</div>${j.desc?`<div class="jdesc">${esc(j.desc)}</div>`:""}</td>
-      <td class="jlast">${last}</td>
-      <td class="jnext id">${esc(e.next||"")}</td>
-      <td>${pz}${missedCell(e.missed)}</td>
-      <td class="sacts">${act}</td></tr>`;
-  }).join("");
-
-  // ── 접힘 상세: 이벤트·배선 (launchd 등재 상태 관측용, Issue570) ──────
-  const ev=evs.map(e=>{
-    const os_=e.type==="timer"||e.type==="calendar"
-      ? (e.loaded?`<span class="pill ok">등재 · runs ${e.runs??"?"}</span>`:'<span class="pill bad">미등재</span>')
-      : '<span class="pill dim">신호원</span>';
-    const os2=os_+missedCell(e.missed);   // Issue578
-    const sb=(SSYS&&e.source==="user")?' <span class="badge u">사용자</span>':"";
-    return `<tr><td class="id">${esc(e.name)}${sb}</td><td>${humanWhen(e)}</td><td class="id">${esc(e.type!=="timer"&&e.type!=="calendar"?e.spec:"")}</td>
-      <td>${os2}</td><td class="id">${esc(e.next||"")}</td><td>${(e.jobs||[]).map(esc).join(" · ")||"—"}</td></tr>`;
-  }).join("");
-  const rn=rns.map(r=>`<tr><td class="id">${fmtTs(r.ts)}</td>
-      <td>${esc(r.job)}</td><td class="id">${esc(r.event)}</td><td>${rcPill(r.rc)}${logLink(r)}</td>
-      <td class="id">${esc(r.detail||"")}</td></tr>`).join("");
-
-  const empty=(nUserB===0 && !SSYS);
-  $("s-body").innerHTML= `
-    <div class="sec">
-      <div class="sech"><h2>스케줄 <span class="cnt">${bds.length}</span></h2>
-        <button class="mini add" onclick="bindForm()">＋ 새 스케줄</button></div>
-      <div id="s-msg"></div><div id="s-form"></div>
-      ${empty?`<div class="empty"><p><b>아직 건 스케줄이 없다.</b></p>
-        <p>＋ 새 스케줄 은 <b>잡 탭에 있는 잡</b>을 골라 시각을 붙인다. 잡이 없으면 <a class="jl" href="?tab=job&new=1" onclick="event.preventDefault();showTab('j');jfOpen()">잡 탭에서 먼저 만든다</a>.</p></div>`
-      :`<table class="jobs sched"><thead><tr><th>언제</th><th>잡</th><th>최근</th><th>다음</th><th>상태</th><th></th></tr></thead><tbody>${rows}</tbody></table>`}
-      <p class="hint" style="margin-top:.4rem">한 행 = 잡 × 시각 1쌍 · ⏸ 는 그 시각만 멈춘다(잡 전체 멈춤은 잡 탭) · ✕ 해제해도 잡은 잡 탭에 남는다</p>
-    </div>
-    <details class="detail" ${SSYS?"open":""}>
-      <summary>이벤트 <span class="cnt">${evs.length}</span><span class="hint"> — launchd 등재 상태를 볼 때</span></summary>
-      <div class="sec" style="margin-top:.5rem">
-        <table><thead><tr><th>이벤트</th><th>언제</th><th>발생원</th><th>OS</th><th>다음</th><th>거는 잡</th></tr></thead><tbody>${ev}</tbody></table>
-      </div>
-    </details>
-    <div class="sec"><h2>최근 실행 <span class="cnt">${rns.length}</span></h2>
-      ${rns.length?"":'<p class="hint">아직 실행 기록이 없다 — 시각이 오거나 [실행] 을 누르면 여기 남는다'
-        +(SSYS?"":" · 시스템 배선의 기록은 위 체크박스로 함께 볼 수 있다")+'</p>'}
-      <table class="runs"><thead><tr><th>시각</th><th>잡</th><th>이벤트</th><th>결과</th><th>상세</th></tr></thead><tbody>${rn}</tbody></table></div>`;
-  paintMsg("s-msg");
-}
-
-// ── prj3#Issue579: 스케줄 쓰기 ──────────────────────────────────────────
-// 🔴 검증은 서버(prj3)가 한다 — 여기서 이름 충돌·시각 범위를 다시 판정하지 않는다.
-//    화면이 자체 판정을 갖기 시작하면 CLI 와 갈려 "화면에선 되는데 CLI 에선 안 되는" 상태가 생긴다.
-// 배너는 **값으로 들고 있다가** 재렌더 뒤 다시 칠한다 — 액션 직후 sReload() 가 표를 통째로
-//   다시 그리며 배너 칸까지 비워, 성공·실패 사유가 눈에 띄기 전에 사라졌다(2026-09-26 브라우저 실측)
-let LASTMSG={};
-function bannerTo(id,ok,text){ LASTMSG[id]={ok,text,t:Date.now()}; paintMsg(id); }
-function paintMsg(id){
-  const el=$(id), m=LASTMSG[id]; if(!el) return;
-  if(!m || Date.now()-m.t>(m.ok?6000:60000)){ el.innerHTML=""; return; }
-  el.innerHTML=`<div class="banner ${m.ok?"good":"bad"}">${m.ok?"✅":"⚠️"} ${esc(m.text)}</div>`;
-  if(m.ok) setTimeout(()=>paintMsg(id),6100);
-}
-function sMsg(ok,text){ bannerTo("s-msg",ok,text); }
-function jMsg(ok,text){ bannerTo("j-msg",ok,text); }
-async function sPost(payload){
-  const r=await fetch("/schedule-write",{method:"POST",
-    headers:{"Content-Type":"application/json"},body:JSON.stringify(payload)});
-  let j={}; try{ j=await r.json(); }catch(e){ j={error:"응답 파싱 실패"}; }
-  return {ok:r.ok&&j.ok!==false, msg:j.msg||j.error||("HTTP "+r.status)};
-}
-async function sReload(){ SDATA=null; await loadSchedule(); }
-
-// prj3#Issue587: 실행시각은 **행**이다. 한 잡이 여러 시각에 걸리는 것이 정상이므로
-//   (daily-digest = 아침 07:03 + 취침 23:03) 폼도 그것을 1급으로 다룬다.
-let SROWS=[];
-// prj3#Issue691 후속: 행 종류 5 — 매일·매주·매월·매년·N분마다. 서버에는 CLI 문법 그대로 넘긴다
-//   (매주 `mon,fri@09:00` · 매월 `d1,15@09:00` · 매년 `y01-15@09:00`). 해석은 schedule-core 한 곳이다
-const WD_KEYS=["sun","mon","tue","wed","thu","fri","sat"], WD_KO=["일","월","화","수","목","금","토"];
-function newRow(){ return {when:"daily",time:"",wd:[],days:"",mo:"1",dd:"",spec:"",arg:""}; }
-function rowPayload(r){
-  const tm=String(r.time||"").trim();
-  const pad=v=>String(v).padStart(2,"0");
-  if(r.when==="every") return String(r.spec||"").trim() ? {when:"every",spec:String(r.spec).trim()} : null;
-  if(!/^\d{1,2}:\d{2}$/.test(tm)) return null;
-  if(r.when==="weekly") return r.wd.length ? {when:"at",spec:WD_KEYS.filter(k=>r.wd.includes(k)).join(",")+"@"+tm} : null;
-  if(r.when==="monthly"){ const d=String(r.days||"").replace(/\s/g,""); return /^\d{1,2}(,\d{1,2})*$/.test(d) ? {when:"at",spec:"d"+d+"@"+tm} : null; }
-  if(r.when==="yearly") return String(r.dd||"").trim() ? {when:"at",spec:"y"+pad(r.mo)+"-"+pad(String(r.dd).trim())+"@"+tm} : null;
-  return {when:"at",spec:tm};
-}
-function schedRowsHtml(){
-  const t=(v)=>esc(v==null?"":String(v));
-  if(!SROWS.length) return '<p class="hint" style="margin:.2rem 0">시각 행을 하나 이상 넣는다</p>';
-  const KINDS=[["daily","매일"],["weekly","매주"],["monthly","매월"],["yearly","매년"],["every","N분마다"]];
-  return SROWS.map((r,i)=>{
-    let axis="";
-    if(r.when==="weekly") axis=`<span class="wdset">${WD_KEYS.map((k,n)=>
-      `<button type="button" class="mini wd${r.wd.includes(k)?" on":""}" onclick="rowWd(${i},'${k}')">${WD_KO[n]}</button>`).join("")}</span>`;
-    else if(r.when==="monthly") axis=`<input value="${t(r.days)}" placeholder="일자 1,15" oninput="SROWS[${i}].days=this.value" style="width:6.5rem">`;
-    else if(r.when==="yearly") axis=`<select onchange="SROWS[${i}].mo=this.value">${[...Array(12)].map((_,m)=>
-      `<option value="${m+1}" ${String(r.mo)===String(m+1)?"selected":""}>${m+1}월</option>`).join("")}</select>
-      <input value="${t(r.dd)}" placeholder="일" oninput="SROWS[${i}].dd=this.value" style="width:3.5rem">`;
-    const timeIn = r.when==="every"
-      ? `<input value="${t(r.spec)}" placeholder="10m · 2h" oninput="SROWS[${i}].spec=this.value" style="width:6.5rem">`
-      : `<input value="${t(r.time)}" placeholder="02:00" oninput="SROWS[${i}].time=this.value" style="width:5rem">`;
-    return `<div class="srow">
-    <select onchange="SROWS[${i}].when=this.value;redrawRows()">${KINDS.map(([v,l])=>
-      `<option value="${v}" ${r.when===v?"selected":""}>${l}</option>`).join("")}</select>
-    ${axis}${timeIn}
-    <input value="${t(r.arg)}" placeholder="인자(선택)" oninput="SROWS[${i}].arg=this.value" style="width:8rem">
-    <button class="mini danger" onclick="SROWS.splice(${i},1);redrawRows()">－</button>
-  </div>`;}).join("");
-}
-function rowWd(i,k){ const w=SROWS[i].wd; const n=w.indexOf(k); n<0?w.push(k):w.splice(n,1); redrawRows(); }
-function redrawRows(){ $("f-rows").innerHTML=schedRowsHtml(); }
-function addRow(){ SROWS.push(newRow()); redrawRows(); }
-
-// prj3#Issue691: 새 스케줄 = «잡 고르기 + 시각».
-//   후속: 잡이 아직 없으면 **그 자리에서 프롬프트로 만든다** — 잡 탭의 같은 폼(jfOpen)을 이 폼 안에 띄운다.
-//   저장 경로·검증(환각 잠금)은 잡 탭과 한 벌이다. 저장되면 새 잡이 선택된 채로 돌아온다(시각 행 보존)
-const NEWJOB="__new__";
-function bindForm(job, keepRows){
-  const us=(SDATA&&SDATA.jobs||[]).filter(j=>j.source==="user");
-  if(!keepRows) SROWS=[newRow()];
-  $("s-form").innerHTML=`<div class="form">
-    <div class="ftitle">새 스케줄</div>
-    <div class="frow"><label>잡</label><select id="b-job" style="flex:1" onchange="bindJobPick(this.value)">${us.map(j=>
-      `<option value="${esc(j.name)}" ${j.name===job?"selected":""}>${esc(j.name)}${j.desc?" — "+esc(j.desc):""}</option>`).join("")}
-      <option value="${NEWJOB}" ${!us.length?"selected":""}>＋ 프롬프트로 새 잡 만들기…</option></select></div>
-    <div id="s-newjob"></div>
-    <div class="frow top"><label>실행시각</label><span style="flex:1">
-      <div id="f-rows">${schedRowsHtml()}</div>
-      <button class="mini" onclick="addRow()">＋ 시각 추가</button></span></div>
-    <div class="frow fact"><label></label><span>
-      <button class="mini add" onclick="bindSave()">걸기</button>
-      <button class="mini" onclick="$('s-form').innerHTML='';if(JF&&JF.host==='s-newjob')JF=null">취소</button></span></div></div>`;
-  if(!us.length) bindJobPick(NEWJOB);
-}
-function bindJobPick(v){
-  if(v===NEWJOB) jfOpen(null,"s-newjob");
-  else { if(JF&&JF.host==="s-newjob") JF=null; const h=$("s-newjob"); if(h) h.innerHTML=""; }
-}
-async function bindSave(){
-  if($("b-job").value===NEWJOB){ sMsg(false,"새 잡을 먼저 저장한다 — 위 폼의 «③ 저장»"); return; }
-  const rows=SROWS.map(r=>({p:rowPayload(r),arg:String(r.arg||"").trim()}));
-  if(!rows.length||rows.some(x=>!x.p)){ sMsg(false,"시각 행이 비었거나 형식이 틀렸다 — 시각 HH:MM · 매주는 요일 · 매월은 일자(1,15)"); return; }
-  const r=await sPost({action:"bind", name:$("b-job").value,
-    schedules:rows.map(x=>({when:x.p.when, spec:x.p.spec, arg:x.arg}))});
-  sMsg(r.ok,r.msg); if(r.ok){ $("s-form").innerHTML=""; await sReload(); }
-}
-async function bindPause(job,ev,on){
-  const r=await sPost({action:on?"pause":"resume", name:job, event:ev});
-  sMsg(r.ok,r.msg); if(r.ok) await sReload();
-}
-async function bindNote(job,ev){
-  const cur=((SDATA&&SDATA.bindings)||[]).find(b=>b.job===job&&b.event===ev&&b.source==="user")||{};
-  const v=prompt(`«${job}» · ${ev} 스케줄 설명 (한 줄 · 비우면 지운다)`, cur.desc||"");
-  if(v===null) return;
-  const r=await sPost({action:"note", name:job, event:ev, desc:v});
-  sMsg(r.ok,r.msg); if(r.ok) await sReload();
-}
-// ── Issue540: 스케줄 ID 메뉴 ─────────────────────────────────────────────
-//   ID = «잡@이벤트». CLI 의 `--job J --event E` 쌍과 1:1 이라 붙여 넣으면 그대로 쓴다.
-//   hub 📋 세션 ID 메뉴의 규약을 그대로 옮겼다 — ① hover-intent 로 열고 ② 버튼↔메뉴 사이 이동은
-//   이탈로 보지 않으며 ③ 같은 행 재진입은 멱등(5초 갱신이 행을 다시 그려도 깜빡이지 않는다).
-//   클릭 경로도 남긴다 — 터치·키보드에는 hover 가 없다.
-function schId(job,ev){ return job+"@"+ev; }
-function copyText(text,label){
-  const ok=()=>toast(`${label} 복사됨 — ${text.length>60?text.slice(0,60)+"…":text}`);
-  const fb=()=>{   // HTTP 원격(host-1.local 등)은 secure context 가 아니라 clipboard API 가 없다
-    try{ const ta=document.createElement("textarea"); ta.value=text;
-      ta.style.cssText="position:fixed;opacity:0"; document.body.appendChild(ta); ta.select();
-      const r=document.execCommand("copy"); ta.remove(); if(r) return ok(); }catch(e){}
-    prompt(`${label} — 복사하세요`, text);
-  };
-  if(navigator.clipboard&&window.isSecureContext) navigator.clipboard.writeText(text).then(ok).catch(fb);
-  else fb();
-}
-function schMenuEl(){
-  let m=document.getElementById("sch-menu");
-  if(!m){ m=document.createElement("div"); m.id="sch-menu"; m.setAttribute("role","menu"); m.hidden=true;
-    document.body.appendChild(m); }
-  return m;
-}
-function schMenuClose(){ const m=schMenuEl(); m.hidden=true; m.innerHTML=""; m.dataset.id=""; }
-// 버튼 아래(넘치면 위)·오른쪽 정렬 — 스케줄·잡 메뉴 공용(Issue558)
-function schMenuPlace(m,btn){
-  const br=btn.getBoundingClientRect(), mr=m.getBoundingClientRect(), gap=6;
-  let top=br.bottom+gap;
-  if(top+mr.height>innerHeight-8) top=Math.max(8,br.top-mr.height-gap);
-  m.style.left=Math.max(8,Math.min(br.right-mr.width,innerWidth-mr.width-8))+"px";   // 오른쪽 끝 열이라 오른쪽 정렬
-  m.style.top=top+"px";
-}
-// hover-intent 진입점 — 📋 의 data-kind 로 스케줄/잡/mq 메뉴를 가른다(Issue558·565)
-function idMenuOpen(btn){
-  const k=btn.dataset.kind;
-  (k==="job"?jobMenuOpen:k==="mq"?mqMenuOpen:schMenuOpen)(btn);
-}
-function schMenuOpen(btn){
-  const job=btn.dataset.job, ev=btn.dataset.event, id=schId(job,ev), m=schMenuEl();
-  if(!m.hidden && m.dataset.id===id) return;
-  const b=((SDATA&&SDATA.bindings)||[]).find(x=>x.job===job&&x.event===ev)||{};
-  const sys=b.source!=="user";
-  const cmd="bash ~/.claude/hooks/schedule.sh dispatch --job "+job+(b.arg?" --arg "+b.arg:"");
-  const dis=sys?' disabled title="시스템 스케줄 — data/schedule.yml 은 사람이 편집한다"':"";
-  m.innerHTML=`<div class="sch-menu-head">${esc(id)}</div>`
-    +`<button type="button" data-act="id">📋 <span>스케줄 ID 복사</span></button>`
-    +`<button type="button" data-act="cmd">⌨️ <span>실행 명령 복사</span></button>`
-    +`<button type="button" data-act="run">▶ <span>지금 실행${b.arg?" ("+esc(b.arg)+")":""}</span></button>`
-    +`<button type="button" data-act="note"${dis}>✎ <span>설명 ${b.desc?"수정":"추가"}</span></button>`
-    +`<button type="button" data-act="job">🧩 <span>잡 열기</span></button>`;
-  m.hidden=false; m.dataset.id=id;
-  schMenuPlace(m,btn);
-  m.onclick=async e=>{
-    const x=e.target.closest("button[data-act]"); if(!x||x.disabled) return;
-    const act=x.dataset.act; schMenuClose();
-    if(act==="id") copyText(id,"스케줄 ID");
-    else if(act==="cmd") copyText(cmd,"실행 명령");
-    else if(act==="note") bindNote(job,ev);
-    else if(act==="job") jobEdit(job);
-    else if(act==="run"){
-      if(!confirm(`«${job}» 을 지금 실행한다${b.arg?" (인자 "+b.arg+")":""}.\n\n멈춤 상태여도 돈다.`)) return;
-      sMsg(true,`${job} 실행 중…`);
-      const r=await sPost({action:"run",name:job,arg:b.arg||""});
-      sMsg(r.ok,r.msg); await sReload();
-    }
-  };
-}
-// ── Issue558: 잡 ID 메뉴 ─────────────────────────────────────────────────
-//   ID = 잡 이름. CLI `schedule.sh dispatch --job <이름>`·큐 `job:` 필드가 그대로 쓰는 식별자다.
-//   #sch-menu 한 벌을 스케줄 메뉴와 나눠 쓴다 — 동시에 둘이 열리지 않고 닫기·Esc·스크롤·hover 규약이 같다.
-//   «🗓 스케줄 보기» 는 스케줄 메뉴 «🧩 잡 열기» 의 짝이다
-function jobMenuOpen(btn){
-  const name=btn.dataset.job, key="job:"+name, m=schMenuEl();
-  if(!m.hidden && m.dataset.id===key) return;
-  const j=((SDATA&&SDATA.jobs)||[]).find(x=>x.name===name)||{};
-  const sys=j.source!=="user";
-  const cmd="bash ~/.claude/hooks/schedule.sh dispatch --job "+name;
-  const dis=sys?' disabled title="시스템 잡 — data/schedule.yml 은 사람이 편집한다"':"";
-  m.innerHTML=`<div class="sch-menu-head">${esc(name)}</div>`
-    +`<button type="button" data-act="id">📋 <span>잡 ID 복사</span></button>`
-    +`<button type="button" data-act="cmd">⌨️ <span>실행 명령 복사</span></button>`
-    +`<button type="button" data-act="run">▶ <span>지금 실행</span></button>`
-    +`<button type="button" data-act="note"${dis}>✎ <span>설명 ${j.desc?"수정":"추가"}</span></button>`
-    +`<button type="button" data-act="sched">🗓 <span>스케줄 보기 (${j.bindings_n||0})</span></button>`;
-  m.hidden=false; m.dataset.id=key;
-  schMenuPlace(m,btn);
-  m.onclick=async e=>{
-    const x=e.target.closest("button[data-act]"); if(!x||x.disabled) return;
-    const act=x.dataset.act; schMenuClose();
-    if(act==="id") copyText(name,"잡 ID");
-    else if(act==="cmd") copyText(cmd,"실행 명령");
-    else if(act==="note") jobNote(name);
-    else if(act==="sched") showTab("s");
-    else if(act==="run"){
-      if(!confirm(`«${name}» 을 지금 실행한다.\n\n멈춤 상태여도 돈다.`)) return;
-      await jobRun(name);
-    }
-  };
-}
-// ── Issue565: mq ID 메뉴 ─────────────────────────────────────────────────
-//   ID = 큐 파일명(`YYYYMMDD-HHMMSS-SEQ`). MCP `aoa_mq_ack`·`/mq-handoff <id>`·본문 속 «리마인드 <id>» 가
-//   그대로 쓰는 식별자다. #sch-menu 한 벌을 스케줄·잡 메뉴와 나눠 쓴다(닫기·Esc·스크롤·hover 규약 공유).
-function mqMenuOpen(btn){
-  const id=btn.dataset.id, key="mq:"+id, m=schMenuEl();
-  if(!m.hidden && m.dataset.id===key) return;
-  const x=(DATA||[]).find(r=>r.id===id)||{};
-  m.innerHTML=`<div class="sch-menu-head">${esc(id)}</div>`
-    +`<button type="button" data-act="id">📋 <span>mq ID 복사</span></button>`
-    +`<button type="button" data-act="msg"${x.message?"":" disabled"}>📝 <span>내용 복사</span></button>`
-    +`<button type="button" data-act="doc">📄 <span>문서로 보기</span></button>`
-    +`<button type="button" data-act="link">🔗 <span>문서 링크 복사</span></button>`;
-  m.hidden=false; m.dataset.id=key;
-  schMenuPlace(m,btn);
-  m.onclick=e=>{
-    const b=e.target.closest("button[data-act]"); if(!b||b.disabled) return;
-    const act=b.dataset.act; schMenuClose();
-    if(act==="id") copyText(id,"mq ID");
-    else if(act==="msg") copyText(String(x.message||""),"내용");
-    else if(act==="doc") openView(mqDocUrl(id),"📮 "+id);   // Issue602
-    else if(act==="link") copyText(new URL(mqDocUrl(id),location.href).href,"문서 링크");
-  };
-}
-// Issue602-click
-// 렌더된 same-origin `a[target=_blank]`(문서·결과·로그 링크)도 임베드 시 셸 탭으로. 외부 origin·수정키 클릭은 브라우저 몫.
-document.addEventListener("click",function(ev){
-  if(window.top===window.self||ev.defaultPrevented||ev.button||ev.metaKey||ev.ctrlKey||ev.shiftKey||ev.altKey) return;
-  const a=ev.target&&ev.target.closest&&ev.target.closest('a[target="_blank"]'); if(!a) return;
-  let u; try{ u=new URL(a.getAttribute("href")||"",window.location.href); }catch(e){ return; }
-  if(u.origin!==window.location.origin) return;
-  ev.preventDefault();
-  openView(u.pathname+u.search+u.hash,(a.textContent||"").trim()||a.getAttribute("title")||"");
-});
-// /Issue602-click
-document.addEventListener("mousedown",e=>{
-  const m=document.getElementById("sch-menu"); if(!m||m.hidden) return;
-  if(e.target.closest("#sch-menu,.sid-copy")) return;
-  schMenuClose();
-},true);
-document.addEventListener("keydown",e=>{ if(e.key==="Escape") schMenuClose(); });
-addEventListener("scroll",()=>{ const m=document.getElementById("sch-menu"); if(m&&!m.hidden) schMenuClose(); },true);
-const SCH_HOVER_IN=220, SCH_HOVER_OUT=260;   // hub 세션 ID 메뉴와 같은 값
-let schOpenT=null, schCloseT=null;
-document.addEventListener("mouseover",e=>{
-  const btn=e.target.closest(".sid-copy");
-  if(btn){ clearTimeout(schOpenT); clearTimeout(schCloseT); schOpenT=setTimeout(()=>idMenuOpen(btn),SCH_HOVER_IN); }
-  else if(e.target.closest("#sch-menu")) clearTimeout(schCloseT);
-});
-document.addEventListener("mouseout",e=>{
-  if(!e.target.closest(".sid-copy,#sch-menu")) return;
-  const rt=e.relatedTarget;
-  if(rt&&rt.closest&&rt.closest(".sid-copy,#sch-menu")) return;   // 버튼↔메뉴 브리지
-  clearTimeout(schOpenT); clearTimeout(schCloseT);
-  schCloseT=setTimeout(schMenuClose,SCH_HOVER_OUT);
-});
-async function bindDel(job,ev){
-  if(!confirm(`«${job}» 의 이 시각(${ev})을 해제한다.\n\n잡은 잡 탭에 그대로 남는다.`)) return;
-  const r=await sPost({action:"unbind", name:job, event:ev});
-  sMsg(r.ok,r.msg); if(r.ok) await sReload();
-}
-
-// ── prj3#Issue691: 잡 탭 — 카탈로그 ──────────────────────────────────────
-const KIND_ICON={job:"🧩",scar:"🤖",prompt:"💬",script:"📜",sh:"⌨️"};
-const KIND_VAL={job:"ref",scar:"cmd",prompt:"text",script:"path",sh:"run"};
-function stepLabel(st){
-  const v=String(st[KIND_VAL[st.kind]]||"");
-  if(st.kind==="prompt") return v.length>40 ? v.slice(0,40)+"…" : v;   // 긴 자연어는 칩에서 자른다(전문은 title)
-  return st.kind==="script" ? v.split("/").pop() : v;
-}
-function stepsHtml(steps){
-  return (steps||[]).map(st=>`<span class="stp k-${esc(st.kind)}" title="${esc(st.kind)}: ${esc(st[KIND_VAL[st.kind]]||"")}${st.cwd?" @ "+esc(st.cwd):""}">${KIND_ICON[st.kind]||"?"} ${esc(stepLabel(st))}</span>`).join("");
-}
-function queuedFor(name){ return (DATA||[]).filter(x=>x.job===name && x._bucket!=="done").length; }
-function renderJobs(){
-  const d=SDATA||{}; const sub=$("j-sub"); if(!sub) return;
-  const keep=x=>SSYS||x.source==="user";
-  const jbs=(d.jobs||[]).filter(keep);
-  const nUser=(d.jobs||[]).filter(j=>j.source==="user").length, nSys=(d.jobs||[]).length-nUser;
-  if(!d.ok){ sub.innerHTML='<span style="color:#c0392b">⚠️ '+esc(d.error||"수집 실패")+'</span>'; }
-  else sub.innerHTML=`<span class="subl">내 잡 <b>${nUser}</b> 개`
-    +` <label class="sys"><input type="checkbox" ${SSYS?"checked":""} onchange="toggleSys(this.checked)"> 시스템 잡 ${nSys} 개도 보기</label></span>`;
-  const rows=jbs.map(j=>{
-    const sys=j.source!=="user";
-    const nq=queuedFor(j.name);
-    const l=j.last;
-    const last=l?`${rcPill(l.rc)}${logLink(l)} <span class="id">${fmtTs(l.ts)}</span>`:'<span class="id">—</span>';
-    const meta=[j.cwd?esc(j.cwd):"", j.timeout?j.timeout+"s":"", j.lock?"lock":"",
-                (j.steps||[]).length>1&&j.on_error==="continue"?"실패 무시":""].filter(Boolean).join(" · ");
-    const badge=sys?'<span class="badge" title="data/schedule.yml — 사람이 편집한다">🔒 시스템</span>':"";
-    // Issue554: 상태 표시(🔒 시스템·⏸ 멈춤)는 이름 줄에서 빼 «걸린 곳» 왼쪽에 둔다.
-    //   멈춤은 «모든 스케줄·큐 지목이 멈춘다» 라 바로 옆 🗓·⏰ 를 수식한다
-    const state=badge+(j.paused?'<span class="pill pz" title="자동 발화(스케줄·큐 지목)가 멈춤 — ▶ 실행은 돈다">⏸ 멈춤</span>':"");
-    // Issue549: 잡 설명(«무엇을») 도 스케줄 탭의 ✎ 처럼 **한 번 클릭**으로 붙인다 — 폼(✎ 수정)을 열 필요가 없다.
-    //   사용자 잡만. desc 없으면 «✎ 설명»(추가), 있으면 «✎»(수정). hover 노출 CSS(.mini.bnote)는 스케줄 탭과 공유
-    const noteBtn=sys?"":`<button class="mini bnote" title="${j.desc?"설명 수정":"설명 추가"}" onclick="jobNote('${esc(j.name)}')">✎${j.desc?"":" 설명"}</button>`;
-    // Issue554: 설명은 스케줄 탭처럼 **이름 옆**(.bdesc) — 별도 줄을 두지 않아 1열이 한 줄 짧아진다
-    const desc=j.desc?`<span class="bdesc">${esc(j.desc)}</span>`:"";
-    const nb=j.bindings_n||0;
-    const refs=`<a class="jl" href="?tab=schedule" onclick="event.preventDefault();showTab('s')" title="걸린 스케줄">🗓 ${nb}</a>`
-      +(nq?` · <a class="jl" href="/mq" onclick="event.preventDefault();showTab('q');$('kw').value='${esc(j.name)}';render()" title="큐 예약(미종결)">⏰ ${nq}</a>`:"");
-    // Issue558: 잡 ID 팝업 — 스케줄 탭 📋(Issue540)과 같은 꼴. 복사·실행은 편집이 아니라 시스템 잡에도 단다
-    const idBtn=`<button class="mini sid-copy" data-kind="job" data-job="${esc(j.name)}" onclick="jobMenuOpen(this)" aria-haspopup="menu" aria-label="잡 ID 메뉴">📋</button>`;
-    const act=idBtn+(sys?'':`<div class="agrid">`   // Issue554: 3열 grid → 2행
-      +`<button class="mini" title="지금 실행 — 멈춤이어도 돈다" onclick="jobRun('${esc(j.name)}')">▶ 실행</button>`
-      +`<button class="mini" onclick="jobEdit('${esc(j.name)}')">✎ 수정</button>`
-      +(j.paused?`<button class="mini" onclick="jobPause('${esc(j.name)}',false)">▶ 재개</button>`
-                :`<button class="mini" title="모든 스케줄·큐 지목이 멈춘다" onclick="jobPause('${esc(j.name)}',true)">⏸ 멈춤</button>`)
-      +`<button class="mini" title="큐에 1회 예약" onclick="jobQueue('${esc(j.name)}')">⏰ 예약</button>`
-      +`<button class="mini" title="스케줄 걸기" onclick="showTab('s');bindForm('${esc(j.name)}')">🗓＋</button>`
-      +`<button class="mini danger" onclick="jobDel('${esc(j.name)}')">✕ 삭제</button></div>`);
-    // Issue554·555: 4열 — 잡(이름 줄만) | 스텝(칩 + 실행 조건 메타) | 최근 · 걸린 곳(최근 아래 줄에 상태 표시 + 🗓·⏰) | 액션
-    return `<tr class="jrow${j.paused?" paused":""}">
-      <td><div class="jname">${esc(j.name)}${desc}${noteBtn}</div></td>
-      <td class="jsteps"><div class="jsteps-in"><div>${stepsHtml(j.steps)}</div>${meta?`<div class="jmeta">${meta}</div>`:""}</div></td>
-      <td class="jlast"><div>${last}</div>${resultLink(j)?`<div>${resultLink(j)}</div>`:""}<div class="jref">${state}${refs}</div></td>
-      <td class="sacts">${act}</td></tr>`;
-  }).join("");
-  $("j-body").innerHTML=`<div class="sec">
-    <div class="sech"><h2>잡 <span class="cnt">${jbs.length}</span></h2>
-      <button class="mini add" onclick="jfOpen()">＋ 새 잡</button></div>
-    <div id="j-msg"></div><div id="j-form"></div>
-    ${jbs.length?`<table class="jobs"><thead><tr><th>잡</th><th>스텝</th><th>최근 · 걸린 곳</th><th></th></tr></thead><tbody>${rows}</tbody></table>`
-      :'<div class="empty"><p><b>아직 만든 잡이 없다.</b></p><p>＋ 새 잡 에서 하고 싶은 일을 문장으로 적으면 후보를 제안한다. 스텝을 직접 짜도 된다.</p></div>'}
-    <p class="hint" style="margin-top:.4rem">🧩 잡 · 🤖 커맨드 · 💬 프롬프트(둘 다 claude -p) · 📜 스크립트 · ⌨️ 셸 — 잡은 시각을 모른다. 🗓 스케줄 탭·⏰ 큐 예약이 이름으로 지목한다 · ⏸ 는 자동 발화만 막고 ▶ 실행은 돈다</p>
-  </div>`;
-  paintMsg("j-msg");
-}
-function jobEdit(name){
-  const j=(SDATA&&SDATA.jobs||[]).find(x=>x.name===name);
-  if(!j){ showTab("j"); jMsg(false,"잡을 찾을 수 없다: "+name); return; }
-  if(j.source!=="user"){ showTab("j"); jMsg(false,"시스템 잡은 화면에서 바꾸지 않는다: "+name); return; }
-  showTab("j"); jfOpen(j);
-}
-async function jobDel(name){
-  if(!confirm(`잡 «${name}» 을 지운다.\n\n걸린 스케줄과 그 잡만 쓰던 launchd 등재도 함께 정리된다.`)) return;
-  const r=await sPost({action:"remove",name:name});
-  jMsg(r.ok,r.msg); if(r.ok) await sReload();
-}
-async function jobRun(name){
-  jMsg(true,`${name} 실행 중…`);
-  const r=await sPost({action:"run",name:name});
-  jMsg(r.ok,r.msg); await sReload();
-}
-async function jobPause(name,on){
-  const r=await sPost({action:on?"pause":"resume",name:name});
-  jMsg(r.ok,r.msg); if(r.ok) await sReload();
-}
-// Issue549: 설명만 바꾼다. job-edit 는 prj3 _build_job 이 **기존 잡 위에 덮는** 경로라 steps·cwd·timeout 을
-//   싣지 않아도 보존되고, 빈 desc 는 지운다(--desc ""). 스케줄 탭 bindNote 와 같은 규약 — 한 줄·200자·비우면 삭제
-async function jobNote(name){
-  const cur=((SDATA&&SDATA.jobs)||[]).find(j=>j.name===name&&j.source==="user")||{};
-  const v=prompt(`잡 «${name}» 설명 (한 줄 · 비우면 지운다)`, cur.desc||"");
-  if(v===null) return;
-  const desc=v.trim();
-  if(desc.length>200){ jMsg(false,"설명은 한 줄 200자 이내다"); return; }
-  const r=await sPost({action:"job-edit", name:name, desc:desc});
-  jMsg(r.ok,r.msg); if(r.ok) await sReload();
-}
-async function jobQueue(name){
-  const t=new Date(Date.now()+86400000), p=n=>String(n).padStart(2,"0");
-  const def=`${t.getFullYear()}-${p(t.getMonth()+1)}-${p(t.getDate())}T09:00`;
-  const due=prompt(`«${name}» 을 큐에 1회 예약한다.\n\n시각 — YYYY-MM-DDTHH:MM · YYYY-MM-DD(09:00) · +Nd`, def);
-  if(!due) return;
-  const j=(SDATA.jobs||[]).find(x=>x.name===name)||{};
-  const usesArg=JSON.stringify(j.steps||[]).includes("{arg}");
-  const arg=usesArg?(prompt("이 잡은 {arg} 를 쓴다 — 넘길 값(비워도 된다)","")||""):"";
-  const r=await sPost({action:"enqueue",name:name,due:due.trim(),arg:arg});
-  jMsg(r.ok,r.msg); if(r.ok){ await load(); renderJobs(); }
-}
-
-// ── 새 잡 폼 — ① 프롬프트 → 후보 ② 스텝 편집기 ③ 저장 ─────────────────
-//   LLM 은 초안만 쓴다. 저장은 사람이 누른다. 후보의 invalid(없는 커맨드·경로)는 저장을 잠근다
-let JF=null, CAT=null;
-async function catLoad(){
-  if(CAT) return CAT;
-  try{ const r=await fetch("/job-catalog",{cache:"no-store"}); CAT=await r.json(); }
-  catch(e){ CAT={ok:false,error:e.message}; }
-  return CAT;
-}
-function toStepRow(st){
-  return {kind:st.kind||"sh", val:st[KIND_VAL[st.kind]||"run"]||"", cwd:st.cwd||"",
-          arg:st.kind==="job"?(st.arg||""):st.kind==="script"?(st.args||""):""};
-}
-function jfHostEl(){ return $((JF&&JF.host)||"j-form"); }
-function jfMsg(ok,m){ (JF&&JF.host==="s-newjob"?sMsg:jMsg)(ok,m); }
-async function jfOpen(j,host){
-  await catLoad();
-  JF={host:host||"j-form", mode:j?"edit":"new", name:j?j.name:"", desc:j&&j.desc||"", timeout:j&&j.timeout||"",
-      on_error:j&&j.on_error||"stop", cwd:j&&j.cwd||"",
-      steps:(j&&j.steps||[]).map(toStepRow), cands:[], sel:-1, lock:[], fallback:null, hints:[], busy:false, when:""};
-  if(!JF.steps.length) JF.steps.push({kind:"scar",val:"",cwd:"",arg:""});
-  jfDraw();
-}
-function jfOpts(){
-  const c=CAT||{};
-  const dl=(id,arr,key)=>`<datalist id="${id}">${(arr||[]).map(x=>`<option value="${esc(x[key])}">${esc(x.desc||"")}</option>`).join("")}</datalist>`;
-  return dl("dl-scar",[...(c.commands||[]),...(c.skills||[])],"name")+dl("dl-job",c.jobs,"name")+dl("dl-script",c.scripts,"path");
-}
-function cwdSelect(i,cur){
-  const ps=(CAT&&CAT.projects)||[];
-  const home="~/.claude";
-  let o=`<option value="">${home} (기본)</option>`;
-  let hit=!cur;
-  for(const p of ps){ const on=(p.path===cur); if(on) hit=true;
-    o+=`<option value="${esc(p.path)}" ${on?"selected":""}>prj${esc(p.id)} ${esc(p.name)}</option>`; }
-  if(!hit) o+=`<option value="${esc(cur)}" selected>${esc(cur)}</option>`;
-  return `<select title="작업폴더" onchange="JF.steps[${i}].cwd=this.value;jfTouch()" style="max-width:13rem">${o}</select>`;
-}
-function stepRowsHtml(){
-  const PH={job:"기존 잡 이름",scar:"/커맨드",prompt:"claude 에게 시킬 일 (자연어) — ex) 오늘 커밋을 요약해 Issue.md 에 메모",script:"경로 (~/.claude 기준 상대 가능)",sh:"셸 한 줄"};
-  const XP={job:"arg(선택)",script:"인자(선택)"};
-  return JF.steps.map((st,i)=>`<div class="stepr"><span class="sn">${i+1}</span>
-    <select onchange="JF.steps[${i}].kind=this.value;jfTouch();jfDraw()">${["scar","prompt","script","job","sh"].map(k=>
-      `<option value="${k}" ${st.kind===k?"selected":""}>${KIND_ICON[k]} ${k}</option>`).join("")}</select>
-    ${st.kind==="prompt"
-      ? `<textarea rows="2" placeholder="${PH.prompt}" style="width:24rem;min-height:2.6rem" oninput="JF.steps[${i}].val=this.value;jfTouch()">${esc(st.val)}</textarea>`
-      : `<input value="${esc(st.val)}" ${st.kind!=="sh"?`list="dl-${st.kind}"`:""} placeholder="${PH[st.kind]}" spellcheck="false"
-      class="mono" style="width:17rem" oninput="JF.steps[${i}].val=this.value;jfTouch()">`}
-    ${XP[st.kind]?`<input value="${esc(st.arg)}" placeholder="${XP[st.kind]}" style="width:8rem" oninput="JF.steps[${i}].arg=this.value">`:""}
-    ${(st.kind==="scar"||st.kind==="prompt")?cwdSelect(i,st.cwd):""}
-    <button class="mini" ${i?"":"disabled"} onclick="jfMove(${i},-1)">↑</button>
-    <button class="mini" ${i<JF.steps.length-1?"":"disabled"} onclick="jfMove(${i},1)">↓</button>
-    <button class="mini danger" onclick="JF.steps.splice(${i},1);jfTouch();jfDraw()">✕</button></div>`).join("");
-}
-function jfMove(i,d){ const s=JF.steps, t=s[i]; s[i]=s[i+d]; s[i+d]=t; jfTouch(); jfDraw(); }
-function jfTouch(){ if(JF.lock.length){ JF.lock=[]; const b=$("jf-save"); if(b){ b.disabled=false; b.title=""; } const w=$("jf-lock"); if(w) w.innerHTML=""; } }
-function candsHtml(){
-  let h="";
-  if(JF.fallback) h+=`<div class="banner bad">⚠️ 제안 실패 → 키워드 폴백 (${esc(JF.fallback)}) — 아래 후보를 눌러 스텝으로 더한다</div>`
-    +`<div>${JF.hints.map((x,i)=>`<span class="hintchip"><button class="mini" title="${esc(x.desc||"")}" onclick="jfHint(${i})">${KIND_ICON[x.kind]} ${esc(x[KIND_VAL[x.kind]])}</button></span>`).join("")||'<span class="hint">맞는 항목이 없다</span>'}</div>`;
-  if(JF.cands.length) h+=`<div class="cands">${JF.cands.map((c,i)=>`<div class="cand${JF.sel===i?" sel":""}${c.invalid.length?" inv":""}" onclick="jfPick(${i})">
-      <div class="cn"><input type="radio" ${JF.sel===i?"checked":""}> ${esc(c.name)}${c.when?` <span class="chip">${esc(c.when)}</span>`:""}</div>
-      <div class="cd">${esc(c.desc)}</div><div>${stepsHtml(c.steps)}</div>
-      ${c.invalid.length?`<div class="ci">⚠️ ${c.invalid.map(esc).join(" · ")}</div>`:""}
-      ${reuseBtn(c)}</div>`).join("")}</div>`;
-  return h;
-}
-// 스케줄 폼 안에서 후보가 «기존 잡 하나를 부르는 잡» 이면, 새로 만들 이유가 없다 — 그 잡을 바로 고르게 한다
-//   (LLM 이 기존 잡과 같은 이름·자기참조를 내 저장이 잠기는 경우가 실측됐다 — 2026.09.26)
-function reuseBtn(c){
-  if(!JF||JF.host!=="s-newjob") return "";
-  const us=new Set((SDATA&&SDATA.jobs||[]).filter(j=>j.source==="user").map(j=>j.name));
-  const st=(c.steps||[]);
-  const ref = st.length===1&&st[0].kind==="job"&&us.has(st[0].ref) ? st[0].ref : (us.has(c.name)?c.name:null);
-  return ref ? `<div style="margin-top:.3rem"><button class="mini add" onclick="event.stopPropagation();useExisting('${esc(ref)}')">기존 잡 «${esc(ref)}» 으로 걸기</button></div>` : "";
-}
-function useExisting(ref){
-  JF=null; const h=$("s-newjob"); if(h) h.innerHTML="";
-  const b=$("b-job"); if(b) b.value=ref;
-  sMsg(true,`기존 잡 «${ref}» 을 골랐다 — 시각을 넣고 «걸기»`);
-}
-function jfDraw(){
-  const t=(v)=>esc(v==null?"":String(v));
-  const edit=JF.mode==="edit";
-  const hostEl=jfHostEl(); if(!hostEl) return;
-  hostEl.innerHTML=`<div class="form">${jfOpts()}
-    <div class="ftitle">${edit?`잡 수정 — <b>${t(JF.name)}</b>`:"새 잡"}</div>
-    ${edit?"":`<div class="frow top"><label>① 하고 싶은 일</label><span style="flex:1;display:flex;gap:.4rem;align-items:flex-start">
-      <textarea id="jf-prompt" placeholder="ex) 매일 밤 디스크 용량 보고하고 서버 상태도 확인">${t(JF.prompt||"")}</textarea>
-      <button class="mini add" id="jf-sug" onclick="jfSuggest()" ${JF.busy?"disabled":""}>${JF.busy?"제안 중…":"후보 제안"}</button></span></div>
-      <div class="frow top"><label></label><span style="flex:1" id="jf-cands">${candsHtml()}</span></div>`}
-    <div class="frow"><label>${edit?"":"② "}이름</label><input id="jf-name" value="${t(JF.name)}" ${edit?"readonly":""} placeholder="nightly-check" spellcheck="false" oninput="JF.name=this.value"></div>
-    <div class="frow"><label>설명</label><input id="jf-desc" value="${t(JF.desc)}" placeholder="한 줄 설명" oninput="JF.desc=this.value"></div>
-    <div class="frow top"><label>스텝</label><span style="flex:1"><div id="jf-steps">${stepRowsHtml()}</div>
-      <button class="mini" onclick="JF.steps.push({kind:'scar',val:'',cwd:'',arg:''});jfDraw()">＋ 스텝</button>
-      <span class="hint" style="margin-left:.4rem">위에서부터 순서대로 돈다</span></span></div>
-    <div class="frow"><label>옵션</label><span class="fopts">
-      <input value="${t(JF.cwd)}" placeholder="작업폴더 — script·sh 기본 (비우면 ~/.claude)" class="mono" oninput="JF.cwd=this.value">
-      <input value="${t(JF.timeout)}" placeholder="전체 타임아웃(초)" style="width:9rem" oninput="JF.timeout=this.value">
-      <select onchange="JF.on_error=this.value"><option value="stop" ${JF.on_error!=="continue"?"selected":""}>실패 시 멈춤</option>
-        <option value="continue" ${JF.on_error==="continue"?"selected":""}>실패해도 계속</option></select></span></div>
-    <div class="frow fact"><label></label><span>
-      <button class="mini add" id="jf-save" onclick="jfSave()" ${JF.lock.length?`disabled title="후보에 없는 커맨드·경로가 있다 — 스텝을 고치면 풀린다"`:""}>${edit?"저장":"③ 저장"}</button>
-      <button class="mini" onclick="jfCancel()">취소</button>
-      <span id="jf-lock">${JF.lock.length?`<span class="hint" style="color:#c0392b">⚠️ 저장 잠금 — ${JF.lock.map(esc).join(" · ")}</span>`:""}</span></span></div></div>`;
-}
-async function jfSuggest(){
-  const pr=($("jf-prompt").value||"").trim(); if(!pr){ jfMsg(false,"하고 싶은 일을 적는다"); return; }
-  JF.prompt=pr; JF.busy=true; jfDraw();
-  let d={};
-  try{ const r=await fetch("/job-suggest",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({prompt:pr})});
-       d=await r.json(); }catch(e){ d={ok:false,error:e.message}; }
-  JF.busy=false;
-  if(d.ok===false){ JF.fallback=d.error||"제안 실패"; JF.hints=[]; JF.cands=[]; }
-  else { JF.fallback=d.fallback?(d.reason||"LLM 실패"):null; JF.hints=d.step_hints||[]; JF.cands=d.candidates||[]; }
-  JF.sel=-1; jfDraw();
-  if(JF.cands.length===1) jfPick(0);
-}
-function jfPick(i){
-  const c=JF.cands[i]; JF.sel=i;
-  JF.name=c.name; JF.desc=c.desc; JF.when=c.when||"";
-  JF.steps=(c.steps||[]).map(toStepRow);
-  JF.lock=[...(c.invalid||[])];
-  jfDraw();
-}
-function jfHint(i){
-  const h=JF.hints[i];
-  const blank=JF.steps.length===1&&!JF.steps[0].val;
-  if(blank) JF.steps=[];
-  JF.steps.push(toStepRow(h)); jfDraw();
-}
-async function jfSave(){
-  if(JF.lock.length) return;
-  const steps=JF.steps.filter(st=>String(st.val).trim()).map(st=>{
-    const o={kind:st.kind}; o[KIND_VAL[st.kind]]=String(st.val).trim();
-    if((st.kind==="scar"||st.kind==="prompt")&&st.cwd) o.cwd=st.cwd;
-    if(st.kind==="job"&&st.arg) o.arg=st.arg;
-    if(st.kind==="script"&&st.arg) o.args=st.arg;
-    return o;
-  });
-  if(!steps.length){ jfMsg(false,"스텝이 비었다"); return; }
-  const p={action:JF.mode==="edit"?"job-edit":"job-add", name:String(JF.name).trim(),
-           desc:JF.desc, timeout:String(JF.timeout||"").trim(), cwd:String(JF.cwd||"").trim()};
-  // 셸 한 줄짜리는 종전 `run:` 형태로 저장한다 — 한 잡의 정본을 굳이 바꾸지 않는다
-  if(steps.length===1&&steps[0].kind==="sh") p.run=steps[0].run;
-  else { p.steps=steps; p.on_error=JF.on_error; }
-  const r=await sPost(p);
-  const when=JF.when, host=JF.host, nm=p.name;
-  if(host==="s-newjob"){
-    // 스케줄 폼 안에서 만든 잡 — 저장되면 그 잡을 고른 채 시각 행을 살려 폼을 다시 연다
-    sMsg(r.ok, r.msg+(r.ok&&when?` — 제안 시각 «${when}» 을 아래 시각 행에 넣고 «걸기»`:""));
-    if(r.ok){ JF=null; await sReload(); bindForm(nm,true); }
-    return;
-  }
-  jMsg(r.ok, r.msg+(r.ok&&when?` — 제안 시각 «${when}» 은 🗓＋ 로 건다`:""));
-  if(r.ok){ $("j-form").innerHTML=""; JF=null; await sReload(); }
-}
-function jfCancel(){
-  const host=JF&&JF.host; JF=null;
-  if(host==="s-newjob"){ const h=$("s-newjob"); if(h) h.innerHTML=""; const b=$("b-job"); if(b&&b.value===NEWJOB&&b.options.length>1){ b.selectedIndex=0; } }
-  else $("j-form").innerHTML="";
-}
-</script></body></html>"""
-_MQ_PAGE_HTML = _MQ_PAGE_HTML.replace("<!--HUB_NAV-->", md_shell.hub_nav("mq"))   # Issue616_4
+# _MQ_PAGE_HTML → hub_page_mq.py (Issue696 U0-a — 상수 모듈로 이동, 아래 import 로 재노출)
 
 
 def _projects_list_with_htm() -> list:
@@ -6491,7 +2703,23 @@ def _org_formed_invalidate(prj=None):
     _org_seats_invalidate()
 
 
-_ORG_MOD_PATH = os.path.expanduser("~/.claude/hooks/fbot-org.py")
+def _org_mod_path_resolve(home=None):
+    """조직 해소기 경로 해석 단일 지점 (Issue695 — S2-a 미배송 의존 제거).
+    라이브 prj3(`~/.claude/hooks`)가 있으면 그것(저작 머신 — 번들은 출고 시점 사본이라 뒤처질 수 있다),
+    없으면 번들 `hooks/fbot-org.py`(플러그인 전용 설치). 둘 다 없으면 라이브 경로(= 미도입, `_org_mod` 가 None)."""
+    home = home or os.path.expanduser("~")
+    live = os.path.join(home, ".claude", "hooks", "fbot-org.py")
+    here = os.path.dirname(os.path.realpath(__file__))           # <bundle>/services/hub
+    cands = (live,
+             os.path.join(os.path.dirname(os.path.dirname(here)), "hooks", "fbot-org.py"),
+             os.path.join(REPO_ROOT, "plugins", "fpm-core", "hooks", "fbot-org.py"))
+    for c in cands:
+        if os.path.isfile(c):
+            return c
+    return live
+
+
+_ORG_MOD_PATH = _org_mod_path_resolve()
 _ORG_MOD = None              # prj1#Issue551 — 요청마다 exec_module 하던 것을 mtime 이 바뀔 때만
 _ORG_MOD_MTIME = None
 _ORG_MOD_LOCK = threading.Lock()
@@ -7047,6 +3275,7 @@ def _fbot_text_on(color: str) -> str:
 FBOT_STALE_HOURS = 6.0          # `open` 이 이 시간을 넘기면 정체로 본다
 
 
+FBOT_REQ_RECENT_SECS = 14 * 86400   # Issue749 — «받은 일» 의 수락된 요청이 머무는 창. 미수락(인박스)은 창과 무관
 FBOT_RECENT_SECS = 3 * 86400   # prj3#Issue556 — 기본 뷰가 유지하는 종결 배분의 창(조직 생명주기 3일과 동일)
 
 
@@ -7194,6 +3423,11 @@ def _fbot_cycles(edges: list) -> list:
 
 
 FBOT_SSE_CHANNEL = "fbot"     # prj3#Issue575 — 보드가 구독하는 SSE 채널 키(cwd 해시 자리에 고정 문자열)
+FBOT_MAP_ASSET_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "assets", "fbot-map")   # prj1#Issue663_11_4 — 새 화면 정적 자산
+# prj1#Issue663_11_3 — 격리 배분 리뷰 요약의 원천 디렉터리. prj3#Issue1191 의 review manifest 가 생기기 전에는 fixture 가 원천이다
+#   (`{job_id}.json` 요약 · `{job_id}.diff.json` 경로→diff 맵). 읽기 전용 — 이 디렉터리에 쓰지 않는다.
+FBOT_REVIEW_DIR = os.environ.get("FBOT_REVIEW_DIR") or os.path.join(
+    os.environ.get("AOA_MEMORY_DIR") or os.path.join(os.path.expanduser("~"), ".claude", "aoa-memory"), "fbot-review")
 
 
 def _fbot_sse_token_load() -> str:
@@ -7400,747 +3634,9 @@ def _fbot_rel_time(ts: int, now: float = None) -> str:
 
 
 
-_FBOT_BOARD_CSS = """
-.fb{display:grid;grid-template-columns:minmax(12rem,19rem) minmax(0,1fr);gap:.7rem;margin:.6rem 0;font-size:.9em}
-/* prj3#Issue602 — 3-pane 유지 하한을 내린다. 종전 900px 은 아이패드 세로(768~834)·좁은 창에서
-   그대로 1열로 접혀 **행 3개**가 됐다(사용자 실측 2026-09-09). 3-pane 은 이 화면의 뼈대라
-   폭이 줄었다고 먼저 버릴 것이 아니라, 좌우를 좁혀서라도 유지한다.
-   중간 구간(≤1000px)에서 좌우 최소폭·글자를 줄이고, 진짜 못 담는 폭(≤700px)에서만 1열.
-   ⚠️ 중간 구간은 중앙에 **최소폭(15rem)** 을 준다 — minmax(0,1fr) 이면 좌우가 max 를 먼저
-      채우고 중앙만 0 까지 짜부라져, 720px 에서 중앙 29px 라는 못 쓰는 3열이 나온다(실측). */
-@media(max-width:1000px){.fb{grid-template-columns:minmax(9rem,13rem) minmax(15rem,1fr);gap:.5rem;font-size:.86em}}
-@media(max-width:700px){.fb{grid-template-columns:1fr;font-size:.9em}}
-/* prj3#Issue684 — 컬럼 너비 조정(Issue523 에서 2열이 되어 1열 폭만). 1열 폭은 사용자가 끈 값(--fb-w1, px)이 있을 때만
-   고정하고, 없으면 위 반응형 기본값을 그대로 쓴다(.fb.sized 가 붙어야만 발동).
-   분할선(.fb-split)은 grid 트랙이 아니라 pane 경계 위에 절대배치 — 트랙 수를 바꾸면
-   위 3개 media 규칙이 전부 다시 써야 해 기본값 판정이 둘로 갈라진다. */
-.fb{position:relative}
-.fb.sized{grid-template-columns:var(--fb-w1) minmax(10rem,1fr)}
-.fb-split{position:absolute;top:0;bottom:0;width:.7rem;margin-left:-.35rem;cursor:col-resize;z-index:2;touch-action:none}
-.fb-split::after{content:"";position:absolute;left:50%;top:.6rem;bottom:.6rem;width:2px;margin-left:-1px;border-radius:2px;background:transparent;transition:background .15s}
-.fb-split:hover::after,.fb-split.drag::after{background:var(--accent,#3b6fd4)}
-.fb.resizing{user-select:none;cursor:col-resize}
-@media(max-width:700px){.fb.sized{grid-template-columns:1fr}.fb-split{display:none}}
-.fb-pane{border:1px solid var(--line,#e3e3e3);border-radius:10px;background:var(--card,#fafafa);padding:.5rem .6rem;min-height:14rem;max-height:78vh;overflow:auto}
-.fb-pane h2{font-size:.95em;margin:.2rem 0 .5rem;color:var(--dim,#666)}
-.fb-bar{display:flex;flex-wrap:wrap;gap:.45rem;align-items:center;margin:.3rem 0 .6rem}
-.fb-badge{display:inline-block;padding:.12rem .5rem;border-radius:99px;border:1px solid var(--line,#e3e3e3);font-size:.82em;background:var(--card,#fafafa)}
-.fb-badge.warn{border-color:#d9822b;color:#a85a10}
-/* Issue575 — 관리직 몸체(prj3#Issue757 T15): 카드의 몸체 줄 · 타임라인 몸체 표지 */
-.fb-bodies{margin:.3rem 0;font-size:.85em}
-.fb-body{display:inline-block;padding:0 .35rem;border-radius:4px;border:1px solid var(--line,#e3e3e3);font-family:ui-monospace,monospace;font-size:.8em;color:var(--dim,#666)}
-.fb-badge.bad{border-color:#c0392b;color:#c0392b;font-weight:600}
-button.fb-go{cursor:pointer;font:inherit;font-size:.82em}button.fb-go:hover,button.fb-go.on{background:#fff3e0}
-.fb-chipbox{margin:.4rem 0;padding:.5rem .7rem;border:1px solid var(--line,#e3e3e3);border-radius:8px;max-height:45vh;overflow:auto}
-.fb-chip-h{display:flex;gap:.4rem;align-items:center;position:sticky;top:-.5rem;background:var(--card,#fff);padding:.1rem 0}
-.fb-chip-h small{color:var(--dim,#666)}
-.fb-chip-h .fb-chip-x{margin-left:auto;padding:0 .45rem}
-.fb-chipbox .fb-dot{display:inline-block;vertical-align:middle}
-.fm-warn.fb-flash{outline:3px solid #d9822b;transition:outline .3s}
-.fb-btn{cursor:pointer;padding:.15rem .55rem;border-radius:99px;border:1px solid var(--line,#e3e3e3);background:transparent;color:inherit;font-size:.82em}
-.fb-btn.on{background:var(--accent,#3b6fd4);color:#fff;border-color:var(--accent,#3b6fd4)}
-.fb-tree details{margin:.15rem 0 .15rem .2rem}
-.fb-tree summary{cursor:pointer;font-weight:600;padding:.15rem .2rem;list-style:none}
-.fb-tree summary::before{content:"▸ ";color:var(--dim,#666)}
-.fb-tree details[open]>summary::before{content:"▾ "}
-.fb-tree summary small{font-weight:400;color:var(--dim,#666);margin-left:.3rem}
-.fb-seat{display:flex;align-items:center;gap:.4rem;padding:.2rem .35rem .2rem 1.2rem;border-radius:6px;cursor:pointer;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.fb-seat:hover{background:rgba(59,111,212,.08)}
-.fb-seat.sel{background:rgba(59,111,212,.16);outline:1px solid var(--accent,#3b6fd4)}
-.fb-seat.hidden{display:none}
-.fb-dot{width:.62rem;height:.62rem;border-radius:50%;flex:0 0 auto;border:1px solid rgba(0,0,0,.25)}
-.fb-dot.working{background:#2ecc71}.fb-dot.waiting_input{background:#f1c40f}.fb-dot.waiting_child{background:#3498db}
-.fb-dot.checkin{background:#f39c12}.fb-dot.checkout{background:#bbb}.fb-dot.vacant{background:transparent;border-style:dashed}
-.fb-seat .who{font-weight:600}.fb-seat .role{color:var(--dim,#666);font-size:.85em}.fb-seat .ago{margin-left:auto;color:var(--dim,#666);font-size:.8em}
-.fb-seat .pill{font-size:.72em;border-radius:99px;padding:0 .35rem;background:#c0392b;color:#fff}
-.fb-detail dl{display:grid;grid-template-columns:7rem 1fr;gap:.2rem .6rem;margin:.4rem 0}
-.fb-detail dt{color:var(--dim,#666)}.fb-detail dd{margin:0;word-break:break-all}
-.fb-detail h3{margin:.3rem 0 .2rem;font-size:1.05em}
-.fb-detail .task{padding:.4rem .55rem;border-left:3px solid var(--accent,#3b6fd4);background:rgba(59,111,212,.06);border-radius:4px;margin:.3rem 0}
-.fb-list{list-style:none;padding:0;margin:.2rem 0}
-.fb-list li{padding:.2rem .3rem;border-bottom:1px dashed var(--line,#e3e3e3);cursor:pointer}
-.fb-list li:hover{background:rgba(59,111,212,.08)}
-.fb-list li.sel{background:rgba(59,111,212,.16)}
-.fb-list li.problem .sign{color:#c0392b;font-weight:700}
-.fb-list li .meta{color:var(--dim,#666);font-size:.82em;margin-left:.3rem}
-.fb-list li.child{padding-left:1.4rem}
-.fb-empty{color:var(--dim,#666);padding:.6rem .3rem}
-.fb-foot{color:var(--dim,#666);font-size:.8em;margin:.3rem 0}
+# _FBOT_BOARD_CSS → hub_page_fbot.py (Issue696 U0-a — 상수 모듈로 이동, 아래 import 로 재노출)
 
-.fb-modes{display:flex;gap:.3rem;margin-bottom:.4rem}
-.fb-mode{cursor:pointer;padding:.15rem .6rem;border-radius:99px;border:1px solid var(--line,#e3e3e3);background:transparent;color:inherit;font-size:.82em}
-.fb-mode.on{background:var(--accent,#3b6fd4);color:#fff;border-color:var(--accent,#3b6fd4)}
-.fb-seat .unread{width:.5rem;height:.5rem;border-radius:50%;background:#e74c3c;flex:0 0 auto;margin-left:.2rem}
-.fb-tl{list-style:none;padding:0;margin:.3rem 0}
-.fb-tl li{padding:.18rem .3rem;border-bottom:1px dashed var(--line,#e3e3e3);display:flex;gap:.4rem;align-items:baseline}
-.fb-tl li .k{flex:0 0 auto}.fb-tl li .t{color:var(--dim,#666);font-size:.8em;margin-left:auto;flex:0 0 auto}
-.fb-gloss{margin:.3rem 0;font-size:.85em}.fb-gloss summary{cursor:pointer;color:var(--accent,#3b6fd4)}
-.fb-gloss dl{margin:.4rem 0 0;display:grid;grid-template-columns:max-content 1fr;gap:.2rem .8rem}
-.fb-gloss dt{font-weight:600}.fb-gloss dd{margin:0}
-.fb-more{margin:.2rem 0 .4rem}
-.fb-stream{max-height:12rem;overflow:auto;margin:.3rem 0;border:1px solid var(--line,#e3e3e3);border-radius:8px;padding:.3rem .5rem;background:var(--card,#fafafa)}
-.fb-stream summary{cursor:pointer;font-weight:600;font-size:.85em}
-.fb-stream li{list-style:none;padding:.15rem .2rem;border-bottom:1px dashed var(--line,#e3e3e3);cursor:pointer;font-size:.85em}
-.fb-stream li.unseen{font-weight:600}
-.fb-act{margin:.5rem 0;padding:.4rem;border:1px dashed var(--line,#e3e3e3);border-radius:8px}
-.fb-act textarea{width:100%;box-sizing:border-box;font:inherit;min-height:2.4rem}
-.fb-act button{margin-top:.3rem}
-/* Issue570 — 사람 결정 대기: 있으면 눈에 띄게(답할 자리), 없으면 한 줄로 조용히 */
-.fb-decide.on{border:1.5px solid #c0392b;border-style:solid;background:rgba(192,57,43,.05)}
-.fb-dlist{list-style:none;margin:.3rem 0 0;padding:0}
-.fb-drow{padding:.35rem 0;border-top:1px solid var(--line,#e3e3e3)}
-.fb-drow:first-child{border-top:0}
-.fb-ask{border:1.5px solid #d68910;border-style:solid;background:rgba(214,137,16,.06)}
-.fb-qlist{list-style:none;margin:.3rem 0 0;padding:0}
-.fb-qrow{padding:.35rem 0;border-top:1px solid var(--line,#e3e3e3)}
-.fb-qrow:first-child{border-top:0}
-.fb-qbody{white-space:pre-wrap;word-break:break-word}
-.fb-qacts textarea{width:100%;box-sizing:border-box;font:inherit;min-height:2.2rem;margin-top:.3rem}
-.fb-dmsg{white-space:pre-wrap;word-break:break-word;max-height:9rem;overflow:auto}
-.fb-dacts{margin-top:.2rem}
-.fb-dec.danger:hover{border-color:#c0392b;color:#c0392b}
-
-.fb-tree details details>summary{padding-left:1.4rem}   /* prj3#Issue583 #3 — 부서는 조직 아래 들여쓰기 */
-.fb-tree details details details>summary{padding-left:2.4rem}
-/* prj3#Issue604 — 보드 트리 활성/대기 그룹. 조직 탭(.fm-grp)과 같은 신호를 쓰되 트리 밀도에 맞춰 축소 */
-.fb-grp{margin:.15rem 0 .5rem}
-.fb-grp>h4{font-size:.82em;margin:.2rem 0 .25rem;padding:.1rem .35rem;border-radius:5px;display:inline-block;font-weight:600}
-.fb-grp.act>h4{color:#1b6b3a;background:hsl(140,45%,93%)}
-.fb-grp.idle>h4{color:#666;background:hsl(0,0%,94%)}
-.fb-grp.dormant>h4{color:#888;background:hsl(0,0%,96%);cursor:pointer}   /* prj3#Issue689 — 휴면 팀 접힘 */
-.fb-dormant-row{font-size:.85em;color:#777;padding:.12rem .4rem .12rem 1rem;cursor:pointer}
-.fb-dormant-row small{opacity:.7;margin-left:.3rem}
-.fb-disband{margin-left:.4rem;font-size:.72em;padding:0 .4rem;border:1px solid #d9b3b3;border-radius:6px;background:#fff;color:#a04040;cursor:pointer;opacity:.55}
-.fb-disband:hover{opacity:1;background:#fbeaea}
-.fb-disband[data-undo]{border-color:#b3c7d9;color:#3a6a9a}
-.fb-grp>h4 span{opacity:.6;font-weight:400}
-.fb-scope.act>summary{border-left:3px solid hsl(140,50%,45%);padding-left:.35rem}
-.fb-scope.idle{opacity:.75}
-.fb-scope.idle:hover{opacity:1}
-.fb-memgrp{margin:.5rem 0 .15rem;font-weight:600;color:var(--dim,#666);font-size:.85em;border-bottom:1px solid var(--line,#e3e3e3)}
-.fb-mem{border-bottom:1px dashed var(--line,#e3e3e3)}
-.fb-mem>summary{cursor:pointer;padding:.22rem .3rem;list-style:none}
-.fb-mem>summary::before{content:"▸ ";color:var(--dim,#666)}
-.fb-mem[open]>summary::before{content:"▾ "}
-.fb-mem>summary:hover{background:rgba(59,111,212,.08)}
-.fb-mem-body{padding:.2rem .3rem .5rem 1.3rem}
-/* Issue523 — 오른쪽 통합 영역: 위 업무 배당 조직도(프로젝트 스윔레인) + 아래 작업 상세 */
-.fb-right{display:flex;flex-direction:column;gap:.6rem;min-width:0}
-.fb-org-pane{box-sizing:border-box;height:26rem;min-height:8rem;max-height:none}   /* Issue524 — 저장·복원 값(offsetHeight)과 style.height 가 같은 박스를 가리키게 */
-.fb-work{max-height:none;min-height:10rem}
-/* Issue524 — 조직도 ↔ 작업 상세 경계 = 가로 분할 바. 폭(.fb-split)과 같은 드래그 방식으로 통일(구 CSS 모서리 resize 손잡이 폐기).
-   gap(.6rem) 을 바가 대신 차지한다 — 경계선 자체를 잡는다. */
-.fb-right{gap:0}
-.fb-hsplit{position:relative;flex:0 0 .6rem;cursor:row-resize;touch-action:none}
-.fb-hsplit::after{content:"";position:absolute;top:50%;left:.6rem;right:.6rem;height:2px;margin-top:-1px;border-radius:2px;background:transparent;transition:background .15s}
-.fb-hsplit:hover::after,.fb-hsplit.drag::after{background:var(--accent,#3b6fd4)}
-.fb.vresizing{user-select:none;cursor:row-resize}
-.fb-orghead{display:flex;flex-wrap:wrap;gap:.5rem;align-items:center;margin-bottom:.35rem}
-.fb-orghead h2{margin:0}
-.fb-period{display:inline-flex;gap:.2rem}
-.fb-top{display:flex;flex-wrap:wrap;gap:.45rem;align-items:flex-start;padding:.2rem .1rem .45rem;border-bottom:2px solid var(--line,#e3e3e3);margin-bottom:.5rem}
-.fb-top-h{flex:0 0 100%;font-weight:600;cursor:pointer}
-.fb-top-h small,.fb-lane-h small,.fb-dept-h small{font-weight:400;color:var(--dim,#666)}
-.fb-top .fb-card{flex:0 0 15rem;margin:0}
-.fb-top.folded{padding:.1rem .1rem .3rem;margin-bottom:.4rem}   /* Issue525 — 프로젝트 선택 시 본사 = 한 줄 요약 바 */
-/* Issue527 — 블록 공통 접기 토글(본사·레인·부서·임시 워커). 접으면 제목 한 줄 + 요약만 */
-.fb-fold{display:inline-block;width:1em;text-align:center;cursor:pointer;color:var(--dim,#666);user-select:none}
-.fb-fold:hover{color:var(--accent,#3b6fd4)}
-.fb-lane.folded .fb-lane-h{margin-bottom:0}
-.fb-top-h .fb-dot{margin:0 .15rem 0 .1rem}
-.fb-lanes{display:flex;gap:.6rem;overflow-x:auto;align-items:flex-start;padding-bottom:.3rem}
-.fb-lane{flex:0 0 15rem;min-width:0;border:1px solid var(--line,#e3e3e3);border-radius:10px;padding:.35rem .4rem;background:rgba(127,127,127,.04)}  /* min-width:0 — 없으면 nowrap 과업 문구의 min-content 가 레인을 늘린다(실측) */
-.fb-lane.act{border-top:3px solid hsl(140,50%,45%)}
-.fb-lane.wide{flex:1 1 auto}
-.fb-lane.wide .fb-depts{display:flex;gap:.5rem;align-items:flex-start;overflow-x:auto}
-.fb-lane.wide .fb-dept{flex:0 0 14rem}
-.fb-lane-h{font-weight:600;cursor:pointer;margin-bottom:.25rem;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.fb-dept{margin:.35rem 0 0 .5rem;padding-left:.4rem;border-left:1px dashed var(--line,#e3e3e3)}
-.fb-dept.hi{background:rgba(59,111,212,.08);border-left:2px solid var(--accent,#3b6fd4);border-radius:0 6px 6px 0}
-.fb-dept.temp{border-left-style:dotted}
-.fb-dept-h{font-size:.8em;color:var(--dim,#666);cursor:pointer;margin:.15rem 0}
-.fb-card{border:1px solid var(--line,#e3e3e3);border-left:4px solid var(--line,#e3e3e3);border-radius:8px;background:var(--card,#fff);padding:.28rem .45rem;margin:.25rem 0;cursor:pointer;min-width:0;transition:opacity .15s}
-.fb-card:hover{background:rgba(59,111,212,.06)}
-.fb-card .l1{display:flex;gap:.35rem;align-items:center;white-space:nowrap;overflow:hidden}
-.fb-card .l1 img{flex:0 0 auto}
-.fb-card .who{font-weight:600;overflow:hidden;text-overflow:ellipsis}
-.fb-card .role{color:var(--dim,#666);font-size:.8em}
-.fb-card .l2{font-size:.8em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-top:.1rem}
-.fb-card .l2.dim{color:var(--dim,#666);opacity:.75}
-.fb-card .l3{margin-top:.15rem}
-.fb-chip{font-size:.72em;border:1px solid var(--line,#e3e3e3);border-radius:99px;padding:0 .4rem;color:var(--dim,#666);white-space:nowrap}
-.fb-card .live{margin-left:auto;font-size:.64em;font-weight:700;color:#fff;background:#27ae60;border-radius:4px;padding:0 .3rem;animation:fbpulse 1.6s ease-in-out infinite}
-@keyframes fbpulse{0%,100%{opacity:1}50%{opacity:.35}}
-.fb-card.vacant{border-style:dashed;background:transparent;color:var(--dim,#666)}
-.fb-card.temp{border-style:dotted;border-left-style:solid}
-.fb-card.focus{outline:2px solid var(--accent,#3b6fd4);outline-offset:1px}
-.fb-card.dimmed{opacity:.3}
-.fb-card.ln-open{border-left-color:#2ecc71}
-.fb-card.ln-gate{border-left-color:#e67e22}
-.fb-card.ln-done{border-left-color:#bbb}
-.fb-card.ln-bad{border-left:4px dashed #c0392b}
-.fb-card.ln-ext{border-left:4px dashed #8e44ad}
-.fb-whead{display:flex;flex-wrap:wrap;gap:.45rem;align-items:center;margin:.1rem 0 .35rem}
-.fb-whead b{font-size:1.05em}
-.fb-drawer{margin:.2rem 0 .5rem;border:1px solid var(--line,#e3e3e3);border-radius:8px;padding:.2rem .5rem}
-.fb-drawer>summary{cursor:pointer;font-size:.85em;color:var(--dim,#666)}
-.fb-cols{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:.5rem}
-@media(max-width:1000px){.fb-cols{grid-template-columns:1fr}}
-.fb-col{border:1px solid var(--line,#e3e3e3);border-radius:8px;padding:.3rem .4rem;min-width:0}
-.fb-col h4{margin:.1rem 0 .3rem;font-size:.88em}
-.fb-col h4 small{color:var(--dim,#666);font-weight:400}
-.fb-cur{padding:.3rem .4rem;border-left:3px solid var(--accent,#3b6fd4);background:rgba(59,111,212,.06);border-radius:4px;font-size:.85em;margin-bottom:.3rem}
-.fb-jobbox{border:1px solid var(--accent,#3b6fd4);border-radius:8px;padding:.4rem .6rem;margin-bottom:.6rem}
-@media(max-width:700px){.fb-org-pane{height:auto !important;max-height:70vh}.fb-right{gap:.6rem}.fb-hsplit{display:none}}
-"""
-
-_FBOT_BOARD_JS = r"""
-(function(){
-  const Q = window.__fbQuery || "";
-  const el = id => document.getElementById(id);
-  const esc = s => String(s==null?"":s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
-  const ACTIVE = new Set(["working","waiting_input","waiting_child","checkin"]);
-  const STATE_KEYS = ["working","waiting_input","waiting_child","checkin","checkout"];   // Issue571 — 상태 배지·목록이 같은 키·같은 순서
-  const state = { data:null, mode:"org", sel:null, selMember:null, selJob:null, pendBot:null, focus:null, period:"3d", drawer:false, activeOnly:true, problemOnly:false, open:{}, fold:{}, _selKey:undefined, hManual:false, seenTs:+(localStorage.getItem("fb-seen-ts")||0) };
-  // Issue529 — 접힘 상태 영속(다른 hub 페이지 Issue160 과 같은 localStorage 원리). 새로고침·재진입 뒤에도 유지.
-  //   대상: 트리 details(open) · 상세 drawer · 알림 스트림 · 휴면 보기. state.fold(Issue527)는 「현재 선택 동안만」이라 제외.
-  const FOLD_KEY="fb-fold-state";
-  try{ const v=JSON.parse(localStorage.getItem(FOLD_KEY)||"{}"); if(v.open&&typeof v.open==="object") state.open=v.open;
-    state.drawer=!!v.drawer; state.showDormant=!!v.dormant; state.streamOpen=v.stream!==false;
-    state._storedActive=(typeof v.activeOnly==="boolean")?v.activeOnly:null; }catch(e){ state.streamOpen=true; }
-  function saveFold(){ try{ localStorage.setItem(FOLD_KEY, JSON.stringify({open:state.open, drawer:state.drawer, dormant:!!state.showDormant, stream:state.streamOpen!==false, activeOnly:state._storedActive})); }catch(e){} }
-  // 「활성만|전체」 초기값 — 해시 all= 이 있으면 그것(공유 링크), 없으면 이 브라우저의 이전 선택, 둘 다 없으면 활성만. 순수 함수(테스트 대상)
-  function initActiveOnly(hashAll, stored){ if(hashAll!=null) return hashAll!=="1"; return stored==null?true:!!stored; }
-  function readHash(){ const h=new URLSearchParams(location.hash.replace(/^#/,""));
-    state.mode = h.get("mode")==="task"?"task":"org";
-    state.activeOnly = initActiveOnly(h.get("all"), state._storedActive); state.problemOnly = h.get("problem")==="1";
-    state.sel = h.get("sel")||null; state.selMember = h.get("mem")||null; state.selJob = h.get("job")||null;
-    // prj1#Issue505 — hub 봇 카드는 자리 주소(addr)를 모른다(카드 payload 에 없다). 봇 id 로
-    //   들어오게 두고 해석은 명부를 쥔 이쪽에서 한다 → resolvePendingBot().
-    state.pendBot = h.get("bot")||null;
-    // Issue523 — 조직도 포커스 봇·기간(open|3d|all). `#bot=` 딥링크는 focus 로도 해석한다(resolvePendingBot)
-    state.focus = h.get("focus")||null; const p=h.get("period"); state.period = (p==="open"||p==="all")?p:"3d"; }
-  function writeHash(){ const h=new URLSearchParams();
-    if(state.mode==="task") h.set("mode","task");
-    if(!state.activeOnly) h.set("all","1"); if(state.problemOnly) h.set("problem","1");
-    if(state.sel) h.set("sel",state.sel); if(state.selMember) h.set("mem",state.selMember); if(state.selJob) h.set("job",state.selJob);
-    if(state.focus) h.set("focus",state.focus); if(state.period!=="3d") h.set("period",state.period);
-    const v="#"+h.toString(); if(location.hash!==v) history.replaceState(null,"",v||location.pathname+location.search); }
-  function ago(ts){ if(!ts) return ""; const d=Math.max(0,Math.floor(Date.now()/1000-ts));
-    if(d<60) return d+"초 전"; if(d<3600) return Math.floor(d/60)+"분 전"; if(d<86400) return Math.floor(d/3600)+"시간 전"; return Math.floor(d/86400)+"일 전"; }
-  // Issue571 — 요약 바 HTML. 배지는 **전부** 목록으로 이어진다(숫자만 보이는 배지 금지 — 인박스·미종결만 되던 것을 일반화).
-  //   미종결 → 상단 배너로 스크롤(prj1#Issue557), 나머지 → 공용 패널(chipRows). 순수 함수(테스트 대상)
-  function summaryHtml(s, L, chip){ const E=(L.emoji||{}), N=(L.state||{});
-    const go=(k,txt,cls,tip)=>`<button class="fb-badge fb-go${cls||""}${chip===k?" on":""}" data-go="${k}" title="${esc(tip)}">${txt}</button>`;
-    const parts=STATE_KEYS.map(k=>go(k,`${esc(E[k]||"")} ${esc(N[k]||k)} ${s[k]||0}`,"",`${N[k]||k} 봇 목록 펼치기`));
-    parts.push(go("open_dispatch",`열린 배분 ${s.open_dispatch||0}`,"","미종결 배분 목록 펼치기 (오래 기다린 순)"));
-    if(s.spawning) parts.push(go("spawning",`🚀 스폰 대기 ${s.spawning}`,"","배분 직후 워커 기동 대기 목록"));
-    if(s.waiting_child_dispatch) parts.push(go("waiting_child_dispatch",`🔵 하위 진행 중 ${s.waiting_child_dispatch}`,"","하위 진행 중 = 팀장이 맡긴 일을 하위 봇이 하는 동안 기다리는 배분 — 정상, 종결 대상 아님"));
-    if(s.unsettled) parts.push(go("unsettled",`미종결 ${s.unsettled}`," warn","미종결 원장 목록으로 이동"));
-    parts.push(go("inbox",`인박스 ${s.inbox_open||0}`,(s.inbox_open||0)?" warn":"","사람·다른 봇이 매니저에게 보낸 요청 중 아직 처리 안 된 것 — 눌러서 목록 보기"));
-    parts.push(go("deadlocks",`교착 ${s.deadlocks||0}`,(s.deadlocks||0)?" bad":"","교착 = 스스로 풀리지 않는 막힘(받을 봇이 명부에 없음 · 서로 기다리는 순환) — 눌러서 목록 보기"));
-    parts.push(go("seats",`자리 ${s.seats||0}·공석 ${s.vacant||0}`,"","자리 = 조직도의 정해진 직책 · 공석 = 맡은 봇이 없는 자리 — 눌러서 목록 보기"));
-    return parts.join(" "); }
-  function summary(){ const s=state.data.summary||{};
-    // 같은 내용이면 버튼을 교체하지 않는다 — 폴링·SSE 마다 갈아 끼우면 누르는 순간 요소가 바뀐다(prj1#Issue557 실측 5초 1회)
-    const html=summaryHtml(s, state.data.labels||{}, state.chip); if(state._sumHtml!==html){ el("fb-summary").innerHTML=html; state._sumHtml=html; }
-    chipPanel();
-    el("fb-seg-all").querySelectorAll("button").forEach(x=>x.classList.toggle("on", (x.dataset.all==="0")===state.activeOnly));
-    el("fb-toggle-problem").className="fb-btn"+(state.problemOnly?" on":"");
-    el("fb-mode-org").className="fb-mode"+(state.mode==="org"?" on":""); el("fb-mode-task").className="fb-mode"+(state.mode==="task"?" on":""); }
-  // Issue571 — 배지 → 목록 행. **행 수 = 배지 수**: 서버 summary 가 세는 필드를 같은 기준으로 거른다(재판정 없음).
-  //   상태 5종 = bots[*].state · 열린 배분 = dispatch[open] · 교착 = ⛔ hard(명부에 없음 + 순환, prj3#Issue502)
-  //   · 스폰 대기 = deadlocks.spawning · 자리 = 공석 · 인박스 = payload.inbox(prj1#Issue557 — 수와 같은 쿼리의 행).
-  //   행 = {kind, sign, bot, job, addr, label, sub, meta, ts, grp, bad} — bot 은 명부에 있는 봇만(클릭 착지 대상). 순수 함수(테스트 대상)
-  function chipRows(d, key){ const bots=d.bots||{}, T=b=>(bots[b]||{}).title||b||"?";
-    const seats=(d.scopes||[]).flatMap(sc=>(sc.depts||[]).flatMap(dp=>(dp.seats||[]).map(st=>Object.assign({scope:sc.prj==null?"본사":"prj"+sc.prj+" · "+sc.title, dept:dp.label}, st))));
-    const addrOf=b=>{ const st=b&&seats.find(x=>x.bot_id===b); return st?st.addr:""; };
-    // 배분 행의 착지 = 받은 봇. 받은 봇이 명부에 없으면(⛔ 고아) 배분한 봇으로 — 없는 봇에 포커스하면 조직도가 빈다
-    const edge=(e,sign,why)=>{ const b=bots[e.dst]?e.dst:(bots[e.src]?e.src:"");
-      return {kind:"dispatch", sign, bot:b, job:e.job_id||"", addr:addrOf(b), label:T(e.src)+" → "+T(e.dst), sub:e.issue||"", meta:why||e.role||"", ts:+e.ts||0}; };
-    if(STATE_KEYS.includes(key)) return Object.values(bots).filter(b=>b.state===key)
-      .sort((a,b)=>(b.last_active_at||0)-(a.last_active_at||0)||String(a.title).localeCompare(String(b.title)))
-      .map(b=>({kind:"bot", sign:"", st:b.state, bot:b.bot_id, job:"", addr:addrOf(b.bot_id), label:b.title||b.bot_id,
-                sub:b.current_task||b.last_task||"", meta:[b.role, b.prj!=null&&b.prj!==""?"prj"+b.prj:""].filter(Boolean).join(" · "), ts:b.last_active_at||0}));
-    if(key==="open_dispatch") return (d.dispatch||[]).filter(e=>e.status==="open").sort((a,b)=>a.ts-b.ts).map(e=>edge(e,"⏳"));
-    const dl=d.deadlocks||{};
-    if(key==="deadlocks") return (dl.orphaned||[]).filter(e=>e.why==="명부에 없음").map(e=>Object.assign(edge(e,"⛔","명부에 없음"),{bad:true}))
-      .concat((dl.cycles||[]).map(c=>{ const b=c.find(x=>bots[x])||"";
-        return {kind:"cycle", sign:"⟳", bot:b, job:"", addr:addrOf(b), label:c.map(T).join(" → "), sub:"", meta:"순환 대기", ts:0, bad:true}; }));
-    if(key==="spawning") return (dl.spawning||[]).map(e=>Object.assign(edge(e,"🚀","스폰 대기"),{ts:+(e.since||e.ts)||0}));
-    if(key==="waiting_child_dispatch") return (dl.waiting_child||[]).map(e=>edge(e,"🔵","하위 진행 중"));
-    if(key==="seats") return seats.filter(st=>st.vacant).map(st=>({kind:"seat", sign:"▢", bot:"", job:"", addr:st.addr, label:st.addr,
-                sub:"", meta:[st.role, st.dept].filter(Boolean).join(" · "), ts:0, grp:st.scope}));
-    if(key==="inbox") return (d.inbox||[]).map(x=>({kind:"request", sign:"✉", bot:bots[x.owner]?x.owner:"", job:x.id||"", addr:addrOf(x.owner),
-                label:String(x.from||"?").slice(0,24), sub:x.body||"", meta:x.escalated?"에스컬":"", ts:x.ts||0, grp:x.owner_title||x.owner, bad:!!x.escalated}));
-    return []; }
-  const CHIP_TITLE={open_dispatch:"⏳ 열린 배분", deadlocks:"⛔ 교착", spawning:"🚀 스폰 대기", waiting_child_dispatch:"🔵 하위 진행 중", seats:"▢ 공석 자리", inbox:"✉ 인박스 — 매니저별 미처리 요청"};
-  const CHIP_NOTE={
-    inbox:'처리: 매니저가 결속돼 있으면 다음 턴에 뜨고, 퇴근이면 요청 도착 시 자동 기상한다(prj3#Issue734). 수동 조회 <code>fbot-inbox.py pending --bot-id &lt;봇&gt;</code>',
-    deadlocks:'⛔ = 스스로 안 풀리는 것(명부에 없는 대상 · 순환 대기). 대상 퇴근·정체는 「미종결」 로 따로 센다(prj3#Issue502).',
-    spawning:'배분 직후 워커가 뜨는 중 — 유예가 지나도 퇴근이면 「미종결」 로 옮겨 간다(prj3#Issue573).'};
-  // 공용 목록 패널 — 한 번에 한 배지만 펼친다(배지마다 패널을 두면 여러 개가 쌓여 바가 밀린다). 항목 클릭 = 조직도 착지
-  const FB_LIST_CAP=15;   // Issue616_5
-  function chipPanel(){ const box=el("fb-chip-panel"); if(!box) return; const k=state.chip;
-    box.hidden=!k; if(!k){ box._html=""; return; }
-    const L=state.data.labels||{}, rows=chipRows(state.data,k);
-    const title=STATE_KEYS.includes(k)?((L.emoji||{})[k]||"")+" "+((L.state||{})[k]||k):(CHIP_TITLE[k]||k);
-    let h=`<div class="fb-chip-h"><b>${esc(title)}</b> <small>${rows.length}건</small><button class="fb-btn fb-chip-x" title="접기">✕</button></div>`;
-    if(!rows.length) h+='<div class="fb-empty">해당 없음</div>';
-    else { const by=new Map(); rows.forEach(r=>{ const g=r.grp||""; if(!by.has(g)) by.set(g,[]); by.get(g).push(r); });
-      // Issue616_5: 긴 목록이 페이지를 7,700px 로 늘렸다 — 그룹당 FB_LIST_CAP 건만 먼저 보이고 «더 보기» 로 연다
-      for(const [g,xsAll] of by){ if(g) h+=`<div class="fb-memgrp">${esc(g)} <small>${xsAll.length}건</small></div>`;
-        const xs=state.chipMore?xsAll:xsAll.slice(0,FB_LIST_CAP);
-        h+='<ul class="fb-list">'+xs.map(r=>`<li class="${r.bad?"problem":""}${r.bot&&r.bot===state.focus?" sel":""}" data-kind="${esc(r.kind)}" data-bot="${esc(r.bot)}" data-job="${esc(r.job)}" data-addr="${esc(r.addr)}" title="${esc(r.sub||r.label)}">`
-          +(r.kind==="bot"?`<span class="fb-dot ${esc(r.st)}"></span>`:`<span class="sign">${r.sign}</span>`)+` ${esc(r.label)}`
-          +(r.meta?` <span class="meta">${esc(r.meta)}</span>`:"")+(r.ts?` <span class="meta">${esc(ago(r.ts))}</span>`:"")
-          +(r.sub?`<span class="meta">${esc(String(r.sub).slice(0,90))}</span>`:"")+`</li>`).join("")+'</ul>'
-          +(xsAll.length>xs.length?`<button class="fb-btn fb-more" title="나머지 ${xsAll.length-xs.length}건 펼치기">더 보기 (${xsAll.length-xs.length})</button>`:""); } }
-    if(CHIP_NOTE[k]) h+=`<div class="fb-empty">${CHIP_NOTE[k]}</div>`;
-    if(box._html!==h){ box.innerHTML=h; box._html=h; } }
-  function botUnread(b){ const tl=(state.data.timeline||{})[b]||[]; return tl.some(j=>{const e=state.data.jobs[j]; return e && e.kind==="event" && e.ts>state.seenTs;}); }
-  function seatRow(st){ const b=st.bot_id?state.data.bots[st.bot_id]:null; const stt=b?b.state:"vacant";
-    const hide=!vis(st);
-    const pill=b&&(b.inbox_open||b.escalated)?`<span class="pill">${b.inbox_open}</span>`:"";
-    const ur=b&&botUnread(st.bot_id)?`<span class="unread"></span>`:"";
-    return `<div class="fb-seat${hide?" hidden":""}${state.sel===st.addr?" sel":""}" data-addr="${esc(st.addr)}" data-bot="${esc(st.bot_id||"")}" title="${esc(st.addr)}${st.reports_to?" · 보고 "+esc(st.reports_to):""}"><span class="fb-dot ${stt}"></span><span class="who">${esc(b?b.title:"▢ 공석")}</span><span class="role">${esc(st.role)}</span>${pill}${ur}<span class="ago">${b?esc(ago(b.last_active_at)):""}</span></div>`; }
-  function orgTree(){ const d=state.data; if(!d.org_available){el("fb-tree").innerHTML=`<div class="fb-empty">조직 선언이 없습니다 — ${esc(d.org_reason||"")}</div>`;return;}
-    const act=ss=>ss.filter(st=>{const b=st.bot_id?d.bots[st.bot_id]:null; return b&&ACTIVE.has(b.state);}).length;
-    // prj3#Issue604 — 보드 트리도 **활성/대기 두 그룹**으로 가른다. 조직 탭(Issue597)에만 넣었더니
-    //   정작 상시 보는 보드에서는 "지금 일하는 프로젝트" 가 20개 목록에 묻혔다(사용자 실측 2026-09-09).
-    //   판정·정렬 규칙은 조직 탭과 동일 — 같은 조직을 화면마다 다르게 말하지 않는다.
-    const grp={act:[],idle:[]};
-    // prj3#Issue689 — 그래프 탭처럼 **구성 중인 팀만** 그린다. 구성 = 재직 팀장 ∧ 최근 3일 활동 ∧ 해산 후 배분
-    //   (판정은 prj3 fbot-org.py team_formed). 나머지는 맨 아래 「휴면」 한 줄로 접는다 — 숨기되 세어는 둔다
-    const dormant=d.scopes.filter(sc=>sc.prj!=null&&sc.formed===false);
-    const ts=treeScopes(d.scopes.filter(sc=>sc.prj==null||sc.formed!==false), state.activeOnly, sc=>laneModel(sc).active, selScopeKey());
-    for(const sc of ts.shown){ const key="s:"+(sc.prj==null?"hq":sc.prj); let inner=""; const allSeats=sc.depts.flatMap(x=>x.seats);
-      const nAct=act(allSeats); const isAct=nAct>0;
-      const open=state.open[key]??(sc.prj==null||isAct);   // 활성 스코프는 펼친다(올려도 접혀 있으면 의미가 반감)
-      for(const dp of sc.depts){ if(state.activeOnly && !dp.seats.some(vis)) continue; const dkey=key+"/"+dp.id; const dopen=state.open[dkey]??true; const av=act(dp.seats);
-        inner+=`<details data-k="${esc(dkey)}"${dopen?" open":""}><summary data-sel="dept:${esc(sc.prj==null?"hq":sc.prj)}/${esc(dp.id)}">${esc(dp.label)}<small>${state.activeOnly?"활성 "+av+"·":""}${dp.seats.length}석</small></summary>${dp.seats.map(seatRow).join("")||'<div class="fb-empty" style="padding-left:1.2rem">활성 자리 없음 — 부서명을 눌러 전체 보기</div>'}</details>`; }
-      grp[isAct?"act":"idle"].push(`<details class="fb-scope ${isAct?"act":"idle"}" data-k="${esc(key)}"${open?" open":""}><summary data-sel="scope:${esc(sc.prj==null?"hq":sc.prj)}">${esc(sc.prj==null?"본사":"prj"+sc.prj+" · "+sc.title)}<small>${state.activeOnly?"활성 "+nAct+"·":""}${sc.seats}석</small>${sc.prj!=null?`<button class="fb-disband" data-prj="${esc(sc.prj)}" title="팀 해산 — 팀장·자리는 그대로, 이 prj 로 배분이 오면 다시 구성된다">해산</button>`:""}</summary>${inner}</details>`); }
-    let h="";
-    if(grp.act.length) h+=`<div class="fb-grp act"><h4>● 활성 <span>${grp.act.length}</span></h4>${grp.act.join("")}</div>`;
-    if(grp.idle.length) h+=`<div class="fb-grp idle"><h4>○ 구성 중 <span>${grp.idle.length}</span></h4>${grp.idle.join("")}</div>`;
-    if(ts.hidden) h+=`<div class="fb-foot">대기 팀 ${ts.hidden}개 숨김 — 위 「전체」로 모두 보기</div>`;
-    if(dormant.length){ const op=!!state.showDormant;
-      h+=`<div class="fb-grp dormant"><h4 class="fb-dormant-t" data-toggle-dormant title="최근 3일 활동 없음 · 해산됨 · 재직 팀장 없음 — 이 prj 로 배분이 오면 다시 구성된다">◌ 휴면 <span>${dormant.length}</span> <small>${op?"접기":"보기"}</small></h4>`
-        +(op?dormant.map(sc=>`<div class="fb-dormant-row" data-sel="scope:${esc(sc.prj)}" title="${esc(sc.formed_reason||"")}">prj${esc(sc.prj)} · ${esc(sc.title)} <small>${esc(sc.formed_reason||"")}</small>${sc.disbanded_at?`<button class="fb-disband" data-prj="${esc(sc.prj)}" data-undo="1" title="해산 취소 — 3일 조건으로 다시 판정">복원</button>`:""}</div>`).join(""):"")+`</div>`; }
-    el("fb-tree").innerHTML=h; bindTree();
-    el("fb-tree").querySelectorAll(".fb-disband").forEach(b=>b.addEventListener("click",ev=>{ ev.preventDefault(); ev.stopPropagation(); disbandTeam(b.dataset.prj, !!b.dataset.undo); }));
-    const dt=el("fb-tree").querySelector("[data-toggle-dormant]"); if(dt) dt.addEventListener("click",()=>{ state.showDormant=!state.showDormant; saveFold(); orgTree(); }); }
-  // prj3#Issue689 — 사용자 해산 버튼. hub 는 판정·기록을 하지 않고 fbot-org.py disband 를 부르기만 한다(서버)
-  async function disbandTeam(prj, undo){
-    const msg=undo?`prj${prj} 해산을 취소합니까?\n최근 3일 활동 기준으로 다시 판정합니다.`
-                  :`prj${prj} 팀을 해산합니까?\n팀장·자리는 그대로 두고 보드에서만 내립니다.\n이 prj 로 배분이 오면 다시 구성됩니다.`;
-    if(!confirm(msg)) return;
-    try{ const r=await fetch("/fbot-org-disband",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({prj:+prj,undo:!!undo})});
-      const j=await r.json().catch(()=>({})); if(!r.ok||!j.ok){ alert("해산 실패: "+(j.error||r.status)); return; } await load(); }
-    catch(e){ alert("해산 실패: "+e); } }
-  function taskTree(){ const d=state.data; const edges=Object.values(d.jobs).filter(e=>e.kind==="dispatch"&&(e.status==="open"||e.recent));
-    if(!edges.length){el("fb-tree").innerHTML='<div class="fb-empty">최근 배분이 없습니다</div>';return;}
-    const ids=new Set(edges.map(e=>e.id)); const byPrj={};
-    for(const e of edges){ const dst=d.bots[e.dst]||{}; const prj=dst.prj!=null?("prj"+dst.prj):"전역"; (byPrj[prj]=byPrj[prj]||[]).push(e); }
-    const kids=id=>edges.filter(e=>e.parent===id).sort((a,b)=>a.ts-b.ts);
-    const nm=b=>esc((d.bots[b]||{}).title||b);
-    const row=(e,c)=>`<div class="fb-seat${c?" child":""}${state.selJob===e.id?" sel":""}" data-job="${esc(e.id)}" title="${esc(e.issue)}"><span class="fb-dot ${(d.bots[e.dst]||{}).state||"checkout"}"></span><span class="who">${e.problem?"⚠ ":""}${esc(e.sign)} ${esc((e.issue||"").slice(0,32))}</span><span class="role">→ ${nm(e.dst)}</span><span class="ago">${esc(ago(e.ts))}</span></div>`;
-    let h=""; for(const prj of Object.keys(byPrj).sort()){ const roots=byPrj[prj].filter(e=>!e.parent||!ids.has(e.parent)).sort((a,b)=>b.ts-a.ts); const key="t:"+prj;
-      let inner=""; for(const r of roots){ inner+=row(r,false); for(const k of kids(r.id)) inner+=row(k,true); }
-      h+=`<details data-k="${esc(key)}"${(state.open[key]??true)?" open":""}><summary>${esc(prj)}<small>${byPrj[prj].length}배분</small></summary>${inner}</details>`; }
-    el("fb-tree").innerHTML=h; bindTree(); }
-  function bindTree(){ el("fb-tree").querySelectorAll("details").forEach(x=>x.addEventListener("toggle",()=>{state.open[x.dataset.k]=x.open; saveFold();}));
-    el("fb-tree").querySelectorAll("summary[data-sel]").forEach(x=>x.addEventListener("click",()=>{ state.sel=x.dataset.sel; state.selJob=null; state.focus=null; writeHash(); org(); work(); }));
-    el("fb-tree").querySelectorAll(".fb-seat").forEach(x=>x.addEventListener("click",()=>{ if(x.dataset.job){state.selJob=x.dataset.job;state.sel=null;}else{state.sel=x.dataset.addr;state.selJob=null;state.focus=null;} writeHash(); render(); }));
-    const selEl=state.sel?el("fb-tree").querySelector('.fb-seat[data-addr="'+CSS.escape(state.sel)+'"]'):null;
-    if(selEl){let p=selEl.parentElement;while(p&&p.id!=="fb-tree"){if(p.tagName==="DETAILS"){p.open=true;}p=p.parentElement;}selEl.scrollIntoView({block:"nearest"});} }
-  function tree(){ state.mode==="task"?taskTree():orgTree(); }
-  const EVICON={checkin:"⏻",checkout:"⏾",dispatch:"→",assigned:"←",done:"✓",request:"✉",escalate:"⚠",evict:"⇄"};
-  function timelineHtml(b){ const d=state.data; const tl=(d.timeline||{})[b]||[];
-    if(!tl.length) return '<div class="fb-empty">기록 없음</div>';
-    return `<ul class="fb-tl">`+tl.slice(0,20).map(j=>{const e=d.jobs[j]; if(!e) return ""; const ic=e.kind==="event"?(EVICON[(e.payload||{}).type]||e.payload&&(e.payload.type||"").split(":")[0]&&"•"||"•"):(e.sign||"·");
-      // Issue575 — 관리직은 몸체가 여럿일 수 있다(prj3#Issue757 T15) — 어느 몸체가 한 일인지 세션 앞 8자 표지
-      const bs=(d.bots[b]||{}).nonexec&&(e.payload||{}).by_session?`<span class="fb-body" title="몸체 ${esc((e.payload||{}).by_flow||"")}">${esc(e.payload.by_session.slice(0,8))}</span> `:"";
-      return `<li><span class="k">${esc(ic)}</span><span>${bs}${esc((e.issue||e.kind).slice(0,54))}</span><span class="t">${esc(ago(e.ts))}</span></li>`;}).join("")+`</ul>`; }
-  // Issue570 — 사람 결정 대기: 이 봇이 올려 두고 답을 기다리는 mq [컨펌](source=<bot_id>@). 드로어 밖에 둔다 —
-  //   접힌 곳에 두면 「멈춰 있다」 는 사실만 보이고 답할 자리는 안 보인다. 버튼·문구는 /mq 행과 같게(같은 일을 다르게 부르지 않는다),
-  //   처리는 /mq 와 같은 /mq-ack 계약이다 — 여기서 큐를 고치지 않는다(전이 소유는 tick 하나).
-  const mqDocUrl=id=>"/mq-doc?id="+encodeURIComponent(id);
-  const DECIDE=[["start","▶ 진행","지금 착수 — 세션 넛지에 작업 지시로 올린다(종결 아님)"],
-                ["confirm","✓ 완료","다 했음 → confirmed 로 종결"],["dismiss","✕ 취소","하지 않기로 함 → dismissed"]];
-  function decideHtml(b){ const xs=b.decisions||[];
-    const row=x=>`<li class="fb-drow"><div class="fb-dmsg">${esc(x.message)}</div><div class="fb-dacts">`
-      +DECIDE.filter(([a])=>!(a==="start"&&(x.status==="in_progress"||x.has_result)))   // /mq 와 같은 조건(Issue521)
-        .map(([a,l,t])=>`<button class="fb-btn fb-dec${a==="dismiss"?" danger":""}" data-mq="${esc(x.id)}" data-act="${a}" title="${esc(t)}">${l}</button>`).join(" ")
-      +` <a href="${mqDocUrl(x.id)}" target="_blank" rel="noopener">📄 문서</a>`
-      +` <span class="fb-dec-r fb-foot">${x.status==="in_progress"?"진행 중 — 끝나면 ✓ 완료":""}</span></div></li>`;
-    return `<div class="fb-act fb-decide${xs.length?" on":""}"><b>사람 결정 대기</b> <small>(이 봇이 올린 mq [컨펌] — 여기서 바로 답한다)</small>`
-      +(xs.length?`<ul class="fb-dlist">${xs.map(row).join("")}</ul>`:`<div class="fb-foot">이 봇이 기다리는 사람 결정 없음</div>`)+`</div>`; }
-  // Issue561 — 질문 상향 중계(prj3#Issue749). 묻는 봇 카드 = «❓ 질문 대기» + 받는 쪽 안내, 받는 봇 카드 = 답변 폼.
-  //   받는 봇이 보드에 없으면(answer_here — 의뢰 세션에 결속된 봇 없음·공용 확대) 묻는 봇 카드에서 답한다.
-  //   답은 /fbot-inbox-reply → prj3 `fbot-inbox.py reply` 가 배분 재개·워커 재기동까지 한다(여기서 판정하지 않는다).
-  function questionRow(q, answerable){
-    const head=`<div class="fb-qbody">${esc(q.body)}</div><div class="fb-foot">${esc(q.asker_title)} → ${esc(q.to_title)}${q.task?" · "+esc(q.task):""}</div>`;
-    if(!answerable) return `<li class="fb-qrow">${head}</li>`;
-    return `<li class="fb-qrow">${head}<div class="fb-qacts">`
-      +(q.options||[]).map(o=>`<button class="fb-btn fb-qopt" data-q="${esc(q.id)}" data-opt="${esc(o)}">${esc(o)}</button>`).join(" ")
-      +`<textarea class="fb-qmsg" placeholder="직접 답하기"></textarea><button class="fb-btn fb-qsend" data-q="${esc(q.id)}">답하기</button> <span class="fb-q-r fb-foot"></span></div></li>`; }
-  // Issue545 M4 — 봇 카드 «지시 중»: 이 봇이 낸 열린 배분. ⤷ 흐름 = 그 배분의 하위 체인(지도 탭 지시 선택) ·
-  //   🗺 이슈맵 = 그 이슈 노드(`#issue=` 딥링크, prj3#Issue740) — 서버가 «열 수 있음»(issue_map, prj3#Issue818) 이라 한 배분만
-  function directingHtml(b){ const xs=b.directing||[]; if(!xs.length) return "";
-    return `<div class="fb-act fb-dir"><b>지시 중</b> <small>(이 봇이 낸 열린 배분 ${xs.length}건)</small><ul class="fb-qlist">`
-      +xs.map(x=>{ const m=/(Issue\d+(?:_\d+)?)/.exec(x.issue||"");
-        const im=(m&&x.issue_map)?` · <a href="/issue-map?cwd=${encodeURIComponent(x.cwd)}#issue=${encodeURIComponent(m[1])}" target="_blank" rel="noopener">🗺 이슈맵</a>`:"";
-        return `<li class="fb-qrow">→ <b>${esc(x.to_title)}</b> · ${esc(x.issue||"(이슈 없음)")} <span class="fb-foot">${esc(ago(x.ts))}</span>`
-          +` · <a href="/fbot-map?tab=map&job=${encodeURIComponent(x.job)}" target="_blank" rel="noopener">⤷ 흐름</a>${im}</li>`; }).join("")+`</ul></div>`; }
-  function questionsHtml(b){ const out=b.asking||[], inn=b.questions||[]; let h="";
-    if(out.length) h+=`<div class="fb-act fb-ask"><b>❓ 질문 대기</b> <small>(이 봇이 답을 기다린다 — 그 배분은 멈춰 있다)</small><ul class="fb-qlist">${out.map(q=>questionRow(q,!!q.answer_here)).join("")}</ul></div>`;
-    if(inn.length) h+=`<div class="fb-act fb-ask"><b>받은 질문</b> <small>(답하면 묻던 봇이 이어서 한다)</small><ul class="fb-qlist">${inn.map(q=>questionRow(q,true)).join("")}</ul></div>`;
-    return h; }
-  // prj3#Issue583 — 자리/봇 카드 본문(클래스 기반, id 없음: 아코디언 다중 렌더 대비). 인라인·단독 공용.
-  function seatCardInner(st){ const d=state.data; const b=st.bot_id?d.bots[st.bot_id]:null;
-    if(!b) return `<dl><dt>role</dt><dd>${esc(st.role)}</dd><dt>보고</dt><dd>${esc(st.reports_to||"—")}</dd><dt>채우는 법</dt><dd><code>fbot-lead.py dispatch --role ${esc(st.role)} --cwd &lt;prj&gt;</code></dd></dl>`;
-    // Issue572 — 사람의 지시는 총괄·팀장만 받는다(prj3#Issue757). 판정은 서버가 실은 `nonexec` 하나 — 역할 목록을 여기 두지 않는다
-    const head=!!b.nonexec;
-    return (b.current_task?`<div class="task">${esc(b.current_task)}</div>`:"")
-      +`<dl><dt>자리</dt><dd>${esc(st.addr)}</dd><dt>등급·재직</dt><dd>${esc(b.grade||b.career)} · ${esc(b.employment||"—")}</dd><dt>세션</dt><dd>${b.session_id?esc(b.session_id.slice(0,8))+"…":"—"}</dd><dt>마지막 활동</dt><dd>${esc(ago(b.last_active_at))||"—"}</dd><dt>인박스</dt><dd>open ${b.inbox_open}${b.escalated?` · <span class="fb-badge warn">에스컬 ${b.escalated}</span>`:""}</dd></dl>`
-      // Issue575 — 몸체 2개 이상이면 흐름·상태를 펼친다(1개는 «세션» 칸이 곧 그 몸체 — 종전 카드)
-      +((b.bodies||[]).length>1?`<div class="fb-bodies"><b>몸체 ${b.bodies.length}</b> `+b.bodies.map(x=>`<span class="fb-body" title="세션 ${esc(x.session)}">${esc(x.flow||x.session)} · ${esc(x.state==="waiting_input"?"대기":"작업중")}</span>`).join(" ")+`</div>`:"")
-      +questionsHtml(b)   // Issue561 — 멈춘 이유(질문)와 답할 자리를 카드 첫 화면에
-      +directingHtml(b)   // Issue545 M4 — 이 봇이 누구에게 무엇을 시키고 있나
-      +(head?`<div class="fb-act"><b>요청 보내기</b> <small>(인박스 · 결속 무관)</small><textarea class="fb-msg" placeholder="${esc(b.title)} 에게 보낼 요청"></textarea><button class="fb-btn fb-send" data-to="${esc(b.bot_id)}">보내기</button> <span class="fb-send-r fb-foot"></span></div>`
-             :`<div class="fb-act"><b>요청은 팀장에게</b> <small>(사람의 지시는 총괄·팀장만 받는다)</small><div class="fb-foot">이 봇에게 시킬 일은 보고선 <code>${esc(st.reports_to||"—")}</code> 의 팀장 카드에서 요청한다 — 팀장이 배분한다</div></div>`)
-      // Issue570 — 옛 이름 「승인 필요 액션」 은 *사람이 답할 목록* 으로 읽혔다. 이 칸은 사람이 **올리는** 요청이다
-      +`<div class="fb-act"><b>관리 요청 올리기</b> <small>(→ mq [컨펌] · 사람 ACK 후 집행)</small><div>`
-      +(head&&b.state==="checkout"?`<button class="fb-btn fb-mq" data-action="wake" data-bot="${esc(b.bot_id)}">재기동 요청(wake)</button> `:"")
-      // Issue491 — 상비봇은 조직 골격이라 해고 대상이 아니다. CSS 로 숨기면 개발자도구로 눌리므로
-      //   버튼을 **아예 만들지 않는다**. 대신 왜 없는지 1줄 — 없기만 하면 렌더 실패로 읽힌다.
-      +(b.core?`<span class="fb-foot">상비 — 조직 골격이라 해고 대상이 아닙니다</span>`
-              :`<button class="fb-btn fb-mq" data-action="terminate" data-bot="${esc(b.bot_id)}">해고 검토 요청</button>`)
-      +` <span class="fb-mq-r fb-foot"></span></div></div>`
-      +`<h4 style="margin:.5rem 0 .2rem">타임라인</h4>`+timelineHtml(b.bot_id); }
-  // ── Issue523 — 2·3열 병합: 위 = 업무 배당 조직도(프로젝트 레인), 아래 = 포커스 봇의 작업 상세 ──
-  //   분류(받은·하는·미룬·지시한)는 서버 `work` 한 곳에서 온다 — 카드 칩과 상세가 같은 목록을 읽는다.
-  //   여기는 **보기(기간·범위)만** 정한다. 판정을 새로 만들지 않는다.
-  const MGR = new Set(["chief","lead","hr"]);
-  const LIVE = new Set(["open","blocked","logged","deferred"]);
-  const WHY = {gate:["⏸","선행대기"], stale:["⌛","정체"], unaccepted:["📥","미수락"], deferred:["⏸","보류"], unconfirmed:["⛔","완료 미확인"]};
-  const skOf = sc => sc.prj==null ? "hq" : String(sc.prj);
-  function allSeats(){ return state.data.scopes.flatMap(s=>s.depts).flatMap(x=>x.seats); }
-  function seatOf(bid){ return bid ? allSeats().find(x=>x.bot_id===bid) : null; }
-  // 기간 — 열린만 = 미종결 · 최근 3일 = 서버 목록 그대로(미종결 + 최근 창) · 전체 = 원장 전수로 보충
-  function inPeriod(j){ if(!j) return false; if(j.kind==="request") return j.status==="open";
-    if(state.period==="open") return LIVE.has(j.status); if(state.period==="all") return true; return LIVE.has(j.status)||j.recent; }
-  function wl(bid, key){ const d=state.data, b=d.bots[bid]; if(!b||!b.work) return [];
-    const ids = key==="deferred" ? b.work.deferred.map(x=>x.id) : b.work[key].slice();
-    if(state.period==="all" && (key==="received"||key==="directed")){ const have=new Set(ids);
-      Object.values(d.jobs).filter(j=>j.kind==="dispatch" && !have.has(j.id) && (key==="received"?j.dst===bid:j.owner===bid))
-        .sort((a,b)=>b.ts-a.ts).forEach(j=>ids.push(j.id)); }
-    return ids.filter(id=>inPeriod(d.jobs[id])); }
-  // 가지 = 자기 + 보고선 하위 자리의 봇 + 그들이 배분한 임시 워커(자리 없는 봇)
-  function branchOf(bid){ const d=state.data, seats=allSeats(), out=new Set([bid]);
-    const seated=new Set(seats.map(s=>s.bot_id).filter(Boolean)); const st=seatOf(bid); const q=st?[st.addr]:[];
-    while(q.length){ const a=q.shift(); for(const s of seats) if(s.reports_to===a){ q.push(s.addr); if(s.bot_id) out.add(s.bot_id); } }
-    for(const b of [...out]) for(const id of wl(b,"directed")){ const j=d.jobs[id]; if(j && !seated.has(j.dst) && d.bots[j.dst]) out.add(j.dst); }
-    return out; }
-  function chips(bid){ const d=state.data; let o=0,p=0,ok=0,x=0;
-    for(const b of branchOf(bid)){ const bb=d.bots[b]; if(!bb||!bb.work) continue; o+=bb.work.doing.length; p+=bb.work.deferred.length;
-      for(const id of wl(b,"received")){ const j=d.jobs[id]; if(!j||j.kind!=="dispatch") continue;
-        if(j.status==="done") ok++; else if(j.status==="reaped"||j.status==="cancelled") x++; } }
-    return `<span class="fb-chip" title="자기+하위가 받은 일 — 진행 · 미룸 · 완료 · 실패/회수 (기간 토글 반영)">⏳${o} · ⏸${p} · ✓${ok} · ✗${x}</span>`; }
-  function lnClass(bid){ const d=state.data; let j=null;
-    for(const e of Object.values(d.jobs)) if(e.kind==="dispatch" && e.dst===bid && (!j||e.ts>j.ts)) j=e;
-    if(!j) return ""; if((d.bots[bid]||{}).role==="contractor") return " ln-ext";
-    return {open:" ln-open",blocked:" ln-gate",deferred:" ln-gate",done:" ln-done",logged:" ln-done",reaped:" ln-bad",cancelled:" ln-bad"}[j.status]||""; }
-  function focusBot(){ const d=state.data;
-    if(state.focus && d.bots[state.focus]) return state.focus;
-    if(state.sel && (state.sel.startsWith("scope:")||state.sel.startsWith("dept:"))){ const sk=state.sel.split(":")[1].split("/")[0];
-      const sc=d.scopes.find(s=>skOf(s)===sk); if(sc){ const r=laneModel(sc).roots.find(s=>s.bot_id); if(r) return r.bot_id; } }
-    if(state.sel){ const st=allSeats().find(x=>x.addr===state.sel); if(st) return st.bot_id||null; }
-    const bs=Object.values(d.bots); const c=bs.find(b=>b.role==="chief"&&ACTIVE.has(b.state))||bs.find(b=>b.role==="chief");
-    return c ? c.bot_id : null; }
-  function laneModel(sc){ const d=state.data; const seats=sc.depts.flatMap(x=>x.seats); const addrs=new Set(seats.map(s=>s.addr));
-    const roots=seats.filter(s=>!s.reports_to||!addrs.has(s.reports_to));
-    const depth=s=>{ let n=0,c=s,g=0; while(c&&c.reports_to&&addrs.has(c.reports_to)&&g++<20){ n++; c=seats.find(x=>x.addr===c.reports_to); } return n; };
-    const bots=seats.map(s=>s.bot_id).filter(Boolean); const seated=new Set(allSeats().map(s=>s.bot_id).filter(Boolean)); const temps=[];
-    for(const b of bots) for(const id of wl(b,"directed")){ const j=d.jobs[id]; if(j && j.dst && !seated.has(j.dst) && d.bots[j.dst] && !temps.includes(j.dst)) temps.push(j.dst); }
-    const active=bots.some(b=>ACTIVE.has((d.bots[b]||{}).state)) || temps.length>0 || bots.some(b=>wl(b,"received").length||wl(b,"directed").length);
-    return {seats, roots, depth, bots, temps, active}; }
-  // 보드 「활성만」 — 자리 카드 표시 판정 **단일 지점**(트리 seatRow·조직도 카드 공용). 순수 함수(테스트 대상).
-  //   남기는 것 = 활성 봇 + 기간 안 일(받은·지시한)이 있는 봇 + keep(포커스 봇 — 딥링크로 온 퇴근 봇도 서야 한다).
-  //   공석은 활성만에서 숨긴다(그래프 탭 _fbot_filter_active 와 같은 취지 — 끝난 것들의 무덤이 되지 않게).
-  function seatVisible(st, bots, work, activeOnly, keep, selAddr){ if(!activeOnly) return true;
-    if(selAddr && st && st.addr===selAddr) return true;   // 선택한 자리는 퇴근·공석이어도 선다(딥링크·새로고침 착지)
-    const bid=st&&st.bot_id, b=bid?bots[bid]:null; if(!b) return false;
-    return bid===keep || ACTIVE.has(b.state) || work(bid)>0; }
-  // 트리 스코프(팀) 표시 판정 — 오른쪽 레인과 같은 활성 판정(laneModel.active)을 받는다. 본사·선택 팀은 항상 남긴다. 순수 함수(테스트 대상)
-  function treeScopes(scopes, activeOnly, isActive, selSk){
-    const shown=scopes.filter(s=>!activeOnly || s.prj==null || isActive(s) || String(s.prj)===selSk);
-    return {shown, hidden:scopes.length-shown.length}; }
-  // Issue538 — 조직도 레인 한정 **단일 지점**. 선택 팀 레인 + 협업 레인(기간 안 배분의 양 끝이 선택 팀과 그 팀에 걸침).
-  //   본사(hq)는 레인이 아니라 협업 다리가 되지 않는다 — 나래가 두 팀에 각각 배분했다고 두 팀이 협업한 것은 아니다.
-  //   selSk 가 없거나 hq 면 null(한정 없음). laneOf(bot)→레인 키 Set. 순수 함수(테스트 대상)
-  function lanePick(lanes, selSk, laneOf, jobs){ if(!selSk||selSk==="hq") return null;
-    const keep=new Set([selSk]);
-    for(const j of jobs){ const a=laneOf(j.owner), b=laneOf(j.dst); if(!a||!b) continue;
-      if(a.has(selSk)) b.forEach(k=>keep.add(k)); if(b.has(selSk)) a.forEach(k=>keep.add(k)); }
-    return lanes.filter(s=>keep.has(String(s.prj))); }
-  // 선택(scope·dept·자리 주소·봇 focus)이 가리키는 팀 키 — 선택 종류별로 갈라지지 않게 한 곳에서 수렴
-  function laneKeyOf(){ const d=state.data, s=state.sel, bid=state.focus&&d.bots[state.focus]?state.focus:null;
-    if(s && (s.startsWith("scope:")||s.startsWith("dept:"))) return s.split(":")[1].split("/")[0];
-    const st=bid?seatOf(bid):null; if(st) return st.addr.split("/")[0];
-    if(bid){ const sc=d.scopes.find(x=>laneModel(x).temps.includes(bid)); if(sc) return skOf(sc); }   // 자리 없는 임시 워커 → 배분한 팀
-    return s ? s.split("/")[0] : null; }
-  function laneOfMap(scopes){ const m={};
-    for(const sc of scopes){ const lm=laneModel(sc), k=skOf(sc);
-      for(const b of lm.bots.concat(lm.temps)) (m[b]=m[b]||new Set()).add(k); }
-    return b=>m[b]||null; }
-  function selScopeKey(){ if(state.sel) return state.sel.replace(/^(scope|dept):/,"").split("/")[0];
-    const st=state.focus?seatOf(state.focus):null; return st?st.addr.split("/")[0]:null; }
-  function vis(st){ return seatVisible(st, state.data.bots, b=>wl(b,"received").length+wl(b,"directed").length, state.activeOnly, state._focus||state.focus, state.sel); }
-  function card(st, bid, extra){ const d=state.data; bid=bid||(st&&st.bot_id)||""; const b=bid?d.bots[bid]:null;
-    if(!b) return `<div class="fb-card vacant${extra||""}" data-addr="${esc(st.addr)}" title="${esc(st.addr)} — 공석 · 채우는 법은 카드를 눌러 확인"><div class="l1"><span class="fb-dot vacant"></span><span class="who">▢ 공석</span><span class="role">${esc(st.role)}</span></div></div>`;
-    const dim=state._branch && !state._branch.has(bid);
-    const task=b.current_task?`<div class="l2" title="${esc(b.current_task)}">${esc(b.current_task)}</div>`:(b.last_task?`<div class="l2 dim" title="마지막: ${esc(b.last_task)}">${esc(b.last_task)}</div>`:"");
-    return `<div class="fb-card${lnClass(bid)}${state._focus===bid?" focus":""}${dim?" dimmed":""}${extra||""}" data-focus="${esc(bid)}" title="${esc(st?st.addr:"임시 워커 — 자리 없이 배분받음")}">`
-      +`<div class="l1"><span class="fb-dot ${esc(b.state)}"></span>${b.icon_uri?`<img src="${esc(b.icon_uri)}" width="16" height="16" alt="">`:""}<span class="who">${esc(b.title)}</span><span class="role">${esc(b.role)}</span>${b.state==="working"?'<span class="live">LIVE</span>':""}</div>`
-      +task+`<div class="l3">${chips(bid)}</div></div>`; }
-  // Issue527 — 블록 접기 공통. 수동 값(state.fold)은 현재 선택 동안만 유효, 없으면 자동 규칙(auto)
-  function isOpen(k, auto){ return (k in state.fold) ? state.fold[k] : auto; }
-  function foldBtn(k, open){ return `<span class="fb-fold" data-fold="${esc(k)}" data-open="${open?1:0}" title="${open?"접기":"펼치기"}">${open?"▾":"▸"}</span>`; }
-  function foldSum(bots){ const d=state.data; let o=0,p=0,x=0;
-    for(const b of bots){ const bb=d.bots[b]; if(!bb||!bb.work) continue; o+=bb.work.doing.length; p+=bb.work.deferred.length;
-      for(const id of wl(b,"received")){ const j=d.jobs[id]; if(j&&j.kind==="dispatch"&&(j.status==="reaped"||j.status==="cancelled")) x++; } }
-    return `<small title="봇 수 · 진행 · 미룸 · 실패/회수">· ${bots.length}명 · ⏳${o}/⏸${p}/✗${x}</small>`; }
-  function laneHtml(sc, wide){ const m=laneModel(sc), sk=skOf(sc), lk="lane:"+sk, lo=isOpen(lk,true);
-    const hiDept=state.sel&&state.sel.startsWith("dept:")?state.sel.split("/").slice(1).join("/"):null;
-    const rootSet=new Set(m.roots.map(s=>s.addr));
-    const nHid=m.seats.filter(s=>!vis(s)).length;
-    let h=`<div class="fb-lane${wide?" wide":""}${m.active?" act":""}${lo?"":" folded"}"><div class="fb-lane-h" data-sel="scope:${esc(sk)}" title="${wide?"다시 누르면 전 레인":"이 레인만 넓게"}">${foldBtn(lk,lo)}${esc(sc.prj==null?"본사":"prj"+sc.prj+" · "+sc.title)} <small>${sc.seats}석${nHid?` · 숨김 ${nHid}`:""}</small>${lo?"":" "+foldSum(m.bots.concat(m.temps))}</div>`;
-    if(!lo) return h+`</div>`;
-    h+=m.roots.filter(vis).map(s=>card(s)).join("");
-    let g=""; for(const dp of sc.depts){ const ss=dp.seats.filter(s=>!rootSet.has(s.addr)&&vis(s)); if(!ss.length) continue;
-      const dk="dept:"+sk+"/"+dp.id, dO=isOpen(dk,true);
-      g+=`<div class="fb-dept${hiDept===dp.id?" hi":""}"><div class="fb-dept-h" data-sel="dept:${esc(sk)}/${esc(dp.id)}">${foldBtn(dk,dO)}${esc(dp.label)} <small>${ss.length}</small>${dO?"":" "+foldSum(ss.map(s=>s.bot_id).filter(Boolean))}</div>`
-        +(dO?ss.map(s=>`<div style="margin-left:${Math.max(0,m.depth(s)-1)*.8}rem">${card(s)}</div>`).join(""):"")+`</div>`; }
-    if(g) h+=`<div class="fb-depts">${g}</div>`;
-    if(m.temps.length){ const tk="temp:"+sk, tO=isOpen(tk,true);
-      h+=`<div class="fb-dept temp"><div class="fb-dept-h">${foldBtn(tk,tO)}임시 워커 <small>${m.temps.length}</small>${tO?"":" "+foldSum(m.temps)}</div>${tO?m.temps.map(t=>card(null,t," temp")).join(""):""}</div>`; }
-    return h+`</div>`; }
-  // Issue525 — 본사 맥락 = 선택 없음 · scope:hq · dept:hq/… · hq/ 자리 · 본사 봇(자리 hq/…) focus
-  function hqContext(){ const s=state.sel;
-    if(state.focus && state.data.bots[state.focus]){ const st=seatOf(state.focus); if(st) return st.addr.startsWith("hq/");
-      return state.data.scopes.filter(x=>x.prj==null).some(x=>laneModel(x).temps.includes(state.focus)); }   // 자리 없는 본사발 임시 워커
-    if(!s) return true; return s==="scope:hq" || s.startsWith("dept:hq/") || s.startsWith("hq/"); }
-  function org(){ const d=state.data, box=el("fb-org"); if(!box) return;
-    el("fb-period").querySelectorAll("button").forEach(x=>x.classList.toggle("on", x.dataset.p===state.period));
-    if(!d.org_available){ box.innerHTML=`<div class="fb-empty">조직 선언이 없습니다 — ${esc(d.org_reason||"")}</div>`; return; }
-    state._focus=focusBot(); state._branch=(state.focus&&state._focus)?branchOf(state._focus):null;
-    let laneSel=null; if(state.sel && (state.sel.startsWith("scope:")||state.sel.startsWith("dept:"))){ const sk=state.sel.split(":")[1].split("/")[0]; if(sk!=="hq") laneSel=sk; }
-    // Issue525 → Issue527 — 자동 규칙: 본사 맥락이면 본사 펼침, 프로젝트 선택이면 본사 접힘(레인·부서는 펼침).
-    //   선택(sel·focus)이 바뀌면 수동 접기/펼치기와 드래그 높이는 버리고 자동 규칙 + 높이 자동 맞춤으로 복귀
-    const hqAuto=hqContext(), selKey=(state.sel||"")+"|"+(state.focus||"");
-    if(state._selKey!==selKey){ const first=state._selKey===undefined; state._selKey=selKey; state.fold={}; state.hManual=false;
-      if(!first){ const op=el("fb-org-pane"); if(op) op.scrollTop=0; } }
-    let h=""; for(const sc of d.scopes.filter(s=>s.prj==null)){ const m=laneModel(sc), hk="hq:"+skOf(sc), ho=isOpen(hk,hqAuto);
-      const nOpen=m.bots.reduce((a,b)=>a+wl(b,"directed").filter(id=>(d.jobs[id]||{}).status==="open").length,0);
-      const lbl=`<span data-sel="scope:hq" title="본사 선택">★ 본사</span>`;
-      if(!ho){ const ch=m.roots.map(s=>d.bots[s.bot_id]).find(b=>b&&b.role==="chief")||m.bots.map(b=>d.bots[b]).find(b=>b&&b.role==="chief");
-        h+=`<div class="fb-top folded"><div class="fb-top-h">${foldBtn(hk,ho)}${lbl} `
-          +(ch?`· ${esc(ch.title)} <span class="fb-dot ${esc(ch.state)}"></span>`:"")
-          +` <small>· 총괄발 열린 배분 ${nOpen}</small> ${foldSum(m.bots.concat(m.temps))}</div></div>`; continue; }
-      const cards=m.roots.filter(vis).map(s=>card(s)).concat(m.seats.filter(s=>!m.roots.includes(s)&&vis(s)).map(s=>card(s))).concat(m.temps.map(t=>card(null,t," temp")));
-      const nHid=m.seats.filter(s=>!vis(s)).length;
-      h+=`<div class="fb-top"><div class="fb-top-h">${foldBtn(hk,ho)}${lbl} <small>총괄발 열린 배분 ${nOpen}${nHid?` · 숨김 ${nHid}`:""}</small></div>${cards.join("")}</div>`; }
-    const lanesAll=d.scopes.filter(s=>s.prj!=null), lanes=lanesAll.filter(s=>s.formed!==false); let shown, hidden=0;   // prj3#Issue689 — 구성 중 팀만
-    // Issue538 — 자리·봇 선택도 scope 선택과 같은 한정을 받는다(종전: scope:/dept: 만 한정 → 팀장 클릭 시 전 레인)
-    const pick=lanePick(lanesAll, laneKeyOf(), laneOfMap(lanesAll),
-      Object.values(d.jobs).filter(j=>j.kind==="dispatch"&&inPeriod(j)));
-    if(pick){ shown=pick; }
-    else { shown=state.activeOnly?lanes.filter(s=>laneModel(s).active):lanes; hidden=lanes.length-shown.length; }
-    h+=`<div class="fb-lanes">`+(shown.map(sc=>laneHtml(sc,!!pick&&shown.length===1)).join("")||'<div class="fb-empty">활성·배분 있는 프로젝트 레인이 없습니다 — 「전체」를 눌러 모두 보기</div>')+`</div>`;
-    if(hidden) h+=`<div class="fb-foot">대기 레인 ${hidden}개 숨김 — 위 「전체」로 모두 보기</div>`;
-    if(laneSel){ const sc=shown[0]; if(sc){ const ss=sc.depts.flatMap(x=>x.seats), occ=ss.filter(s=>s.bot_id).length;
-      h+=`<div class="fb-foot">자리 ${ss.length} (점유 ${occ} · 공석 ${ss.length-occ}) · 레인 제목을 다시 누르면 전 레인</div>`; } }
-    else if(pick){ const nc=shown.length-1;
-      h+=`<div class="fb-foot">선택 팀만 표시${nc>0?` · 배분 왕래한 협업 레인 ${nc}`:""} · 왼쪽 「본사」를 누르면 전 레인</div>`; }
-    box.innerHTML=h; if(!state.hManual) fitOrg(); }
-  // Issue527 — 조직도 높이 = 내용 높이. 하한 8rem · 상한 = 뷰포트에서 작업 상세 10rem 확보(드래그 상한과 같은 계산 한 곳)
-  function remPx(){ return parseFloat(getComputedStyle(document.documentElement).fontSize)||16; }
-  //   top 은 문서 기준(rect.top+scrollY) — 뷰포트 기준이면 스크롤 위치에 따라 상한이 달라진다(실측: 스크롤 후 더블클릭 981px).
-  //   drag=true(손으로 끌 때)는 조직도를 화면 맨 위로 올렸다고 보고 top 을 빼지 않는다 — 900px 뷰포트에서 자동 상한(207px)에 막혀 못 늘리는 것 방지(실측)
-  function orgHmax(op, drag){ const hs=el("fb-hsplit"), r=remPx(), top=drag?0:op.getBoundingClientRect().top+window.scrollY;
-    return Math.max(8*r, window.innerHeight-top-(hs?hs.offsetHeight:0)-10*r); }
-  function fitOrg(){ const op=el("fb-org-pane"); if(!op||!op.offsetParent) return;
-    op.style.height="auto"; const want=op.offsetHeight;
-    op.style.height=Math.max(8*remPx(), Math.min(orgHmax(op), want))+"px"; }
-  function jobRow(id, opt){ const d=state.data, j=d.jobs[id]; if(!j) return ""; opt=opt||{};
-    const nm=b=>esc((d.bots[b]||{}).title||b||"?"); const why=opt.why?WHY[opt.why]:null;
-    const who=j.kind==="request"?`${nm(j.dst)} → ${nm(j.owner)}`:`${nm(j.owner)} → ${nm(j.dst)}`;
-    return `<li data-job="${esc(id)}" class="${opt.child?"child ":""}${j.problem?"problem ":""}${state.selJob===id?"sel":""}" title="${esc(j.note?j.issue+" — "+j.note:j.issue)}"><span class="sign">${esc(why?why[0]:(j.sign||"·"))}</span> ${who}${why?` <span class="fb-badge">${esc(why[1])}</span>`:""}<span class="meta">${esc((j.issue||"").slice(0,48))} · ${esc(ago(j.ts))}</span></li>`; }
-  function jobBox(){ const d=state.data; const e=d.jobs[state.selJob]||d.dispatch.find(x=>x.job_id===state.selJob);
-    const x='<a href="#" class="fb-jobx fb-foot" style="float:right">✕ 닫기</a>';
-    if(!e) return `<div class="fb-jobbox">${x}<div class="fb-empty">배분을 찾을 수 없습니다</div></div>`;
-    const req=e.kind==="request"; const sid=req?e.dst:(e.owner||e.src), did=req?e.owner:e.dst;
-    const src=d.bots[sid]||{title:sid}, dst=d.bots[did]||{title:did};
-    return `<div class="fb-jobbox">${x}<h3>${esc(e.sign||"")} ${req?"요청":"배분"} <code>${esc(e.id||e.job_id)}</code></h3><dl><dt>${req?"보낸 이":"배분자"}</dt><dd>${esc(src.title)}</dd><dt>${req?"받는 이":"대상"}</dt><dd>${esc(dst.title)} <small>${esc(dst.state_label||"")}</small></dd><dt>요지</dt><dd>${esc(e.issue)}</dd><dt>status</dt><dd>${esc(e.status)}${e.problem?' <span class="fb-badge bad">문제</span>':""}</dd>${e.note?`<dt>사유</dt><dd>${esc(e.note)}</dd>`:""}<dt>시각</dt><dd>${esc(ago(e.ts))}</dd><dt>상위</dt><dd>${e.parent?`<a href="#" data-job="${esc(e.parent)}">${esc(e.parent)}</a>`:"—"}</dd></dl>`
-      +(!req&&["open","blocked","logged","deferred"].includes(e.status)?`<form method="post" action="/fbot-dispatch-close" onsubmit="return confirm('이 배분을 닫습니까?')"><input type="hidden" name="job_id" value="${esc(e.id||e.job_id)}"><button class="fb-btn">배분 닫기</button></form>`:"")+`</div>`; }
-  function work(){ const d=state.data, box=el("fb-work"); if(!box) return; let h=state.selJob?jobBox():"";
-    const bid=focusBot(), b=bid?d.bots[bid]:null;
-    if(!b){ const st=state.sel?allSeats().find(x=>x.addr===state.sel):null;
-      box.innerHTML=h+(st?`<h3>▢ 공석 — ${esc(st.addr)}</h3>`+seatCardInner(st):'<div class="fb-empty">조직도에서 카드를, 왼쪽에서 조직·자리를 고르세요.</div>'); return; }
-    if(state.focus||(state.sel&&!state.sel.includes(":"))) localStorage.setItem("fb-seen-ts", state.seenTs=Math.floor(Date.now()/1000));
-    const st=seatOf(bid)||{addr:"",role:b.role,reports_to:"",bot_id:bid};
-    h+=`<div class="fb-whead">${b.icon_uri?`<img src="${esc(b.icon_uri)}" width="18" height="18" alt="">`:""}<b>${esc(b.title)}</b><small>${esc(b.role)} · ${esc(b.state_label)}</small>`
-      +`<span class="fb-foot">자리 ${esc(st.addr||"없음(임시 워커)")} · ${esc(b.grade||b.career||"—")} · 마지막 활동 ${esc(ago(b.last_active_at)||"—")}</span>`
-      +(b.inbox_open?`<span class="fb-badge warn">인박스 ${b.inbox_open}</span>`:"")+(b.escalated?`<span class="fb-badge bad">에스컬 ${b.escalated}</span>`:"")
-      +((b.decisions||[]).length?`<span class="fb-badge bad">결정 ${(b.decisions||[]).length}</span>`:"")+`</div>`;
-    h+=decideHtml(b);
-    h+=`<details class="fb-drawer"${state.drawer?" open":""}><summary>상세 ▾ <small>자리·등급·요청 보내기·관리 요청·타임라인</small></summary>${seatCardInner(st)}</details>`;
-    const rec=wl(bid,"received"), doing=wl(bid,"doing"), dfr=b.work?b.work.deferred:[];
-    const ul=a=>a.length?'<ul class="fb-list">'+a.join("")+'</ul>':"";
-    const col=(t,n,body)=>`<div class="fb-col"><h4>${t} <small>${n}</small></h4>${body||'<div class="fb-empty">없음</div>'}</div>`;
-    h+=`<div class="fb-cols">`+col("받은 일",rec.length,ul(rec.map(id=>jobRow(id))))
-      +col("하는 일",doing.length,(b.current_task?`<div class="fb-cur">▶ ${esc(b.current_task)}</div>`:"")+ul(doing.map(id=>jobRow(id))))
-      +col("미룬 일",dfr.length,ul(dfr.map(x=>jobRow(x.id,{why:x.why}))))+`</div>`;
-    let dir=wl(bid,"directed"); if(state.problemOnly) dir=dir.filter(id=>(d.jobs[id]||{}).problem);
-    if(MGR.has(b.role)||dir.length){ let rows="";
-      for(const id of dir){ rows+=jobRow(id);
-        for(const k of Object.values(d.jobs).filter(x=>x.kind==="dispatch"&&x.parent===id&&inPeriod(x)).sort((a,c)=>a.ts-c.ts)) rows+=jobRow(k.id,{child:true}); }
-      h+=`<div class="fb-memgrp">지시한 일 <small>${dir.length}</small></div>`+(rows?`<ul class="fb-list">${rows}</ul>`:`<div class="fb-empty">${state.problemOnly?"문제 배분이 없습니다":"기간 안 지시한 일이 없습니다"}</div>`); }
-    box.innerHTML=h;
-    const dr=box.querySelector(".fb-drawer"); if(dr) dr.addEventListener("toggle",()=>{state.drawer=dr.open; saveFold();}); }
-  function stream(){ const d=state.data; const box=el("fb-stream-body"); const evs=(d.events||[]);
-    if(!evs.length){box.innerHTML='<div class="fb-empty">최근 이벤트 없음</div>';return;}
-    box.innerHTML=`<ul style="list-style:none;padding:0;margin:0">`+evs.slice(0,60).map(e=>`<li class="${e.ts>state.seenTs?"unseen":""}" data-bot="${esc(e.bot)}"><span>${esc(EVICON[(e.type||"").split(":")[0]]||"•")}</span> ${esc((d.bots[e.bot]||{}).title||e.bot)} <span class="fb-foot">${esc(e.detail.slice(0,50))} · ${esc(ago(e.ts))}</span></li>`).join("")+`</ul>`;
-    box.querySelectorAll("li[data-bot]").forEach(li=>li.addEventListener("click",()=>{ const bid=li.dataset.bot; if(!d.bots[bid]) return; const seat=seatOf(bid);
-      if(seat) state.sel=seat.addr; state.focus=bid; state.selJob=null; state.mode="org"; writeHash(); render(); })); }
-  // prj3#Issue598 — 조직 탭에서 넘어온 딥링크(#sel=<addr>) 착지 보정.
-  //   보드 기본은 「활성만」이라 퇴근·공석 자리는 트리에서 숨는다 — 링크를 타고 왔는데
-  //   정작 그 자리가 안 보이면 이동이 실패로 읽힌다. **딥링크 1회만** 전체 보기로 연다
-  //   (사용자가 이후 「활성만」을 다시 누르면 그 선택을 존중한다).
-  //   ⚠️ 플래그는 **sel 값별**이다 — 전역 1회로 두면 같은 페이지에서 해시만 바꿔 다른 자리로
-  //      이동했을 때(리로드 없음) 보정이 소진돼 안 먹는다(실측).
-  // prj1#Issue505 — `#bot=<bot_id>` → 자리 주소로 승격. 데이터가 와야 풀 수 있으므로
-  //   render 마다 시도하고, 자리 없는 봇(미배치·고아)은 **조용히 넘어간다** — 보드 자체는
-  //   떠야 한다(빈 화면보다 낫다). 성공하면 `sel=` 로 정규화해 이후 공유·새로고침이 같게 산다.
-  function resolvePendingBot(){
-    if(!state.pendBot || !state.data) return;
-    const seat=(state.data.scopes||[]).flatMap(s=>s.depts||[]).flatMap(x=>x.seats||[])
-                 .find(x=>x.bot_id===state.pendBot);
-    // Issue523 — 자리 없는 봇(임시 워커)도 조직도 포커스로는 착지할 수 있다
-    if(!seat && !(state.data.bots||{})[state.pendBot]) return;
-    if(seat) state.sel=seat.addr;
-    state.focus=state.pendBot; state.selJob=null; state.selMember=null; state.mode="org";
-    state.pendBot=null; writeHash();
-  }
-  let _selShownFor = null;
-  function ensureSelVisible(){
-    if(!state.data || !state.sel || _selShownFor === state.sel) return;
-    if(state.sel.startsWith("scope:") || state.sel.startsWith("dept:")) return;
-    const st = state.data.scopes.flatMap(s=>s.depts).flatMap(x=>x.seats).find(x=>x.addr===state.sel);
-    if(!st){ return; }                       // 아직 데이터 전이거나 없는 주소 — 다음 렌더에서 재시도
-    // 선택 자리는 seatVisible(selAddr)이 보장한다 — 여기서 보기를 「전체」로 바꾸지 않는다.
-    //   바꾸면 #sel= 을 단 새로고침마다 사용자가 고른 「활성만」이 풀린다(2026-09-27 사용자 관측).
-    _selShownFor = state.sel;
-  }
-  function render(){ if(!state.data) return; resolvePendingBot(); ensureSelVisible(); summary(); tree(); org(); work(); stream();
-    if(!state.hManual) fitOrg();   // Issue527 — 위쪽 알림 스트림까지 그려진 뒤 다시 맞춘다(org() 시점엔 조직도 top 이 아직 낮다)
-    el("fb-foot").textContent="갱신 "+new Date((state.data.generated||0)*1000).toLocaleTimeString()+" · SSE+30초 · /fbot-map.json"+(Q?"?"+Q:""); }
-  async function load(){ const ctl=new AbortController(); const tm=setTimeout(()=>ctl.abort(),20000); try{ const r=await fetch("/fbot-map.json"+(Q?"?"+Q:""),{cache:"no-store",signal:ctl.signal}); state.data=await r.json(); render(); }catch(e){ const slow=e&&e.name==="AbortError"; el("fb-foot").textContent=slow?"서버 응답 지연(20초 초과) — 10초 후 재시도":"로드 실패: "+e; if(slow) setTimeout(load,10000); }finally{ clearTimeout(tm); } }   // Issue551 — 서버가 느릴 때 무한 스피너 대신 알리고 재시도
-  el("fb-seg-all").querySelectorAll("button").forEach(x=>x.addEventListener("click",()=>{state.activeOnly=x.dataset.all==="0";state._storedActive=state.activeOnly;saveFold();writeHash();render();}));   // 저장은 사용자가 직접 고른 값만(공유 링크의 all= 은 저장하지 않는다)
-  el("fb-toggle-problem").addEventListener("click",()=>{state.problemOnly=!state.problemOnly;writeHash();render();});
-  // prj1#Issue557 — 배지는 매 폴링 다시 그려지므로 위임으로 한 번만 건다
-  el("fb-summary").addEventListener("click",ev=>{ const b=ev.target.closest("[data-go]"); if(!b) return; const k=b.dataset.go;
-    if(k==="unsettled"){ const w=document.querySelector(".fm-warn.fm-open"); if(w){ w.scrollIntoView({block:"start"}); w.classList.add("fb-flash"); setTimeout(()=>w.classList.remove("fb-flash"),1600);} return; }
-    state.chip=state.chip===k?null:k; state.chipMore=false; summary(); });   // Issue571 — 나머지 배지는 공용 패널(같은 배지 재클릭 = 접기)
-  // Issue571 — 패널 항목 착지(인박스 행 prj1#Issue557 과 같은 규칙): 봇 → 자리 선택 + 포커스 · 배분·요청 → 그 일 선택 · 공석 → 그 자리
-  el("fb-chip-panel").addEventListener("click",ev=>{ if(ev.target.closest(".fb-chip-x")){ state.chip=null; state.chipMore=false; summary(); return; }
-    if(ev.target.closest(".fb-more")){ state.chipMore=true; summary(); return; }
-    const li=ev.target.closest("li[data-kind]"); if(!li) return; const x=li.dataset;
-    if(x.addr) state.sel=x.addr; state.focus=x.bot||null; state.selJob=x.job||null; state.selMember=null; state.mode="org"; writeHash(); render(); });
-  el("fb-mode-org").addEventListener("click",()=>{state.mode="org";writeHash();render();});
-  el("fb-mode-task").addEventListener("click",()=>{state.mode="task";writeHash();render();});
-  el("fb-refresh").addEventListener("click",load);
-  el("fb-period").querySelectorAll("button").forEach(x=>x.addEventListener("click",()=>{state.period=x.dataset.p;writeHash();render();}));
-  window.addEventListener("hashchange",()=>{readHash();render();});
-  // prj3#Issue575 — SSE: 봇 이벤트가 오면 즉시 당긴다. cwd 채널 인증이 필요없는 fbot 채널은 hub 가 열어둔다.
-  // prj3#Issue591 S10 — EventSource 는 4xx/비스트림 응답이면 **영구 CLOSED**(자동 재연결 없음). hub 재기동 창에서 그런 응답을
-  //   받으면 리로드 전까지 SSE 가 죽는다 → CLOSED 면 5초 뒤 새로 연다. 진단용 window.__fbES().
-  let es=null; function openES(){ try{ es=new EventSource("/events?cwd="+encodeURIComponent(window.__fbCwd||"")+"&token="+encodeURIComponent(window.__fbToken||""));
-      es.addEventListener("fbot",()=>load()); es.onerror=()=>{ if(es && es.readyState===2){ setTimeout(openES,5000); } }; }catch(e){ setTimeout(openES,5000); } }
-  openES(); window.__fbES=()=>es;
-  // prj3#Issue583 — #fb-detail 위임(아코디언 다중 렌더에도 1벌). 멤버 toggle 시 지연 채움.
-  function bindPane(id){ const pane=el(id); if(!pane) return;
-    pane.addEventListener("click", async ev=>{
-      // Issue523 — 조직도 카드: 봇 카드 = 포커스(다시 누르면 해제) · 공석 카드 = 그 자리 선택
-      const cd=ev.target.closest(".fb-card"); if(cd){ if(cd.dataset.focus){ state.focus=state.focus===cd.dataset.focus?null:cd.dataset.focus; }
-        else if(cd.dataset.addr){ state.sel=cd.dataset.addr; state.focus=null; } state.selJob=null; writeHash(); render(); return; }
-      const fd=ev.target.closest("[data-fold]"); if(fd){ state.fold[fd.dataset.fold]=fd.dataset.open!=="1"; org(); return; }   // Issue527 — 선택 불변
-      const hs=ev.target.closest("[data-sel]"); if(hs){ state.sel=state.sel===hs.dataset.sel?null:hs.dataset.sel; state.focus=null; state.selJob=null; writeHash(); render(); return; }
-      const jx=ev.target.closest(".fb-jobx"); if(jx){ev.preventDefault();state.selJob=null;writeHash();render();return;}
-      const jl=ev.target.closest("a[data-job]")||ev.target.closest("li[data-job]"); if(jl){ev.preventDefault&&ev.preventDefault();state.selJob=jl.dataset.job;writeHash();render();return;}
-      const send=ev.target.closest(".fb-send"); if(send){ const act=send.closest(".fb-act"); const ta=act&&act.querySelector(".fb-msg"); const t=ta?ta.value.trim():""; if(!t)return; const rr=act.querySelector(".fb-send-r"); send.disabled=true;
-        try{ const r=await fetch("/fbot-inbox-send",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({to:send.dataset.to,body:t})}); const j=await r.json();
-          if(rr)rr.textContent=j.ok?("보냄 "+(j.id||"")):("실패: "+(j.error||r.status)); if(j.ok){ta.value="";setTimeout(load,400);} }
-        catch(e){if(rr)rr.textContent="오류 "+e;} finally{send.disabled=false;} return; }
-      // Issue561 — 질문 답하기(선택지 버튼 또는 자유 입력). 재개·재기동 판정은 prj3 reply 가 한다
-      const qa=ev.target.closest(".fb-qopt")||ev.target.closest(".fb-qsend"); if(qa){ const li=qa.closest(".fb-qrow");
-        const ta=li&&li.querySelector(".fb-qmsg"); const ans=qa.classList.contains("fb-qopt")?qa.dataset.opt:(ta?ta.value.trim():"");
-        if(!ans)return; const rr=li&&li.querySelector(".fb-q-r"), bs=li?li.querySelectorAll(".fb-qopt,.fb-qsend"):[];
-        bs.forEach(x=>x.disabled=true);
-        try{ const r=await fetch("/fbot-inbox-reply",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({id:qa.dataset.q,body:ans})});
-          const j=await r.json().catch(()=>({})); if(!r.ok||!j.ok) throw new Error(j.error||r.status);
-          if(rr)rr.textContent="답함 — 묻던 봇이 이어서 한다"; setTimeout(load,400); }
-        catch(e){ if(rr)rr.textContent="실패: "+e.message; bs.forEach(x=>x.disabled=false); } return; }
-      // Issue570 — 결정 대기 처리. /mq 페이지 act() 와 같은 시그니처로 접수 → tick 의 consume 이 전이한다
-      const dec=ev.target.closest(".fb-dec"); if(dec){ const a=dec.dataset.act;
-        if(a==="dismiss"&&!confirm("취소(드롭)하면 큐에서 제거됩니다. 진행할까요?"))return;
-        const li=dec.closest(".fb-drow"), rr=li&&li.querySelector(".fb-dec-r"), bs=li?li.querySelectorAll(".fb-dec"):[];
-        bs.forEach(x=>x.disabled=true);
-        try{ const r=await fetch("/mq-ack",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({question:"aoa-mq-ack:"+dec.dataset.mq+":"+a})});
-          const j=await r.json(); if(!j.ok) throw new Error(j.error||r.status);
-          if(rr)rr.textContent=j.consumed?"처리됨":"접수됨 — 다음 tick 이 반영"; setTimeout(load,400); }
-        catch(e){ if(rr)rr.textContent="실패: "+e.message; bs.forEach(x=>x.disabled=false); } return; }
-      const mq=ev.target.closest(".fb-mq"); if(mq){ const label=mq.textContent.trim(); if(!confirm(label+" 를 mq [컨펌] 으로 올립니까? (집행은 사람 ACK 후)"))return; const rr=mq.closest(".fb-act").querySelector(".fb-mq-r"); mq.disabled=true;
-        try{ const r=await fetch("/fbot-mq-confirm",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({action:mq.dataset.action,bot:mq.dataset.bot})}); const j=await r.json();
-          if(rr)rr.textContent=j.ok?"mq 등록됨 — /mq 에서 ACK":("실패: "+(j.error||j.detail||r.status)); }
-        catch(e){if(rr)rr.textContent="오류 "+e;} finally{mq.disabled=false;} return; } }); }
-  bindPane("fb-org"); bindPane("fb-work");
-  { const fs=document.querySelector(".fb-stream"); if(fs){ fs.open=state.streamOpen!==false;   // Issue529
-      fs.addEventListener("toggle",()=>{ state.streamOpen=fs.open; saveFold(); }); } }
-  // prj3#Issue684 → Issue523 — 2열이 되어 분할선은 1열 경계 하나. 오른쪽은 나머지(1fr).
-  //   조직도 높이는 Issue524 가로 분할 바(.fb-hsplit) — 끈 값만 저장한다. localStorage 실패해도 기본 레이아웃으로 렌더한다.
-  (function splitter(){ const fb=document.querySelector(".fb"); if(!fb) return;
-    const L=el("fb-tree-pane"), R=el("fb-right"), s=fb.querySelector(".fb-split"), KEY="fb-colw1", MIN=140, ROOM=320;
-    const place=()=>{ const one=getComputedStyle(fb).gridTemplateColumns.split(" ").length<2; s.style.display=one?"none":"";
-      s.style.left=((L.offsetLeft+L.offsetWidth+R.offsetLeft)/2)+"px"; };
-    const apply=w1=>{ fb.style.setProperty("--fb-w1",w1+"px"); fb.classList.add("sized"); place(); };
-    try{ const v=+(localStorage.getItem(KEY)||0); if(v>0) apply(v); }catch(e){}
-    s.addEventListener("pointerdown",ev=>{ ev.preventDefault(); s.setPointerCapture(ev.pointerId);
-      const x0=ev.clientX, w1=L.offsetWidth; s.classList.add("drag"); fb.classList.add("resizing");
-      const mv=e=>apply(Math.max(MIN,Math.min(fb.clientWidth-ROOM,w1+e.clientX-x0)));
-      const up=()=>{ s.removeEventListener("pointermove",mv); s.removeEventListener("pointerup",up); s.removeEventListener("pointercancel",up);
-        s.classList.remove("drag"); fb.classList.remove("resizing"); try{ localStorage.setItem(KEY,String(L.offsetWidth)); }catch(e){} };
-      s.addEventListener("pointermove",mv); s.addEventListener("pointerup",up); s.addEventListener("pointercancel",up); });
-    s.addEventListener("dblclick",()=>{ fb.classList.remove("sized"); fb.style.removeProperty("--fb-w1"); try{ localStorage.removeItem(KEY); }catch(e){} place(); });
-    // Issue524 → Issue527 — 높이도 폭과 같은 pointer capture 드래그. 끈 높이는 현재 선택 동안만 유지(localStorage 고정 복원 폐기),
-    //   선택이 바뀌면 org() 가 다시 자동 맞춤. 상한은 fitOrg 와 같은 orgHmax — 단 시작 높이보다 낮게 잡지 않아 아래로 끌어 줄어드는 역방향 스냅이 없다.
-    const op=el("fb-org-pane"), hs=el("fb-hsplit"), r8=()=>8*remPx();
-    try{ localStorage.removeItem("fb-orgh"); }catch(e){}
-    hs.addEventListener("pointerdown",ev=>{ ev.preventDefault(); hs.setPointerCapture(ev.pointerId);
-      const y0=ev.clientY, h0=op.offsetHeight, top=Math.max(orgHmax(op,true),h0); let moved=false; hs.classList.add("drag"); fb.classList.add("vresizing");
-      const mv=e=>{ if(e.clientY!==y0) moved=true; op.style.height=Math.max(r8(),Math.min(top,h0+e.clientY-y0))+"px"; };
-      const up=()=>{ hs.removeEventListener("pointermove",mv); hs.removeEventListener("pointerup",up); hs.removeEventListener("pointercancel",up);
-        hs.classList.remove("drag"); fb.classList.remove("vresizing"); if(moved) state.hManual=true; };
-      hs.addEventListener("pointermove",mv); hs.addEventListener("pointerup",up); hs.addEventListener("pointercancel",up); });
-    hs.addEventListener("dblclick",()=>{ state.hManual=false; fitOrg(); });
-    window.addEventListener("resize",()=>{ if(!state.hManual) fitOrg(); });
-    if(window.ResizeObserver){ const ro=new ResizeObserver(place); [fb,L].forEach(n=>ro.observe(n)); } else window.addEventListener("resize",place);
-    place(); })();
-  readHash(); load(); setInterval(load, 30000);
-})();
-"""
+# _FBOT_BOARD_JS → hub_page_fbot.py (Issue696 U0-a — 상수 모듈로 이동, 아래 import 로 재노출)
 
 
 def _fbot_board_html(root: str = "", org_prj=None) -> str:
@@ -8198,13 +3694,24 @@ def _fbot_board_html(root: str = "", org_prj=None) -> str:
     )
 
 
+def _fbot_req_received(j: dict) -> bool:
+    """Issue749 — 요청 job 이 «받은 일» 에 드는가. **판정 단일 지점**(Issue738 원칙 — 재구현 금지).
+
+    인박스(`_FBOT_REQ_UNANSWERED` ∧ NOT 질문 — prj3 `fbot-inbox.py pending`)와 같은 술어에 «최근 창» 만 더한다:
+    open 이고 질문이 아니며, 미수락이면 항상(오래 방치된 요청일수록 보여야 한다), 수락됐으면 최근 14일 안만.
+    수락된 요청이 accepted→done 으로 닫히기 전(prj3#Issue1342)에 적체로 쌓여 46건이 되던 것을 창으로 줄인다."""
+    if j.get("kind") != "request" or j.get("status") != "open" or j.get("question"):
+        return False
+    return (not j.get("answered")) or bool(j.get("req_recent"))
+
+
 def _fbot_board_work(bots: dict, jobs: dict, slow: set) -> None:
     """Issue523 — 봇마다 `work={received,doing,deferred:[{id,why}],directed}` 를 싣는다(제자리 갱신).
 
     **판정 단일 지점**이다 — 조직도 카드의 칩과 아래 작업 상세가 같은 목록을 읽는다. 목록과 상세가
     서로 다른 판정을 쓰면 같은 일이 한쪽에선 진행, 다른 쪽에선 멈춤으로 보인다(시안 §2 반면교사).
 
-    * received : 나에게 온 배분(미종결 또는 최근 창) + 인박스 요청 open
+    * received : 나에게 온 배분(미종결 또는 최근 창) + 요청(`_fbot_req_received` — 인박스와 같은 술어 + 수락분 14일 창, Issue749)
     * doing    : 받은 `open` 배분 중 정체 아님
     * deferred : why = gate(blocked) · stale(정체 판정 `slow`) · deferred(명시 보류) · unaccepted(에스컬된 요청)
     * directed : 내가 배분자인 배분(미종결 또는 최근 창) — problem 먼저, 그다음 최신
@@ -8235,7 +3742,7 @@ def _fbot_board_work(bots: dict, jobs: dict, slow: set) -> None:
                     w["deferred"].append({"id": j["id"], "why": "stale"})
                 else:
                     w["doing"].append(j["id"])
-        elif j["kind"] == "request" and j["status"] == "open":
+        elif _fbot_req_received(j):
             me = bots.get(j["owner"])   # 요청 job 의 owner = 받는 봇(인박스 주인)
             if me is None:
                 continue
@@ -8254,6 +3761,39 @@ _FBOT_REQ_UNANSWERED = "kind='fbot_request' AND status='open' AND result IS NULL
 # Issue561 — 질문(`payload.kind=question`, prj3#Issue749)은 인박스가 아니다. 정본 계약: owner = **묻는 봇**이고
 #   인박스·기상·에스컬 집계에서 제외한다. 빼지 않으면 묻는 봇 카드에 자기 질문이 «인박스 open» 으로 셈해진다.
 _FBOT_REQ_IS_QUESTION = "COALESCE(json_extract(payload,'$.kind'),'')='question'"
+
+
+def _fbot_prj_lead(prj_raw) -> dict:
+    """Issue658 — Project List 행 «요청 보내기» 의 prj → 팀장 해소. **판정은 prj3 `fbot-org.py` `lead_info`**
+    (= `fbot-org.py lead --prj <N>` CLI 본체) 단일 지점이다 — 여기서 팀장을 새로 고르지 않는다.
+    hub 가 더하는 것은 «보낼 수 있나» 표시뿐: 팀장 공석·`route≠inbox`·해소기 부재·해소 실패면 비활성 + 사유.
+    공석 채용 요청 자동 생성은 하지 않는다(사용자 미결). 전송은 기존 `POST /fbot-inbox-send` 가 한다."""
+    prj = _fbot_prj(prj_raw)
+    if prj is None:
+        return {"ok": False, "prj": None, "sendable": False, "reason": f"prj 형식 밖: {str(prj_raw)[:40]}"}
+    mod = _org_mod()
+    if mod is None or not hasattr(mod, "lead_info"):
+        return {"ok": True, "prj": prj, "lead": None, "sendable": False,
+                "reason": "핀봇 조직 해소기 없음(fbot-org.py lead_info) — 팀장 인박스로 보낼 수 없다"}
+    try:
+        info = mod.lead_info(prj) or {}
+    except Exception as e:  # 침묵 금지 — 사유를 화면까지 올린다
+        return {"ok": False, "prj": prj, "lead": None, "sendable": False, "reason": f"팀장 해소 실패: {e}"}
+    lead, route = info.get("lead"), info.get("route")
+    fix = ""
+    if not lead:
+        # Issue664 ③ — 공석은 «정상 대기» 가 아니라 불변식 위반(등록 prj 전부 팀장, prj3#Issue1167)이다.
+        #   분기를 없애지 않고 «충원 단계가 빠졌다» 는 경보로 말한다. 임시 경로(Request.md 접수 등)는 대안으로 남긴다.
+        alt = re.sub(r"^팀장 없음\s*—\s*", "", info.get("deliver") or "") or "Request.md 접수 또는 fpm-do"
+        fix = f"충원: fbot-org.py staff-local --prj {prj} --apply · 임시 경로: {alt}"
+        reason = f"prj{prj} 팀장 공석 — 불변식 위반(등록 prj 는 전부 팀장). {fix}"
+    elif route != "inbox":
+        reason = f"prj{prj} 전달 경로가 인박스가 아니다(route={route})"
+    else:
+        reason = ""
+    return {"ok": True, "prj": prj, "lead": lead, "title": info.get("title"), "state": info.get("state"),
+            "route": route, "sendable": bool(lead) and route == "inbox", "vacant": not lead, "fix": fix,
+            "reason": reason}
 
 
 def _fbot_inbox_script() -> str:
@@ -8356,6 +3896,17 @@ def _fbot_extra_jobs(con, now: float) -> list:
     return out
 
 
+def _fbot_decision_head(title, message: str):
+    """Issue749 — 결정 카드의 (제목, 본문). title 필드가 있으면 그것이 제목이고 본문은 message 전문,
+    없으면 message 첫 줄이 제목이고 본문은 그 뒤. 한 줄짜리는 본문이 빈 문자열 — 카드가 길어지지 않는다."""
+    t = str(title or "").strip()
+    if t:
+        return t[:120], message
+    head, _, rest = message.partition("\n")
+    head = _FBOT_TAG_RE.sub("", head).strip() or head.strip()   # `[컨펌]`·`[H:..]` 꼬리표는 제목이 아니다
+    return head[:120], rest.strip()
+
+
 def _fbot_mq_decision_owner(it: dict) -> str:
     """mq 항목이 봇이 올린 사람 결정([컨펌])이면 그 bot_id, 아니면 "". source 형식 `<bot_id>@<cwd 이름>`.
 
@@ -8366,10 +3917,13 @@ def _fbot_mq_decision_owner(it: dict) -> str:
     return src.split("@", 1)[0] if "@" in src else ""
 
 
+_FBOT_TAG_RE = re.compile(r"^\s*(\[(?:컨펌|H:[^\]]*)\]\s*)+")
+
+
 def _fbot_board_payload(full: dict, org: dict, extras: dict = None, inbox: dict = None,
                         escal: dict = None, dl: dict = None, now: float = None,
                         extra_jobs: list = None, inbox_items: list = None, mq_items: list = None,
-                        question_items: list = None, bodies: dict = None) -> dict:
+                        question_items: list = None, bodies: dict = None, mq_judge: dict = None) -> dict:
     """`/fbot-map.json` 본문 — **순수 함수**(IO 없음, 테스트 대상). prj3#Issue569.
 
     판정(활성·최근·문제·교착)은 서버 함수 결과를 그대로 싣고 화면은 보기만 정한다.
@@ -8407,19 +3961,46 @@ def _fbot_board_payload(full: dict, org: dict, extras: dict = None, inbox: dict 
             "core": bool(n.get("core")),
             # Issue572 — 관리직(총괄·팀장)만 사람의 요청·재기동 창구다. 판정은 서버(prj3 fbot-org)가 한다
             "nonexec": bool(n.get("nonexec")),
-            "decisions": [],   # Issue570 — 이 봇이 올려 두고 사람 답을 기다리는 mq [컨펌]
+            "decisions": [],   # Issue570 — 이 봇이 올려 두고 사람 답을 기다리는 mq [컨펌] (Issue738_1: 판정이 있으면 due 만)
+            "waits": [],       # Issue738_1 — 사람 차례가 아닌 [컨펌](waiting:event·time) — 무엇을 기다리는지 보인다
             "asking": [],      # Issue561 — 이 봇이 묻고 답을 기다리는 질문(배분은 blocked(question))
             "questions": [],   # Issue561 — 이 봇 앞으로 온 질문(팀원 → 팀장 · 관리직 → 의뢰 세션에 결속된 봇)
             "bodies": list(bodies.get(bid) or []),   # Issue575 — 관리직 몸체(prj3#Issue757 T15) · 최근 순
         }
+    # Issue738_1 — 판정이 있으면(prj3 aoa-mq-judge `waiting-human --json`) 집계는 그 state 를 따른다: due 인 [컨펌] 만 «결정»,
+    #   waiting(event·time)은 «대기» 로 따로. 🔴 due·waiting 을 여기서 다시 가르지 않는다(재구현 = 숫자 갈림의 원인).
+    #   판정을 못 읽었으면(mq_judge=None) 종전 집계(큐의 [컨펌] 전체)로 폴백하고 summary.decision_basis=legacy 로 알린다.
+    jmap = None
+    if isinstance(mq_judge, dict) and isinstance(mq_judge.get("items"), list):
+        jmap = {i.get("id"): i for i in mq_judge["items"] if isinstance(i, dict)}
     for it in mq_items or []:
         bid = _fbot_mq_decision_owner(it)
-        if bid in bots:
-            bots[bid]["decisions"].append({
-                "id": it.get("id") or "", "message": str(it.get("message") or "")[:600],
-                "status": it.get("status") or "", "due_ts": it.get("due_ts"),
-                # /mq 와 같은 판정(Issue521) — 결과가 적힌 항목에 [진행] 을 내면 없는 일을 다시 시킨다
-                "has_result": it.get("result") is not None and str(it.get("result")).strip() != ""})
+        if bid not in bots:
+            continue
+        msg = str(it.get("message") or "")[:600]
+        title, body = _fbot_decision_head(it.get("title"), msg)
+        row = {
+            "id": it.get("id") or "", "message": msg, "title": title, "body": body,   # Issue749 — 카드는 제목 우선·본문 접기
+            "status": it.get("status") or "", "due_ts": it.get("due_ts"),
+            "anchor": it.get("anchor") or "",
+            # Issue738_2 — 결정 버튼(승인·선택지·거부)이 쓴다. 선택지는 label·recommended 만 싣는다
+            "options": [{"label": str(o.get("label"))[:80], "recommended": bool(o.get("recommended"))}
+                        for o in (it.get("options") if isinstance(it.get("options"), list) else [])
+                        if isinstance(o, dict) and str(o.get("label") or "").strip()][:4],
+            # /mq 와 같은 판정(Issue521) — 결과가 적힌 항목에 [진행] 을 내면 없는 일을 다시 시킨다
+            "has_result": it.get("result") is not None and str(it.get("result")).strip() != ""}
+        if jmap is None:
+            bots[bid]["decisions"].append(row)
+            continue
+        ji = jmap.get(row["id"])
+        if not ji:
+            continue
+        if ji.get("state") == "due" and "confirm" in (ji.get("kinds") or []):
+            bots[bid]["decisions"].append(row)
+        elif ji.get("state") == "waiting":
+            row.update({"wait_kind": ji.get("wait_kind") or "", "wait_on": ji.get("wait_on") or [],
+                        "recheck_ts": it.get("recheck_ts") or "", "wait_for": str(it.get("wait_for") or "")[:300]})
+            bots[bid]["waits"].append(row)
     # Issue561 — 미답 질문(prj3#Issue749). 묻는 봇 카드에는 «❓ 질문 대기», 받는 봇 카드에는 답변 폼.
     #   받는 봇이 보드에 없으면(의뢰 세션에 결속된 봇 없음·공용 확대) 묻는 봇 카드에서 답한다 — 답할 자리가
     #   한 곳도 없으면 워커는 의뢰 세션이 다음 턴을 받을 때까지 멈춘다. 판정·재개는 prj3 `reply` 몫이다.
@@ -8514,6 +4095,8 @@ def _fbot_board_payload(full: dict, org: dict, extras: dict = None, inbox: dict 
     summary["waiting_child_dispatch"] = len(dl.get("waiting_child") or [])   # prj3#Issue991 — 하위 진행 중인 팀장 배분(미종결 아님)
     summary["inbox_open"] = sum(b["inbox_open"] for b in bots.values())
     summary["decisions"] = sum(len(b["decisions"]) for b in bots.values())   # Issue570
+    summary["waits"] = sum(len(b["waits"]) for b in bots.values())           # Issue738_1 — 사람 차례가 아닌 대기
+    summary["decision_basis"] = "judge" if jmap is not None else "legacy"
     # Issue561 — 미답 질문 수 = **보드에 보이는** 질문(묻는 봇·받는 봇 중 한 카드라도 있는 것). 배지 = 화면
     summary["questions"] = len({q["id"] for b in bots.values() for q in b["asking"] + b["questions"]})
     summary["seats"] = sum(sc["seats"] for sc in scopes)
@@ -8545,6 +4128,10 @@ def _fbot_board_payload(full: dict, org: dict, extras: dict = None, inbox: dict 
             # Issue570 — 에스컬은 *미수락* 인 동안만 문제다. 수락(result)이 곧 ACK 라 escalated_at 이 남아도 풀린다
             ent["problem"] = _fbot_req_escalated(pl, r.get("result")); ent["sign"] = "✉" if r.get("status") == "open" else "✓"
             ent["parent"] = pl.get("corr_id") if pl.get("corr_id") != jid else None
+            # Issue749 — «받은 일» 판정 재료(`_fbot_req_received`): 인박스와 같은 술어(미수락·질문 아님) + 14일 창
+            ent["answered"] = r.get("result") is not None and str(r.get("result")).strip() != ""
+            ent["question"] = (pl.get("kind") or "") == "question"
+            ent["req_recent"] = bool(ts) and (now - ts) <= FBOT_REQ_RECENT_SECS
         elif k == "session":
             ent["issue"] = _fbot_alias(_fbot_task_line(pl.get("current_task") or pl.get("last_task") or "", pl.get("summary"))[:120])   # Issue616_5 — summary(prj3#Issue1011) 우선
             ent["sign"] = "⏻"; ent["payload"] = {"cwd": pl.get("cwd"), "session_id": pl.get("session_id")}
@@ -8554,7 +4141,8 @@ def _fbot_board_payload(full: dict, org: dict, extras: dict = None, inbox: dict 
             ent["payload"] = {"type": pl.get("type"), "ref": pl.get("ref"),
                               "by_session": pl.get("by_session") or "", "by_flow": pl.get("by_flow") or ""}
             events.append({"ts": ts, "bot": ent["owner"], "type": pl.get("type") or "", "detail": ent["issue"],
-                           "ref": pl.get("ref") or "", "id": jid, "by_session": pl.get("by_session") or ""})
+                           "ref": pl.get("ref") or "", "id": jid, "by_session": pl.get("by_session") or "",
+                           "form": pl.get("form") or ""})    # prj1 Issue729 — 회의 형태(prj3#Issue1290)
         jobs[jid] = ent
         _tl(ent["owner"], jid)
         if k == "request" and ent["dst"] in bots: _tl(ent["dst"], jid)
@@ -8590,6 +4178,109 @@ def _fbot_board_payload(full: dict, org: dict, extras: dict = None, inbox: dict 
             "labels": {"state": FBOT_STATE_LABEL, "emoji": FBOT_STATE_EMOJI, "sign": _FBOT_FLOW_SIGN}}
 
 
+FBOT_MAP_BUDGET_S = 3.0           # data-contract §7 — 원장 조회 서버 상한. 넘으면 마지막 캐시본 + stale
+_FBOT_V1_LOCK = threading.Lock()
+_FBOT_V1_CACHE = {}               # (root, prj) → {"body": 마지막 성공 v1 | None, "run": 진행 중/마지막 조회}
+
+
+def _fbot_v1_worker(key, root, org_prj, run):
+    try:
+        body = _fbot_board_data(root, org_prj)
+        with _FBOT_V1_LOCK:
+            _FBOT_V1_CACHE.setdefault(key, {"body": None, "run": None})["body"] = body
+        run["body"] = body
+    except Exception as e:
+        run["err"] = e
+    finally:
+        run["done"].set()
+
+
+def _fbot_v1_bounded(root: str, org_prj, budget=None):
+    """v1 원장 본문을 서버 상한(기본 3초) 안에 받는다 → (body, stale). prj1#Issue663_11_2.
+
+    * 조회는 키(root·prj)당 1개만 돈다(single-flight) — 느린 조회 위에 새 조회를 쌓지 않는다
+    * 상한 초과: 마지막 성공본이 있으면 (그 본문, True), 없으면 TimeoutError — 빈 화면을 «정상» 으로 내보내지 않는다
+    * 조회 예외는 stale 로 가리지 않고 그대로 올린다(호출부가 error 봉투로 낸다)"""
+    budget = FBOT_MAP_BUDGET_S if budget is None else budget
+    key = (root or "", "" if org_prj is None else str(org_prj))
+    with _FBOT_V1_LOCK:
+        ent = _FBOT_V1_CACHE.setdefault(key, {"body": None, "run": None})
+        run = ent["run"]
+        if run is None or run["done"].is_set():
+            run = {"done": threading.Event(), "body": None, "err": None}
+            ent["run"] = run
+            threading.Thread(target=_fbot_v1_worker, args=(key, root, org_prj, run), daemon=True, name="fbot-map-v1").start()
+    if run["done"].wait(budget):
+        if run["err"] is not None:
+            raise run["err"]
+        return run["body"], False
+    cached = ent["body"]
+    if cached is None:
+        raise TimeoutError(f"원장 조회 {budget:g}초 초과")
+    return cached, True
+
+
+def _fbot_prj_names() -> dict:
+    try:
+        return {r["id"]: r["name"] for r in _projects_table_rows() if r.get("name")}
+    except Exception:                       # Projects.md 부재·파싱 실패 — 이름 정정만 포기하고 계속
+        return {}
+
+
+def _fbot_map_json_payload(root: str, org_prj, version: str = "") -> dict:
+    """`/fbot-map.json` 본문 단일 지점 (prj1#Issue663_11_1). `version=="2"` → 화면 계약 v2, 그 외 v1.
+    관제 API 는 죽지 않는다 — 원장 조회 예외는 v1 은 빈 페이로드+사유, v2 는 `error` 봉투(구획은 비어 있음).
+    v2 는 서버 상한(3초)을 두고 초과하면 마지막 캐시본 + `stale:true`, 구획 실패는 `degraded` (663_11_2)."""
+    if version != "2":
+        try:
+            return _fbot_board_data(root, org_prj)
+        except Exception as e:
+            log(f"_fbot_map_json_payload failed: {e}", "WARNING")
+            return {"generated": int(time.time()), "error": str(e), "summary": {}, "scopes": [],
+                    "bots": {}, "dispatch": []}
+    stale = False
+    try:
+        body, stale = _fbot_v1_bounded(root, org_prj)
+    except Exception as e:
+        log(f"_fbot_map_json_payload failed: {e}", "WARNING")
+        body = {"generated": int(time.time()), "error": str(e), "summary": {}, "scopes": [],
+                "bots": {}, "dispatch": []}
+    v2 = fbot_map_v2.build(body, now=body.get("generated"), prj_names=_fbot_prj_names(),
+                           scope={"prj": org_prj, "root": root or None},
+                           on_error=lambda k, e: log(f"fbot-map v2 구획 실패 {k}: {e!r}", "WARNING"))
+    v2["stale"] = bool(stale)
+    return v2
+
+
+def _fbot_map_sub_payload(kind: str, key: str, query: dict, root: str, org_prj):
+    """`/fbot-map/{bot|flow|ledger|org}` 본문 단일 지점 (prj1#Issue663_11_2) → (HTTP 상태, 본문, stale).
+    bot·flow·ledger 는 범위 필터 없이 전체 원장에서, org 는 그 팀 범위에서 파생한다."""
+    try:
+        v1, stale = _fbot_v1_bounded(root, org_prj)
+    except Exception as e:
+        log(f"_fbot_map_sub_payload({kind}) failed: {e}", "WARNING")
+        return 503, {"schema": fbot_map_v2.SCHEMA, "kind": kind, "error": {"code": "fbot-map-failed", "message": str(e)}}, False
+    now = v1.get("generated")
+    try:
+        if kind == "bot":
+            out = fbot_map_v2.build_bot(v1, key, now)
+        elif kind == "flow":
+            out = fbot_map_v2.build_flow(v1, key, now)
+        elif kind == "ledger":
+            out = fbot_map_v2.build_ledger(v1, query, now)
+        elif kind == "org":
+            out = fbot_map_v2.build_org(v1, (query or {}).get("prj") or None, now, prj_names=_fbot_prj_names())
+        else:
+            out = None
+    except ValueError as e:
+        return 400, {"schema": fbot_map_v2.SCHEMA, "kind": kind, "error": {"code": "bad-param", "message": str(e)}}, stale
+    if out is None:
+        return 404, {"schema": fbot_map_v2.SCHEMA, "kind": kind,
+                     "error": {"code": "not-found", "message": f"{kind} {key or (query or {}).get('prj') or '본사'} 없음"}}, stale
+    out["stale"] = bool(stale)
+    return 200, out, bool(stale)
+
+
 def _fbot_board_data(root_filter: str = "", org_prj=None) -> dict:
     """IO 계층 — 원장 직독 + 판정 함수 호출 → `_fbot_board_payload`. 실패는 빈 페이로드(fail-soft)."""
     full = _fbot_org_data(root_filter, org_prj)
@@ -8615,9 +4306,11 @@ def _fbot_board_data(root_filter: str = "", org_prj=None) -> dict:
         except sqlite3.Error as e:
             log(f"_fbot_board_data extras skipped: {e}", "WARNING")
     # Issue570 — 봇이 올린 mq [컨펌]. 미종결 큐만 읽는다(종결분은 사람이 이미 답했다)
-    mq_items, _ = _mq_read_dir(os.path.join(MQ_DIR, "queue"))
+    mq_items, _ = _mq_read_dir(os.path.join(mq.MQ_DIR, "queue"))
+    # Issue738_1 — 결정 집계는 prj3 판정 함수 한 곳(없거나 실패면 None → 종전 집계로 폴백·basis=legacy)
     return _fbot_board_payload(full, org, extras, inbox, escal, dl, extra_jobs=extra_jobs, inbox_items=inbox_items,
-                               mq_items=mq_items, question_items=question_items, bodies=bodies)
+                               mq_items=mq_items, question_items=question_items, bodies=bodies,
+                               mq_judge=mq.mq_judge_waiting())
 
 
 def _fbot_state_summary(nodes: list, dispatch: list) -> str:
@@ -8840,59 +4533,71 @@ def _resolve_project_root(abs_cwd: str) -> dict:
     return best
 
 
-def _frontmost_app_window() -> tuple:
-    """macOS 최전면 프로세스명 + 그 프로세스의 front window 제목 (Issue288).
-
-    반환 ("Code", "Issue.md — ___pm") 형태. 실패(비-macOS·접근성 권한 부재·osascript
-    오류·timeout)면 ("", "") — 호출자는 **fail-open**(기존 동작 유지) 할 것. 조용히
-    기능을 무력화하지 않기 위해 실패는 WARNING 으로 남긴다."""
-    script = ('tell application "System Events"\n'
-              '  set pname to name of first process whose frontmost is true\n'
-              '  try\n'
-              '    set wname to name of front window of process pname\n'
-              '  on error\n'
-              '    set wname to ""\n'
-              '  end try\n'
-              '  return pname & tab & wname\n'
-              'end tell')
-    try:
-        r = subprocess.run(["osascript", "-e", script], capture_output=True,
-                           text=True, timeout=3)
-    except Exception as e:
-        log(f"_frontmost_app_window failed: {e}", "WARNING")
-        return ("", "")
-    if r.returncode != 0:
-        log(f"_frontmost_app_window osascript rc={r.returncode}: "
-            f"{(r.stderr or '').strip()[:200]}", "WARNING")
-        return ("", "")
-    parts = (r.stdout or "").strip().split("\t", 1)
-    return (parts[0].strip(), parts[1].strip() if len(parts) > 1 else "")
+# Issue699 U4: macOS 최전면 창 조회·Simple Browser 포커스 게이트 판정(`_frontmost_app_window`·`_simple_browser_focus_skip`)은 open_handlers.py 로 이동(상단 재노출).
 
 
-def _simple_browser_focus_skip(mode: str, front_proc: str, front_win: str,
-                               target_cwd: str) -> str:
-    """Issue288 포커스 게이트 판정 (순수 함수 — 부수효과 없음, 단위검증용).
+# Issue762_6: worktree 경계 — 등록 경로 밖의 git worktree(Orca·Claude Code 가 만든 것 구분 없음)를 본 프로젝트로 묶는다.
+#   소속(이름·색·이모지)만 묶는다. 여는 자리는 `_resolve_project_root`(경로 prefix)를 그대로 써서
+#   worktree 세션의 열기가 본 repo 로 새지 않게 한다(작업 폴더를 연다).
+_worktree_main_cache: dict = {}
+_WORKTREE_CACHE_TTL = 300.0
 
-    반환: skip 사유 문자열, 빈 문자열이면 진행(=open 실행).
-      - never       → 항상 skip
-      - always/미지 → 항상 진행 (구 동작)
-      - gate        → VSCode 가 전면이고 그 창이 owner 프로젝트가 아니면 skip.
-                      VSCode 가 전면이 아니면(iTerm 등) 진행 — 그 세션과 상호작용
-                      중일 가능성이 높다. 판정 실패(front_proc="")도 fail-open."""
-    if mode == "never":
-        return "focus-never"
-    if mode != "gate":
+
+def _worktree_main_from_porcelain(porcelain: str, abs_cwd: str, pathmod=os.path) -> str:
+    """`git worktree list --porcelain` 출력 → abs_cwd 가 연결된 worktree 면 본 작업트리 경로(정규화), 아니면 "".
+
+    Windows git 은 `C:/Users/…` 슬래시 표기를 내고 세션 cwd 는 백슬래시라 normpath 로 맞추고,
+    비교는 normcase(대소문자·구분자)로 한다. 하위 판정 접두는 OS 구분자(형제 폴더 Main2 를 하위로 오인하지 않게)."""
+    block = (porcelain or "").split("\n\n", 1)[0].splitlines()
+    first = block[0] if block else ""
+    if not first.startswith("worktree ") or "bare" in block:
         return ""
-    # Issue327: Zed 가 전면이면 skip — Simple Browser 는 VSCode 전용 표면이라 여기서 열면
-    #   Zed 에서 타이핑 중인 사용자의 포커스를 VSCode 가 빼앗는다(창 제목 일치 여부와 무관).
-    if front_proc == "Zed":
-        return "zed-frontmost"
-    if front_proc not in ("Code", "Electron"):
+    raw = first[len("worktree "):].strip()
+    if not raw:
         return ""
-    owner_base = os.path.basename(target_cwd) if target_cwd else ""
-    if owner_base and owner_base in front_win:
+    cand = pathmod.normpath(raw)
+    key = lambda x: pathmod.normcase(pathmod.realpath(x))  # noqa: E731
+    real_cwd, real_main = key(abs_cwd), key(cand)
+    sep = pathmod.sep
+    # 본 작업트리 자신(또는 그 하위)은 worktree 가 아니다 — prefix 판정 몫
+    if real_cwd == real_main or real_cwd.startswith(real_main.rstrip(sep) + sep):
         return ""
-    return "not-frontmost"
+    return cand
+
+
+def _git_main_worktree(abs_cwd: str) -> str:
+    """abs_cwd 가 **연결된** worktree(또는 그 하위)면 본 작업트리 경로, 아니면 "".
+
+    `git worktree list --porcelain` 의 첫 항목이 본 작업트리다(bare 면 묶지 않는다).
+    git 없음·repo 아님·시간 초과는 전부 "" — 세션 목록을 그리는 길이라 예외를 내지 않는다. 결과는 5분 캐시."""
+    now = time.time()
+    hit = _worktree_main_cache.get(abs_cwd)
+    if hit and now - hit[0] < _WORKTREE_CACHE_TTL:
+        return hit[1]
+    main = ""
+    if os.path.isdir(abs_cwd):
+        try:
+            p = subprocess.run(["git", "-C", abs_cwd, "worktree", "list", "--porcelain"],
+                               capture_output=True, text=True, timeout=2)
+            if p.returncode == 0:
+                main = _worktree_main_from_porcelain(p.stdout, abs_cwd)
+        except (OSError, subprocess.SubprocessError):
+            main = ""
+    _worktree_main_cache[abs_cwd] = (now, main)
+    return main
+
+
+def _resolve_project_identity(abs_cwd: str) -> dict:
+    """소속 판정 — 경로 prefix(`_resolve_project_root`) 우선, 없으면 git worktree 의 본 작업트리로 한 번 더(Issue762_6).
+    worktree 로 묶였으면 행 사본에 `worktree_of`(본 작업트리 경로)를 싣는다."""
+    row = _resolve_project_root(abs_cwd)
+    if row:
+        return row
+    main = _git_main_worktree(abs_cwd)
+    if not main:
+        return {}
+    row = _resolve_project_root(main)
+    return dict(row, worktree_of=main) if row else {}
 
 
 def project_meta(cwd: str) -> dict:
@@ -8900,7 +4605,7 @@ def project_meta(cwd: str) -> dict:
     # Issue28: Projects.md peacock.color 우선, 없으면 hsl fallback
     abs_cwd = os.path.expanduser(cwd).rstrip("/")
     hsl_fallback = f"hsl({int(h[:4], 16) % 360}, 60%, 45%)"
-    matched = _resolve_project_root(abs_cwd)
+    matched = _resolve_project_identity(abs_cwd)
     if matched:
         name = matched.get("name") or os.path.basename(matched.get("path", "")) or abs_cwd
         color = matched.get("color") or hsl_fallback
@@ -8910,281 +4615,21 @@ def project_meta(cwd: str) -> dict:
         color = hsl_fallback
         emoji = ""
     name = (name or cwd).replace(" ", "_")
-    return {"cwd_hash": h, "name": name, "color": color, "emoji": emoji}
+    meta = {"cwd_hash": h, "name": name, "color": color, "emoji": emoji}
+    if matched.get("worktree_of"):
+        meta["worktree_of"] = matched["worktree_of"]
+    return meta
 
 
-# Issue42: hub 활동 피드 — hub_setting.yml 설정 + hook 이벤트 버퍼.
-# data/hub_setting.yml 은 사용자 설정(git 추적), data/hub/hook-feed.json 은 런타임 상태(gitignore).
-HUB_SETTING_FILE = os.path.join(REPO_ROOT, "data", "hub_setting.yml")
-# 설정 기본값 SSOT 템플릿 — 설정창 연필(✏️ 기본값 대비 변경) 판정의 1차 기준.
-# hub_setting.yml 에서 키가 지워졌을 때의 복원 참조본이기도 함.
-HUB_SETTING_ORG_FILE = os.path.join(REPO_ROOT, "data", "hub_setting_org.yml")
-HUB_SETTING_DEFAULTS = {"feed_limit": 100, "feed_default_visible": True, "feed_poll_interval": 5,
-                        "feed_show_project_emoji": True, "feed_show_project_name": True,
-                        "card_limit": 40, "search_limit": 200, "live_session_limit": 6,
-                        # Issue141: bind 주소 (문자열). env HTM_SERVER_HOST 미설정 시 사용.
-                        "bind_host": "127.0.0.1",
-                        # Issue267: 외부 통지 URL host (QR·hook 렌더). 빈 문자열=미설정(소비처 fallback).
-                        #   과거 DEFAULTS 누락으로 _load_hub_setting 가 스킵 → _handle_qr 이 advertise_host 를
-                        #   못 읽고 LAN IP 로 폴백하던 잠복 버그. 등재하여 정상 파싱. 권장값=MagicDNS hostname.
-                        "advertise_host": "",
-                        # allow_server_list: source-IP allowlist 게이트 토글 (bind_host 와 분리).
-                        #   true(기본)=비루프백 bind 시 Servers.md(check=O)+self allowlist 적재.
-                        #   false=bind_host(self)만 허용 → 외부 source IP 전부 차단. 변경 시 restart.
-                        "allow_server_list": True,
-                        # allow_list: hub_setting.yml inline source-IP allowlist (IP/CIDR 리스트).
-                        #   Servers.md 와 additive(병합) — 추가 grant. 호스트명 미지원(IP/CIDR 만, DNS 비의존).
-                        #   yml 표기: allow_list: [192.168.0.5, 192.168.0.0/24]. yml 전용(UI 미편집). 변경 시 restart.
-                        "allow_list": [],
-                        # Issue379: 수신 이름(Host 헤더) 게이트. true(기본)=known 집합 밖 이름은 421.
-                        #   known = bind_host + advertise_host + localhost + hostname(+.local) + extra_hosts.
-                        #   IP 리터럴 Host 는 항상 통과(잠김 방지). 변경 시 restart.
-                        "host_gate": True,
-                        # Issue379: 수신 허용 이름 추가분(리버스 프록시 도메인 등). yml 전용. 변경 시 restart.
-                        "extra_hosts": [],
-                        # Issue159: 활성세션 정렬 — updated(최근갱신순) / created(세션 시작순 고정)
-                        #   / project(Projects.md 번호순, 미등록 cwd 는 끝)
-                        "live_session_order": "updated",
-                        # Issue166: 명령(프롬프트) 전 빈 live 세션 표시 여부.
-                        #   false(기본)=전체 숨김 / true=프로젝트당 최신 1개 표시(Issue136 dedup)
-                        "live_session_show_empty": False,
-                        # Issue277: 활성세션 행 세션 ID 복사 버튼(📋) 표시 여부. true(기본)=표시.
-                        "live_session_copy_button": True,
-                        # Issue279: 새 피드 도착 시 헤더 토글 아이콘 깜빡임(🙉↔🙈). true(기본)=on.
-                        "feed_blink_on_new": True,
-                        # Issue169: hub UI 언어 — en(영어, 기본) / ko(한국어). 설계: _doc_arch/localization.md
-                        "language": "en",
-                        # Issue194: hub 내부 탭 렌더 모드. 설계: _doc_arch/hub_internal_tabs.md
-                        #   render_tab_mode: browser-tab(OS 탭) / hub-internal(기본·/hub-shell iframe 탭, Issue201)
-                        "render_tab_mode": "hub-internal",
-                        "tab_close_shortcut": "alt+w",
-                        "hub_single_window": True,
-                        "hub_lease_ttl": 30,
-                        # Issue237: 원격 브라우저 → Remote-SSH 연결 VSCode 에디터 열기.
-                        #   비루프백 source IP 의 open-project/open-session 요청에 한해 서버 `open` 대신
-                        #   vscode-remote://ssh-remote+<alias><path> URI 를 반환 → 브라우저가
-                        #   window.location 으로 발사, 클라이언트측(브라우저 머신) VSCode 가 이미 연결된
-                        #   Remote-SSH 창을 재사용해 연다. 빈 문자열(기본)=원격 분기 비활성(host-local open 폴백).
-                        #   값=클라이언트 ~/.ssh/config 의 이 서버 Host alias (예: gl).
-                        "ssh_remote_alias": "",
-                        # Issue288: 자동 렌더(hook 경로)의 Simple Browser 전면화 가드.
-                        #   gate(기본)=다른 프로젝트 VSCode 창이 전면이면 open skip(포커스 탈취 방지)
-                        #   / always=구 동작(항상 전면화) / never=자동 오픈 안 함(등록·채팅 URL 만).
-                        #   hub 페이지 클릭 경로(/open-project·/open-session)는 이 설정과 무관.
-                        "simple_browser_focus": "gate",
-                        # Issue258: 서버 로그 상세도 — VERBOSE/DEBUG/INFO(기본)/WARNING/ERROR/CRITICAL.
-                        #   값 미만 레벨 로그 억제. Chrome AX 크래시 직전 이벤트 타임라인 수집 시 VERBOSE 로 상향.
-                        "log_level": "INFO",
-                        # Issue353_2 M2-e: 라이브 표시 모드 — auto(기본)/live-tab/browser-tab.
-                        #   live-tab   = 세션당 라이브 뷰 1탭에 계속 append (기본 UX)
-                        #   browser-tab= 턴마다 아카이브 md 문서를 새 탭으로 (구 동작)
-                        #   auto       = live-tab 로 시작하되 브라우저가 열화(메모리·DOM 노드·
-                        #                렌더 시간)를 보고하면 그 탭을 browser-tab 으로 강등
-                        "render_display": "auto",
-                        # 강등 임계 — DOM 노드 수 / 렌더 1회 소요(ms) / JS 힙 사용률(%)
-                        "live_degrade_nodes": 12000,
-                        "live_degrade_render_ms": 400,
-                        "live_degrade_heap_pct": 85,
-                        # Issue353_3 M3: 적응형 렌더 게이트 — always/short/page(기본)/doc.
-                        #   판정 주체는 **서버 규칙 엔진**(메일박스 실측)이다. LLM 자율 판정을
-                        #   쓰지 않으므로 지시문 드리프트가 없다. 상세: services/hub/render_gate.py
-                        "auto_render": "page"}
-_hub_setting_cache: dict = {}
-_hub_setting_cache_mtime: float = 0.0
+# Issue699 U3: hub_setting.yml 로더·기본값·`_apply_log_level` 은 settings.py 로 이동(상단 `from settings import …` 재노출).
+#   Issue42: data/hub_setting.yml 은 사용자 설정(git 추적), data/hub/hook-feed.json 은 런타임 상태(gitignore).
 
 
-def _parse_yml_list(val: str) -> list:
-    """경량 인라인 리스트 파서 — `[a, b, c]` 또는 `a, b, c` → ['a','b','c'].
-    각 항목 따옴표·공백 제거, 빈 항목 drop. stdlib-only(외부 yaml 비의존)."""
-    s = val.strip()
-    if s.startswith("[") and s.endswith("]"):
-        s = s[1:-1]
-    return [x.strip().strip('"').strip("'") for x in s.split(",") if x.strip()]
+# Issue699 U4: 에디터 어댑터(Issue327·466 — editor.yml 조회·앱 이름·실행 파일 해석)는 open_handlers.py 로 이동(상단 재노출).
+#   EDITOR_SETTING_FILE·EDITOR_ICON_DIR 은 open_handlers 소유 — server 에서는 `__getattr__` 가 읽기 호환.
 
 
-def _load_hub_setting() -> dict:
-    """data/hub_setting.yml 의 flat key:value 설정 로드 (mtime 캐시, _load_projects_colors 패턴).
-    `#` 주석·빈 줄 무시. true/false·정수 캐스팅. 파일 부재·파싱 실패 시 코드 내장 기본값 사용 —
-    외부 yaml 의존 없는 stdlib-only 경량 파서."""
-    global _hub_setting_cache, _hub_setting_cache_mtime
-    try:
-        st = os.stat(HUB_SETTING_FILE)
-    except FileNotFoundError:
-        return dict(HUB_SETTING_DEFAULTS)
-    if st.st_mtime == _hub_setting_cache_mtime and _hub_setting_cache:
-        return _hub_setting_cache
-    setting = dict(HUB_SETTING_DEFAULTS)
-    try:
-        with open(HUB_SETTING_FILE, encoding="utf-8") as f:
-            for line in f:
-                line = line.split("#", 1)[0].strip()
-                if not line or ":" not in line:
-                    continue
-                key, _, val = line.partition(":")
-                key, val = key.strip(), val.strip()
-                if key not in HUB_SETTING_DEFAULTS:
-                    continue
-                if isinstance(HUB_SETTING_DEFAULTS[key], bool):
-                    setting[key] = (val.lower() == "true")
-                elif isinstance(HUB_SETTING_DEFAULTS[key], list):
-                    setting[key] = _parse_yml_list(val)  # allow_list 등 리스트 키
-                elif isinstance(HUB_SETTING_DEFAULTS[key], str):
-                    # bind_host 는 스칼라 또는 `[a, b]` 리스트 허용(멀티 bind).
-                    if key == "bind_host" and val.strip().startswith("["):
-                        setting[key] = _parse_yml_list(val)
-                    else:
-                        setting[key] = val  # Issue141: 문자열 키(bind_host 등) 그대로
-                else:
-                    try:
-                        setting[key] = int(val)
-                    except ValueError:
-                        pass
-    except Exception as e:
-        log(f"_load_hub_setting failed: {e}")
-        return _hub_setting_cache or dict(HUB_SETTING_DEFAULTS)
-    _hub_setting_cache = setting
-    _hub_setting_cache_mtime = st.st_mtime
-    _apply_log_level(setting)  # Issue258: log_level → _LOG_THRESHOLD 갱신
-    return setting
-
-
-def _apply_log_level(setting: dict) -> None:
-    """Issue258: hub_setting.yml log_level → 모듈 전역 _LOG_THRESHOLD 반영.
-    log() 가 _load_hub_setting() 을 직접 호출하면 재귀(로더 실패 시 log() 호출)라
-    로더가 임계값을 전역에 push 하는 단방향 구조."""
-    global _LOG_THRESHOLD
-    _LOG_THRESHOLD = LOG_LEVELS.get(str(setting.get("log_level", "INFO")).upper(), 2)
-
-
-# ── 에디터 어댑터 (Issue327) ────────────────────────────────────────────────
-# data/editor.yml(flat key:value) 를 읽어 앱 이름·기본 에디터를 결정한다.
-# 하드코딩 `open -a "Visual Studio Code"` 를 대체 — Zed 사용자가 hub 에서 무엇을 눌러도
-# VSCode 가 뜨던 결함(설계 인벤토리 #13)의 수정.
-EDITOR_SETTING_FILE = os.path.join(REPO_ROOT, "data", "editor.yml")
-_EDITOR_APP_DEFAULT = {"vscode": "Visual Studio Code", "zed": "Zed"}
-# 아이콘 캐시 — 앱 번들 .icns 에서 첫 요청 시 생성(타사 로고를 repo 에 커밋하지 않기 위함)
-EDITOR_ICON_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "assets", "editor")
-_EDITOR_APP_CANDIDATES = {
-    "vscode": ["/Applications/Visual Studio Code.app",
-               "/Applications/_editor/Visual Studio Code.app",
-               os.path.expanduser("~/Applications/Visual Studio Code.app")],
-    "zed": ["/Applications/Zed.app",
-            "/Applications/_editor/Zed.app",
-            os.path.expanduser("~/Applications/Zed.app")],
-}
-# Issue466: 비-macOS 의 에디터 **실행 파일** 후보.
-#   macOS 는 `open -a "<표시 이름>"` 계약이라 실행 파일이 필요 없지만, Linux·Windows 에는
-#   "앱 표시 이름" 개념 자체가 없어 실행 파일을 직접 호출해야 한다. 해석 순서는 셸의
-#   `_fpm_editor_bin`(sh/fpm_editors.sh)과 동일하게 두어, 에디터를 추가할 때 고칠 곳이
-#   셸·python 두 군데를 넘지 않게 한다.
-_EDITOR_EXE = {"vscode": ["code", "code-insiders"], "zed": ["zed", "zeditor"]}
-_EDITOR_EXE_CANDIDATES = {
-    "vscode": {
-        "Darwin": [a + "/Contents/Resources/app/bin/code"
-                   for a in _EDITOR_APP_CANDIDATES["vscode"]],
-        "Linux": ["/usr/bin/code", "/usr/local/bin/code", "/usr/share/code/bin/code",
-                  "/snap/bin/code", "/opt/visual-studio-code/bin/code",
-                  os.path.expanduser("~/.local/bin/code")],
-        # `%VAR%` 는 os.path.expandvars 가 Windows 에서 푼다(다른 OS 에선 후보 자체가 미사용)
-        "Windows": [r"%LOCALAPPDATA%\Programs\Microsoft VS Code\bin\code.cmd",
-                    r"%PROGRAMFILES%\Microsoft VS Code\bin\code.cmd",
-                    r"%PROGRAMFILES(X86)%\Microsoft VS Code\bin\code.cmd"],
-    },
-    "zed": {
-        "Darwin": [a + "/Contents/MacOS/cli" for a in _EDITOR_APP_CANDIDATES["zed"]],
-        "Linux": [os.path.expanduser("~/.local/bin/zed"), "/usr/bin/zed",
-                  "/usr/local/bin/zed", "/snap/bin/zed",
-                  os.path.expanduser("~/.local/zed.app/bin/zed"), "/opt/zed.app/bin/zed"],
-        "Windows": [r"%LOCALAPPDATA%\Programs\Zed\Zed.exe",
-                    r"%LOCALAPPDATA%\Zed\Zed.exe",
-                    r"%PROGRAMFILES%\Zed\Zed.exe"],
-    },
-}
-
-
-def _editor_cfg(key: str, default: str = "") -> str:
-    """data/editor.yml flat key:value 조회. 파일·키 부재 시 default."""
-    try:
-        with open(EDITOR_SETTING_FILE, encoding="utf-8") as fh:
-            for line in fh:
-                m = re.match(r"\s*" + re.escape(key) + r"\s*:\s*(.*)$", line)
-                if m:
-                    v = re.sub(r"\s*#.*$", "", m.group(1)).strip()
-                    return v or default
-    except OSError:
-        pass
-    return default
-
-
-def _default_editor() -> str:
-    ed = _editor_cfg("default_editor", "vscode").lower()
-    return ed if ed in _EDITOR_APP_DEFAULT else "vscode"
-
-
-def _editor_app_name(editor: str = "") -> str:
-    """macOS `open -a` 대상 앱 이름. editor.yml 의 app_<editor> 로 override 가능.
-
-    ⚠️ **macOS 전용 계약**이다 — 다른 OS 에는 앱 표시 이름 개념이 없다.
-    비-macOS 의 대응물은 `_editor_bin()`(실행 파일 경로).
-    """
-    ed = (editor or _default_editor()).lower()
-    if ed not in _EDITOR_APP_DEFAULT:
-        ed = "vscode"
-    return _editor_cfg(f"app_{ed}", "") or _EDITOR_APP_DEFAULT[ed]
-
-
-def _editor_bin(editor: str = "") -> str:
-    """에디터 CLI 실행 파일 절대경로. 못 찾으면 빈 문자열 (Issue466).
-
-    해석 순서는 셸 `_fpm_editor_bin`(sh/fpm_editors.sh)과 **동일**하다 —
-    번호 런처(cdfv)·경로 런처(v/z)·hub 서버가 같은 규칙을 공유해야 하기 때문:
-
-      1) env override  `FPM_EDITOR_BIN_VSCODE` / `FPM_EDITOR_BIN_ZED`
-      2) data/editor.yml 의 `bin_<editor>`
-      3) PATH 탐색 (`code` / `zed`)
-      4) 플랫폼별 관례 설치 경로 후보
-      5) 실패 → "" (fail-loud 는 호출부 `_open_cmd()` 가 로그로 낸다)
-
-    macOS 도 후보를 갖는다 — `open -a` 를 못 쓰는 맥락(직접 실행)에 대비한 대칭이며,
-    tdd 가 세 플랫폼 분기를 한 머신에서 드라이런할 수 있게 하는 근거이기도 하다.
-    """
-    ed = (editor or "").lower()
-    if ed not in _EDITOR_APP_DEFAULT:
-        return ""
-
-    def _usable(p: str) -> str:
-        p = os.path.expanduser(os.path.expandvars(p or ""))
-        # Windows 는 X_OK 가 사실상 무의미(존재=실행 가능) → isfile 로 충분
-        if p and os.path.isfile(p) and (_platform_key() == "Windows" or os.access(p, os.X_OK)):
-            return p
-        return ""
-
-    # 1) env override
-    got = _usable(os.environ.get(f"FPM_EDITOR_BIN_{ed.upper()}", "").strip())
-    if got:
-        return got
-    # 2) editor.yml
-    got = _usable(_editor_cfg(f"bin_{ed}", "").strip())
-    if got:
-        return got
-    # 3) PATH
-    for exe in _EDITOR_EXE.get(ed, []):
-        found = shutil.which(exe)
-        if found:
-            return found
-    # 4) 관례 설치 경로
-    for cand in _EDITOR_EXE_CANDIDATES.get(ed, {}).get(_platform_key(), []):
-        got = _usable(cand)
-        if got:
-            return got
-    # 5) 미탐지
-    return ""
-
-
-# Issue542: 에디터별 세션 딥링크 능력표 — "그 세션 탭을 직접 열 수 있는가".
-#   vscode 는 `vscode://anthropic.claude-code/open?session=` 로 탭 포커스, zed 는 딥링크 없음
-#   (Issue327 능력 매트릭스 session_deeplink). 헤더 버튼 표시와 /open-session 동작이 공유한다.
-_EDITOR_SESSION_DEEPLINK = {"vscode": True, "zed": False}
+# Issue542: 에디터별 세션 딥링크 능력표 `_EDITOR_SESSION_DEEPLINK` 는 open_handlers.py 로 이동(상단 재노출) — `_session_open_mode` 가 읽는다.
 
 
 def _session_open_mode(sid: str) -> tuple:
@@ -9197,43 +4642,75 @@ def _session_open_mode(sid: str) -> tuple:
       면 열기 불가 — 확장이 목록에서 빼서 빈 새 세션이 열린다(Issue595)
     헤더 렌더(md_shell)와 /open-session 이 이 함수 하나로 판정해 표시·동작이 갈리지 않는다.
     """
-    origin = ""
-    try:
-        with sessions_lock:
-            for (_h, _sid), entry in sessions.items():
-                if _sid == sid:
-                    origin = _origin_from_caps(entry.get("capabilities") or {})
-                    break
-    except Exception:
-        origin = ""
+    origin = _session_host(sid)
     if origin in _EDITOR_SESSION_DEEPLINK:
         return origin, _EDITOR_SESSION_DEEPLINK[origin]
     ed = _default_editor()
-    if origin == "terminal":
+    # Issue762_2: Orca 세션도 에디터 탭이 없다 — 기본 에디터(VSCode)로 열면 «Orca 에서 누른 것이 VSCode 로 열림» 이 된다
+    if origin in ("terminal", "orca"):
         return ed, False
     if not origin and _transcript_headless(sid):
         return ed, False
     return ed, _EDITOR_SESSION_DEEPLINK.get(ed, False)
 
 
-def _focus_editor_cmd(editor: str, workspace: str) -> list:
-    """Issue542: 에디터 앱 포커스만 하는 명령. macOS 는 `open -a <앱>`(경로 없음 → 창 전면화만).
+def _session_face(sid: str) -> tuple:
+    """Issue771: 헤더 세션 버튼 «표시» 판정 단일 지점 → (표시 호스트, 열기 가능 여부).
 
-    다른 OS 에는 "앱만 전면화" 하는 공통 수단이 없어 워크스페이스 열기로 대신한다
-    (이미 열린 창이면 에디터가 그 창을 전면화한다).
+    `_session_open_mode`(에디터 앱 대상 판정)를 그대로 두고, Orca 세션만 Orca 얼굴로 덮는다 —
+    열기 가능 여부는 능력표 `orca.open_session` 칸(native 면 /open-session 이 어댑터로 간다).
+    terminal 세션은 세션 버튼 얼굴이 없어 종전대로 기본 에디터 얼굴·앱 포커스다.
     """
-    if _platform_key() == "Darwin":
-        return ["open", "-a", _editor_app_name(editor)]
-    return _open_cmd(workspace, editor)
+    if _session_host(sid) == "orca":
+        return "orca", _host_cap("orca", "open_session")[0] == "native"
+    return _session_open_mode(sid)
+
+
+# Issue699 U4: `_focus_editor_cmd`(Issue542 에디터 앱 포커스 명령)는 open_handlers.py 로 이동(상단 재노출).
+
+
+_SESSION_HOSTS = ("vscode", "zed", "orca", "terminal")
+
+
+def _session_caps(sid: str) -> dict:
+    """Issue762_2: 세션 기록(capabilities) 읽기 단일 지점 — 미등록·오류면 빈 dict."""
+    try:
+        with sessions_lock:
+            for (_h, _sid), entry in sessions.items():
+                if _sid == sid:
+                    return dict(entry.get("capabilities") or {})
+    except Exception:
+        pass
+    return {}
+
+
+def _session_host(sid: str) -> str:
+    """Issue762_2: 세션 호스트 조회 — 미등록이면 빈 문자열(서버는 판정하지 않는다).
+
+    Issue778: 레지스트리에서 빠진(종료·GC·hub 재기동) Orca 세션은 트랜스크립트 머리에 기록된
+    entrypoint(`orca`)로 orca 를 돌려준다 — 기록된 값이라 추측 아님. 이것이 없으면 Orca 채팅 세션
+    문서가 세션 종료 뒤 VSCode 얼굴로 떨어진다. 그 외 entrypoint 는 종전대로 빈 문자열.
+    """
+    caps = _session_caps(sid)
+    if caps:
+        return _origin_from_caps(caps)
+    if ((_transcript_head(sid) or {}).get("entrypoint") or "") == "orca":
+        return "orca"
+    return ""
 
 
 def _origin_from_caps(caps: dict) -> str:
-    """세션 capabilities → origin (vscode|zed|terminal). Issue327 로 3값화.
+    """세션 capabilities → origin (vscode|zed|orca|terminal). Issue327 로 3값화 · Issue762_2 로 4값.
 
+    - Issue762_2: 등록 hook 이 판정기(prj3 lib/host-detect.sh) 결과를 caps.host 로 싣는다 —
+      서버는 **조회만** 한다. 칸이 없거나 모르는 값이면(옛 hook 판) 아래 옛 방식으로 읽는다
     - VSCode 확장: CLAUDE_CODE_ENTRYPOINT=claude-vscode
     - Zed: ACP 브리지라 entrypoint 가 sdk-ts 로만 보인다 → 판정 hook(prj3)이 caps.editor="zed"
       를 실어 보내야 구분 가능. 서버는 그 신호를 신뢰하고, 없으면 terminal 로 둔다.
     """
+    host = str(caps.get("host", "")).strip().lower()
+    if host in _SESSION_HOSTS:
+        return host
     ep = str(caps.get("entrypoint", "")).strip()
     if ep == "claude-vscode":
         return "vscode"
@@ -9243,7 +4720,19 @@ def _origin_from_caps(caps: dict) -> str:
     return "terminal"
 
 
-_CANONICAL_LAUNCHERS = ("pm-do", "board", "manual", "ide")
+_SID_RE = re.compile(r"[A-Za-z0-9_-]{1,128}")
+
+
+def _request_host(sid) -> str:
+    """Issue762_4: 요청에 실린 sid(문서·헤더·대시보드) → 그 세션의 호스트. 없음·형식 위반·미등록이면 ""."""
+    sid = str(sid or "").strip()
+    if not sid or not _SID_RE.fullmatch(sid):
+        return ""
+    return _session_host(sid)
+
+
+# Issue762_8: handoff — 호스트(Orca 창 등)로 맡긴 위임 몸체. 지시문 끝 표식을 topic hook 이 보고 싣는다(prj3#Issue1372_4)
+_CANONICAL_LAUNCHERS = ("pm-do", "board", "manual", "ide", "handoff")
 
 
 def _launched_by_from_caps(caps: dict) -> str:
@@ -9263,346 +4752,11 @@ def _launched_by_from_caps(caps: dict) -> str:
     return v if v in _CANONICAL_LAUNCHERS else ""
 
 
-def _editor_icon_file(editor: str) -> str:
-    """에디터 아이콘 PNG 경로. 없으면 앱 번들 .icns 에서 1회 생성(실패 시 빈 문자열).
-
-    타사 상표 이미지를 repo 에 커밋하지 않기 위해 런타임 생성·캐시한다.
-    """
-    ed = (editor or "").lower()
-    if ed not in _EDITOR_APP_CANDIDATES:
-        return ""
-    out = os.path.join(EDITOR_ICON_DIR, f"{ed}.png")
-    if os.path.isfile(out):
-        return out
-    app = next((a for a in _EDITOR_APP_CANDIDATES[ed] if os.path.isdir(a)), "")
-    if not app:
-        return ""
-    res = os.path.join(app, "Contents", "Resources")
-    icns = ""
-    try:
-        for fn in sorted(os.listdir(res)):
-            if fn.endswith(".icns") and "document" not in fn.lower():
-                icns = os.path.join(res, fn)
-                break
-    except OSError:
-        return ""
-    if not icns:
-        return ""
-    try:
-        os.makedirs(EDITOR_ICON_DIR, exist_ok=True)
-        subprocess.run(["sips", "-s", "format", "png", icns, "--out", out,
-                        "--resampleWidth", "64"],
-                       stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, check=True)
-    except Exception:
-        return ""
-    return out if os.path.isfile(out) else ""
+# Issue699 U4: `_editor_icon_file`·`_ssh_remote_uri`(Issue237)는 open_handlers.py 로 이동(상단 재노출).
 
 
-def _ssh_remote_uri(cwd: str, alias: str) -> str:
-    """Issue237: Remote-SSH 워크스페이스 열기 URI.
-    클라이언트(브라우저) OS 의 vscode-remote:// 핸들러가 alias 로 이미 연결된
-    창을 재사용해 cwd 를 연다. alias 는 클라이언트 ~/.ssh/config 기준 Host 이름이며
-    절대경로 cwd 를 변환 없이 그대로 사용(Remote-SSH 는 서버 파일시스템 경로 그대로)."""
-    return f"vscode-remote://ssh-remote+{alias}{cwd}"
-
-
-# Issue168: 설정 모달 UI 스키마 — ⚙️ 버튼이 여는 인앱 3탭 설정창의 분류·위젯·유효값·적용방식.
-#   탭(tab): basic(기본)/session(세션관리)/advanced(고급)
-#   위젯(widget): toggle(bool)/select/number/text
-#   적용(apply): auto(server.py mtime 재로드) / hook(글로벌 hook grep, 다음 렌더 turn) / restart(서버 재시작 필요)
-#   분류 SSOT: _doc_arch/hub_settings_ui.md (본 상수는 그 미러)
-HUB_SETTING_SCHEMA = [
-    # 탭 1: 기본 — 브라우저·언어 + 탭 동작 (Issue197: render·tab 키 advanced 이동 → Issue268:
-    #   browser_tab_reuse 와의 혼동 해소를 위해 render_tab_mode 만 basic 복귀)
-    {"key": "default_browser", "tab": "basic", "widget": "select",
-     "options": ["firefox", "chrome", "edge", "safari", "ego"], "allow_custom": True,
-     "apply": "hook", "comment": "Claude Code(렌더 hook)가 렌더 결과·hub 페이지를 열 때 사용할 브라우저 — firefox/chrome/edge/safari/ego 또는 .app 절대경로 (ego=ego lite, prj3#Issue533. 자동화 엔진과 같은 앱이나 사용자 창과 에이전트 task space 는 분리된다)"},
-    # Issue170: 3-way 브라우저 자동 open 동작 (구 browser_focus 대체, off/background/foreground).
-    {"key": "browser_open", "tab": "basic", "widget": "select",
-     "options": ["off", "background", "foreground"],
-     "apply": "hook", "comment": "Claude Code(렌더 hook)가 렌더 후 브라우저를 자동으로 열지 — off=열지 않고 채팅에 URL만 표시 / background=열되 포커스 미탈취(open -g) / foreground=열고 포커스 이동"},
-    {"key": "browser_tab_reuse", "tab": "basic", "widget": "toggle",
-     "apply": "hook", "comment": "Claude Code(렌더 hook)가 /hub 페이지를 열 때 OS 브라우저의 기존 fpm-hub 명명 탭을 재사용할지 — on=기존 탭 재사용 / off=매번 새 탭. ⚠️ Chrome/Edge/Safari 전용(AppleScript 탭 제어) — Firefox·커스텀 앱은 탭 제어 미지원이라 비활성 (Issue272). OS 브라우저 탭 전용 — hub 내부 탭바('렌더 표시 방식')와 무관. 렌더(..show/..ask) 결과는 값과 무관하게 항상 새 탭"},
-    # Issue194: 렌더 표시 방식 — OS 브라우저 탭 vs hub 쉘 내부 iframe 탭 (Issue268: advanced→basic 복귀)
-    {"key": "render_tab_mode", "tab": "basic", "widget": "select",
-     "options": ["browser-tab", "hub-internal"],
-     "apply": "hook", "comment": "Claude Code 렌더 결과를 여는 위치 — browser-tab=OS 브라우저 새 탭/창(기본) / hub-internal=hub 화면(/hub-shell) 상단 내부 탭바에 iframe 으로 열림(OS 새 탭 미생성). 내부 탭을 쓰려면 hub-internal 선택. 세부 옵션(탭 닫기 단축키·단일 창 강제·리스 TTL)은 고급 탭"},
-    # Issue169: hub UI 언어 (en/ko). 저장 후 hub 페이지 reload 시 반영. 설계: _doc_arch/localization.md
-    {"key": "language", "tab": "basic", "widget": "select",
-     "options": ["en", "ko"],
-     "apply": "auto", "comment": "hub 서버가 hub UI 를 그릴 때 쓰는 언어 — en(영어, 기본)/ko(한국어). 저장 후 페이지 reload 시 반영"},
-    # 탭 2: 세션관리(표시) — 세션·피드·카드 표시 (전부 server.py 소비 → auto). Issue197: 피드 키 일원화
-    {"key": "live_session_limit", "tab": "session", "widget": "number", "min": 0,
-     "apply": "auto", "comment": "hub 화면 활성 세션 카드 1장에 표시할 최대 행 수 (0=무제한)"},
-    {"key": "live_session_order", "tab": "session", "widget": "select",
-     "options": ["updated", "created", "project"],
-     "apply": "auto", "comment": "hub 화면 활성 세션 카드 정렬 기준 — updated(최근 갱신순)/created(생성순)/project(프로젝트순)"},
-    {"key": "live_session_show_empty", "tab": "session", "widget": "toggle",
-     "apply": "auto", "comment": "hub 화면에 아직 명령이 없는 빈 live 세션도 표시할지 (false=숨김)"},
-    {"key": "card_limit", "tab": "session", "widget": "number", "min": 0,
-     "apply": "auto", "comment": "hub 화면에 표시할 htm 렌더 카드 최대 수 (0=무제한)"},
-    {"key": "search_limit", "tab": "session", "widget": "number", "min": 0,
-     "apply": "auto", "comment": "hub 서버가 디스크 재스캔 시 디렉토리당 읽는 파일 상한 (0=무제한)"},
-    # Issue352: htm registry 자동 만료 — 목록 무한 누적 차단 (정책 SSOT htm-lifecycle-design.md)
-    {"key": "htm_registry_keep", "tab": "session", "widget": "number", "min": 0,
-     "apply": "auto", "comment": "hub 문서 목록에 무조건 남길 최신 문서 수 (mtime 최신순). 이 개수를 넘는 오래된 문서는 '보존 기간'을 지나면 목록에서 자동으로 빠진다 — 파일은 지우지 않으므로 '디스크 재스캔'으로 되살릴 수 있다"},
-    {"key": "htm_registry_age_days", "tab": "session", "widget": "number", "min": 0,
-     "apply": "auto", "comment": "hub 문서 보존 기간(일). '무조건 남길 수'를 넘는 문서 중 이 기간 안에 만들어진 것만 목록에 남는다. 두 값이 모두 0이면 자동 정리를 하지 않는다(무한 누적)"},
-    # 피드 키 묶음 (Issue197: feed_default_visible basic→session, feed_poll_interval advanced→session)
-    {"key": "feed_default_visible", "tab": "session", "widget": "toggle",
-     "apply": "auto", "comment": "hub 화면 첫 접속 시 피드 사이드바를 펼쳐 보일지"},
-    {"key": "feed_limit", "tab": "session", "widget": "number", "min": 1,
-     "apply": "auto", "comment": "hub 서버가 피드에 보관·표시하는 최대 항목 수"},
-    {"key": "feed_poll_interval", "tab": "session", "widget": "number", "min": 1,
-     "apply": "auto", "comment": "브라우저(hub 화면)가 피드를 다시 가져오는 폴링 주기(초, 참고값)"},
-    {"key": "feed_show_project_emoji", "tab": "session", "widget": "toggle",
-     "apply": "auto", "comment": "hub 화면 피드 항목에 프로젝트 이모지를 표시할지"},
-    {"key": "feed_show_project_name", "tab": "session", "widget": "toggle",
-     "apply": "auto", "comment": "hub 화면 피드 항목에 프로젝트명을 표시할지"},
-    # 탭 3: 고급 — 렌더·탭 + 네트워크 (Issue197: render·tab 키 basic→advanced 이동,
-    #   Issue268: render_tab_mode 는 basic 복귀 — 나머지 탭 세부 키는 잔류)
-    # 렌더·탭 동작
-    # Issue295: 표면(surface) 축 분리 — vscode 값 신설, hub 는 원뜻(hub http URL + 외부 브라우저) 복원
-    {"key": "render_target", "tab": "advanced", "widget": "select",
-     "options": ["local-open", "hub", "vscode", "both"],
-     "apply": "hook", "comment": "Claude Code(렌더 hook)가 ..show 렌더 결과를 표시하는 경로 — local-open=로컬 file:// 를 외부 브라우저로 열기 / hub=hub 서버 http URL 을 외부 브라우저로 열기 / vscode=외부 브라우저 open 금지, VSCode Simple Browser 패널에 렌더(+채팅 URL fallback) / both=local-open + hub URL 병기. ⚠️ URL 형식(file:// vs http)과 표면(외부 브라우저 vs VSCode 패널)은 별개 축 — vscode 만 표면을 바꿈"},
-    # Issue288: 자동 렌더의 VSCode 전면화 가드 (클릭 경로 /open-project·/open-session 은 무관)
-    {"key": "simple_browser_focus", "tab": "advanced", "widget": "select",
-     "options": ["gate", "always", "never"],
-     "apply": "auto", "comment": "Claude Code 자동 렌더가 Simple Browser 패널을 열며 VSCode 창을 전면화할지 — gate(기본)=사용자가 다른 프로젝트 VSCode 창에서 작업 중이면 열지 않음(타이핑 중 포커스 탈취 방지) / always=항상 전면화(구 동작) / never=자동 오픈 안 함(문서 등록·채팅 URL 만). hub 페이지 버튼 클릭으로 여는 경로는 이 설정과 무관하게 항상 열림"},
-    {"key": "tab_close_shortcut", "tab": "advanced", "widget": "text",
-     "apply": "auto", "comment": "hub 화면 내부 탭을 닫는 단축키 ([ctrl+][alt+][shift+][meta+]<key>). ⚠️ ctrl+w/meta+w 는 브라우저가 선점할 수 있음"},
-    # Issue194: hub 내부 탭 모드(render_tab_mode=hub-internal) 단일 창 강제
-    {"key": "hub_single_window", "tab": "advanced", "widget": "toggle",
-     "apply": "auto", "comment": "hub 서버가 호스트(source-IP)당 hub 쉘 창을 1개로 강제할지 — true=2번째 창에 takeover 안내 / false=다중 창 허용"},
-    {"key": "hub_lease_ttl", "tab": "advanced", "widget": "number", "min": 5,
-     "apply": "auto", "comment": "hub 서버가 hub 쉘 리스를 회수하기까지의 heartbeat 만료(초). 브라우저의 SSE keepalive 가 이 시간 이상 끊기면 회수"},
-    # 네트워크
-    # Issue426: 이 둘은 **짝**이다 — 외부 기기에서 hub 를 열려면 양쪽 다 필요하다.
-    #   종전 설명은 서로를 가리키지 않아, 접속이 안 될 때 어느 쪽 문제인지 알 수 없었다
-    #   (실발생: fg1 이 bind_host=127.0.0.1 이라 안 열렸는데 설정창만 봐선 원인 불명).
-    #   "tailscale" 이라는 단어도 어디에도 없어 검색으로도 못 찾았다.
-    {"key": "bind_host", "tab": "advanced", "widget": "text",
-     "apply": "restart", "comment": "hub 서버가 listen 할 네트워크 인터페이스. 127.0.0.1=루프백 전용(이 PC 에서만 열림) / LAN IP=같은 공유기 안 기기 허용 / 0.0.0.0=전 인터페이스 / [a, b]=멀티. ⚠️ 다른 기기(폰·노트북)에서 접속이 안 되면 대개 여기가 127.0.0.1 이다 — 열어도 안 되면 짝인 advertise_host 를 함께 확인. 변경 시 서버 restart 필요"},
-    {"key": "advertise_host", "tab": "advanced", "widget": "text", "optional": True,
-     "apply": "hook", "comment": "외부 기기에서 이 hub 를 열 주소(호스트명·IP). 채팅 링크와 /healthz 의 advertise_url 에 쓰인다. 비워 두면 링크를 만들지 않는다(=외부 공유 안 함). ⚠️ bind_host=0.0.0.0 이면 생략 금지. 【Tailscale 을 쓴다면】 LAN IP 는 DHCP 로 바뀌므로 MagicDNS 이름 {host}.{tailnet}.ts.net 을 권장 — 설정 https://tailscale.com/kb/1081/magicdns (macOS 는 자기 이름 해석에 /etc/resolver/{tailnet}.ts.net → nameserver 100.100.100.100 필요). Tailscale 은 선택이며 안 쓰면 LAN IP 나 호스트명을 넣으면 된다"},
-    {"key": "allow_server_list", "tab": "advanced", "widget": "toggle",
-     "apply": "restart", "comment": "hub 서버 접속 허용 게이트 (source-IP 기준) — true=Servers.md 화이트리스트+자기 자신 허용 / false=자기 자신(bind_host)만 허용, 외부 전부 차단. 변경 시 서버 restart 필요"},
-    # Issue379: 수신 이름(Host 헤더) 게이트 — 위 source-IP 게이트의 짝
-    {"key": "host_gate", "tab": "advanced", "widget": "toggle",
-     "apply": "restart", "comment": "hub 서버 접속 허용 게이트 (수신 이름=Host 헤더 기준) — true(기본)=bind_host·advertise_host·localhost·hostname(.local)·extra_hosts 만 허용하고 그 외 이름은 421 거부(DNS rebinding 방어) / false=모든 이름 허용(종전). IP 리터럴 Host 는 항상 통과. 변경 시 서버 restart 필요"},
-    {"key": "ssh_remote_alias", "tab": "advanced", "widget": "text", "optional": True,
-     "apply": "auto", "comment": "hub 서버가 원격 브라우저의 open-project/open-session 요청에 vscode-remote://ssh-remote+<alias> 링크로 응답할 때 쓰는 SSH alias (클라이언트 ~/.ssh/config 의 Host 이름, ex: gl). 빈 값=비활성"},
-    # Issue277: 활성세션 행 세션 ID 복사 버튼(📋) 표시 여부
-    {"key": "live_session_copy_button", "tab": "advanced", "widget": "toggle",
-     "apply": "auto", "comment": "hub 화면 활성 세션 행 X(닫기) 왼쪽에 세션 ID 복사 버튼(📋)을 표시할지 — true(기본)=표시 / false=숨김. /cc-session id 없이 hub 에서 바로 sid 복사"},
-    # Issue279: 새 피드 도착 시 헤더 활동피드 토글 아이콘 깜빡임
-    {"key": "feed_blink_on_new", "tab": "advanced", "widget": "toggle",
-     "apply": "auto", "comment": "새 활동피드 항목이 도착하면 헤더 토글 아이콘(🙉↔🙈)을 잠깐 깜빡여 알림 — true(기본)=on / false=off"},
-]
-HUB_SETTING_SCHEMA_BY_KEY = {s["key"]: s for s in HUB_SETTING_SCHEMA}
-# advertise_host 는 yml 에서 기본 주석 처리(`# advertise_host: ...`)된 optional 키.
-_HOST_RE = re.compile(r"^[A-Za-z0-9._\-]*$")
-
-
-def _cast_setting_value(schema: dict, val: str):
-    """raw 문자열 val 을 schema widget 기준 타입으로 캐스팅."""
-    w = schema["widget"]
-    if w == "toggle":
-        return val.lower() == "true"
-    if w == "number":
-        try:
-            return int(val)
-        except ValueError:
-            return 0
-    return val  # select / text → 문자열 그대로
-
-
-def _load_hub_setting_raw() -> dict:
-    """Issue168: hub_setting.yml 의 **모든** 스키마 키 현재값을 반환 (HUB_SETTING_DEFAULTS
-    화이트리스트 제한 없이 — browser_*·render_target·advertise_host 등 hook 소비 키 포함).
-    주석 처리된 optional 키(advertise_host)는 미설정(빈 문자열)으로 반환. server.py 의
-    _load_hub_setting 캐시와 독립 — 파일 직독."""
-    values = {}
-    # 스키마 기본값(파일에 라인 없을 때 폴백): toggle→False, number→0, str→""
-    for s in HUB_SETTING_SCHEMA:
-        if s["widget"] == "toggle":
-            values[s["key"]] = bool(HUB_SETTING_DEFAULTS.get(s["key"], False))
-        elif s["widget"] == "number":
-            values[s["key"]] = int(HUB_SETTING_DEFAULTS.get(s["key"], 0))
-        else:
-            values[s["key"]] = str(HUB_SETTING_DEFAULTS.get(s["key"], ""))
-    try:
-        with open(HUB_SETTING_FILE, encoding="utf-8") as f:
-            for line in f:
-                # 주석 전용 라인은 무시 (optional 키 주석은 미설정 의미 → 폴백 유지)
-                stripped = line.lstrip()
-                if stripped.startswith("#") or ":" not in stripped:
-                    continue
-                body = line.split("#", 1)[0].strip()  # inline 주석 제거
-                if ":" not in body:
-                    continue
-                key, _, val = body.partition(":")
-                key, val = key.strip(), val.strip()
-                if key in HUB_SETTING_SCHEMA_BY_KEY:
-                    values[key] = _cast_setting_value(HUB_SETTING_SCHEMA_BY_KEY[key], val)
-    except FileNotFoundError:
-        pass
-    except Exception as e:
-        log(f"_load_hub_setting_raw failed: {e}")
-    return values
-
-
-def _load_hub_setting_org() -> dict:
-    """data/hub_setting_org.yml(기본값 SSOT 템플릿)의 스키마 키 값을 반환.
-    설정창 연필(기본값 대비 변경) 판정의 1차 기준. 파일 부재·파싱 실패 시 빈 dict
-    반환 → 호출측이 HUB_SETTING_DEFAULTS/위젯 자연기본으로 fallback."""
-    values = {}
-    try:
-        with open(HUB_SETTING_ORG_FILE, encoding="utf-8") as f:
-            for line in f:
-                stripped = line.lstrip()
-                if stripped.startswith("#") or ":" not in stripped:
-                    continue
-                body = line.split("#", 1)[0].strip()
-                if ":" not in body:
-                    continue
-                key, _, val = body.partition(":")
-                key, val = key.strip(), val.strip()
-                if key in HUB_SETTING_SCHEMA_BY_KEY:
-                    values[key] = _cast_setting_value(HUB_SETTING_SCHEMA_BY_KEY[key], val)
-    except FileNotFoundError:
-        log(f"_load_hub_setting_org: {HUB_SETTING_ORG_FILE} 부재 — 내장 기본값 fallback")
-    except Exception as e:
-        log(f"_load_hub_setting_org failed: {e}")
-    return values
-
-
-def _validate_setting(schema: dict, val) -> str:
-    """단일 키 값 검증. 통과 시 None, 실패 시 에러 문자열."""
-    w = schema["widget"]
-    if w == "toggle":
-        if not isinstance(val, bool):
-            return f"{schema['key']}: bool required"
-    elif w == "number":
-        if not isinstance(val, int) or isinstance(val, bool):
-            return f"{schema['key']}: integer required"
-        if val < schema.get("min", 0):
-            return f"{schema['key']}: must be >= {schema.get('min', 0)}"
-    elif w == "select":
-        if val in schema["options"]:
-            return None
-        if schema.get("allow_custom") and isinstance(val, str) and val.startswith("/") and val.endswith(".app"):
-            return None
-        return f"{schema['key']}: must be one of {schema['options']} (or .app path)"
-    elif w == "text":
-        if not isinstance(val, str):
-            return f"{schema['key']}: string required"
-        if not schema.get("optional") and not val:
-            return f"{schema['key']}: required"
-        if not _HOST_RE.match(val):
-            return f"{schema['key']}: invalid host chars"
-    return None
-
-
-def _setting_to_yml_value(schema: dict, val) -> str:
-    """파이썬 값 → yml 표기 문자열."""
-    if schema["widget"] == "toggle":
-        return "true" if val else "false"
-    return str(val)
-
-
-def _write_hub_setting(payload: dict, client_mtime: float = None):
-    """Issue168: payload(변경 diff)를 hub_setting.yml 에 주석 보존하며 기록.
-    라인 in-place 치환(inline 주석 보존) + temp→os.replace 원자적 쓰기.
-    반환 (ok, restart_required, status_code, err)."""
-    if not isinstance(payload, dict) or not payload:
-        return False, [], 400, "empty payload"
-    # 1. 키 화이트리스트 + 값 검증
-    for key, val in payload.items():
-        sc = HUB_SETTING_SCHEMA_BY_KEY.get(key)
-        if sc is None:
-            return False, [], 400, f"unknown key: {key}"
-        err = _validate_setting(sc, val)
-        if err:
-            return False, [], 400, err
-    # 2. 위험 조합 차단: 결과 bind_host=0.0.0.0 + advertise_host 빈값
-    cur = _load_hub_setting_raw()
-    merged = dict(cur)
-    merged.update(payload)
-    if merged.get("bind_host") == "0.0.0.0" and not (merged.get("advertise_host") or "").strip():
-        return False, [], 400, "bind_host 0.0.0.0 requires advertise_host (URL 좀비 가드)"
-    # 3. 동시편집 감지 (선택): client_mtime 제공 시 현재 mtime 과 비교
-    try:
-        cur_mtime = os.stat(HUB_SETTING_FILE).st_mtime
-    except FileNotFoundError:
-        return False, [], 500, "hub_setting.yml not found"
-    if client_mtime is not None and abs(cur_mtime - float(client_mtime)) > 1e-6:
-        return False, [], 409, "file changed externally — reload"
-    # 4. 라인 in-place 치환
-    try:
-        with open(HUB_SETTING_FILE, encoding="utf-8") as f:
-            lines = f.readlines()
-    except OSError as e:
-        return False, [], 500, f"read failed: {e}"
-
-    active_re = re.compile(r"^(\s*)([a-z_]+)(\s*:\s*)(\S+)(\s*#.*)?(\r?\n?)$")
-    comment_re = re.compile(r"^(\s*)#\s*([a-z_]+)(\s*:\s*)(\S+)(\s*#.*)?(\r?\n?)$")
-    handled = set()
-    out = []
-    for line in lines:
-        m = active_re.match(line)
-        if m and m.group(2) in payload:
-            key = m.group(2)
-            sc = HUB_SETTING_SCHEMA_BY_KEY[key]
-            new_val = (payload[key] or "").strip() if sc["widget"] == "text" else payload[key]
-            # optional text 키가 빈값 → 라인을 다시 주석 처리
-            if sc["widget"] == "text" and sc.get("optional") and not new_val:
-                out.append(f"{m.group(1)}# {key}{m.group(3)}{m.group(4)}{m.group(5) or ''}{m.group(6)}")
-            else:
-                yval = _setting_to_yml_value(sc, new_val)
-                out.append(f"{m.group(1)}{key}{m.group(3)}{yval}{m.group(5) or ''}{m.group(6)}")
-            handled.add(key)
-            continue
-        cm = comment_re.match(line)
-        if cm and cm.group(2) in payload and cm.group(2) not in handled:
-            key = cm.group(2)
-            sc = HUB_SETTING_SCHEMA_BY_KEY[key]
-            new_val = (payload[key] or "").strip()
-            if new_val:
-                # 주석 → 활성화
-                yval = _setting_to_yml_value(sc, new_val)
-                out.append(f"{cm.group(1)}{key}{cm.group(3)}{yval}{cm.group(5) or ''}{cm.group(6)}")
-                handled.add(key)
-                continue
-            # 빈값 → 주석 라인 유지 (미설정)
-            handled.add(key)
-        out.append(line)
-    # 5. payload 에 있으나 파일에 라인 없는 키 → 파일 끝 append
-    tail = []
-    for key, val in payload.items():
-        if key in handled:
-            continue
-        sc = HUB_SETTING_SCHEMA_BY_KEY[key]
-        if sc["widget"] == "text" and sc.get("optional") and not (val or "").strip():
-            continue  # 미설정 optional → append 안 함
-        tail.append(f"{key}: {_setting_to_yml_value(sc, val)}\n")
-    if tail:
-        if out and not out[-1].endswith("\n"):
-            out[-1] += "\n"
-        out.extend(tail)
-    # 6. 원자적 쓰기
-    try:
-        fd, tmp = tempfile.mkstemp(dir=os.path.dirname(HUB_SETTING_FILE), prefix=".hub_setting_", suffix=".tmp")
-        with os.fdopen(fd, "w", encoding="utf-8") as f:
-            f.writelines(out)
-        os.replace(tmp, HUB_SETTING_FILE)
-    except OSError as e:
-        return False, [], 500, f"write failed: {e}"
-    # 7. restart 필요 키 집계 (값이 실제 변경된 restart 키만)
-    restart_required = [k for k in payload
-                        if HUB_SETTING_SCHEMA_BY_KEY[k]["apply"] == "restart" and cur.get(k) != payload[k]]
-    return True, restart_required, 200, None
+# Issue699 U3: 설정 모달 스키마(Issue168)·raw 로더·검증·쓰기(`_write_hub_setting`)도 settings.py 로 이동(상단 재노출).
+#   분류 SSOT: _doc_arch/hub_settings_ui.md. 경로 상수 HUB_SETTING_FILE 은 settings 소유 — 본문은 `settings.HUB_SETTING_FILE` 로 읽는다.
 
 
 # Issue87: 중요 이벤트 판정 모듈 임계값 — _compute_important_events 가 참조.
@@ -9620,21 +4774,35 @@ DASH_STATUS_NONE_GRACE_SEC = 120     # status 필드 없는(첫 write 전) dash 
 DASH_RUNNING_STALE_INTERVALS = 10
 # R2 응답 정체 판정 대상 이벤트 — 사용자 입력을 기다리는 hook 이벤트
 IMPORTANT_WAIT_EVENTS = ("AskUserQuestion", "Notification")
+# Issue757: Notification 은 notification_type 으로 갈린다. Claude Code CLI(터미널·Orca)는 턴 종료
+#   60초 뒤 idle_prompt 를 쏘는데, 이것은 묻는 것 없는 유휴 대기(prj3#Issue365 «준비»)라 R2 대상이
+#   아니다. 아래 타입만 «사용자가 답해야 끝나는» 대기다. 타입이 없는 구 피드는 Issue365 계약대로 유휴.
+IMPORTANT_WAIT_NOTIFICATION_TYPES = ("permission_prompt", "elicitation_dialog",
+                                     "elicitation_url_dialog", "agent_needs_input")
+
+
+def _feed_is_response_wait(it) -> bool:
+    """Issue757: 피드 항목이 «응답이 필요한 대기» 인가 — R2 판정 단일 지점."""
+    ev = (it or {}).get("event")
+    if ev not in IMPORTANT_WAIT_EVENTS:
+        return False
+    if ev == "Notification":
+        return (it.get("notification_type") or "") in IMPORTANT_WAIT_NOTIFICATION_TYPES
+    return True
 
 # Issue42: hook 이벤트 활동 피드 — in-memory deque(newest-first) + 디스크 영속
 HOOK_FEED_FILE = os.path.join(DATA_HUB_DIR, "hook-feed.json")
-feed_lock = threading.Lock()
-feed_buffer: deque = deque(maxlen=_load_hub_setting()["feed_limit"])
+# feed_lock·feed_state — Issue698 C0: hub_core 로 이동(상단 재노출). feed_buffer 는 재바인딩 전역이라 홀더 `feed_state.buffer` 로 바꿨다.
+feed_state.buffer = deque(maxlen=_load_hub_setting()["feed_limit"])
 
 
 def _feed_buffer_synced() -> deque:
     """hub_setting.yml 의 feed_limit 에 deque maxlen 을 동기화. 변경 시 재생성
     (축소 시 오래된 항목부터 절단). 호출자가 feed_lock 보유 상태여야 함."""
-    global feed_buffer
     limit = _load_hub_setting()["feed_limit"]
-    if feed_buffer.maxlen != limit:
-        feed_buffer = deque(feed_buffer, maxlen=limit)
-    return feed_buffer
+    if feed_state.buffer.maxlen != limit:
+        feed_state.buffer = deque(feed_state.buffer, maxlen=limit)
+    return feed_state.buffer
 
 
 def persist_feed() -> None:
@@ -9650,7 +4818,7 @@ def persist_feed() -> None:
     try:
         os.makedirs(DATA_HUB_DIR, exist_ok=True)
         with feed_lock:
-            snap = list(feed_buffer)
+            snap = list(feed_state.buffer)
             tmp = f"{HOOK_FEED_FILE}.{os.getpid()}.{threading.get_ident()}.tmp"
             with open(tmp, "w", encoding="utf-8") as f:
                 json.dump(snap, f, ensure_ascii=False, indent=2)
@@ -9770,6 +4938,58 @@ def redact_tokens(text: str) -> str:
         if isinstance(tok, str) and len(tok) == 32 and tok in out:
             out = out.replace(tok, TOKEN_REDACTED)
     return out
+
+
+def _registry_put_doc(kind: str, path: str, cwd: str, title: str, sid: str = "") -> int:
+    """산출 문서를 htm/dash registry 에 등록(동일 path 갱신·tombstone 해제) → registry 건수. `POST /register-doc` 본체이자
+    `/mq-decision-form`(Issue738_4)이 a 문서를 등록하는 단일 경로다."""
+    reg_path = HTM_REGISTRY if kind == "htm" else DASH_REGISTRY
+    tomb_path = HTM_CLEARED if kind == "htm" else DASH_CLEARED
+    with registry_lock:
+        entries = [e for e in load_registry(reg_path) if e.get("path") != path]
+        entry = {
+            "path": path, "cwd": cwd, "title": title,
+            "registered_at": time.time(),
+        }
+        if sid:
+            entry["sid"] = sid  # Issue75: SPA 세션 라우트 식별자
+        entries.append(entry)
+        save_registry(reg_path, entries)
+        count = len(entries)
+        # Issue54: 생산자(htm 스킬·dashboard runner)의 명시 재등록은 recover 의미
+        #   — tombstone 에서 해제해 정상 노출 복귀.
+        cleared = set(load_registry(tomb_path))
+        if path in cleared:
+            cleared.discard(path)
+            save_registry(tomb_path, sorted(cleared))
+    return count
+
+
+def _register_project(cwd: str):
+    """cwd 를 프로젝트 토큰 저장소에 등록(이미 있으면 기존 토큰) → (cwd_hash, token, new, meta). `POST /register` 와
+    `/mq-decision-form`(Issue738_4 — 큐 소유 cwd 의 토큰이 필요)의 공통 본체. inbox 폴더도 만든다."""
+    h = cwd_hash(cwd)
+    meta = project_meta(cwd)
+    os.makedirs(f"{INBOX_ROOT}/{h}", exist_ok=True)
+    with projects_lock:
+        existing = projects.get(h)
+        if existing and existing.get("cwd") == cwd:
+            token = existing["token"]
+            new = False
+        else:
+            token = uuid.uuid4().hex
+            projects[h] = {
+                "cwd": cwd,
+                "token": token,
+                "name": meta["name"],
+                "color": meta["color"],
+                "registered_at": time.time(),
+            }
+            new = True
+    if new:
+        persist_tokens()
+        log(f"POST /register — new project '{meta['name']}' (hash={h}, cwd={cwd})")
+    return h, token, new, meta
 
 
 def persist_tokens() -> None:
@@ -10332,234 +5552,8 @@ def _orphan_reaper_loop(interval: float = 120.0) -> None:
             log(f"[reaper] loop error: {e}")
 
 
-def _resolve_aoa_mq_tick() -> str:
-    """aoa-mq tick 스크립트 경로 — **자기 위치 기준을 먼저** 본다 (Issue428).
-
-    종전엔 `~/.claude/mcp/...` 하나만 봤다. jm4 는 `~/.claude` 가 곧 prj3 repo 라
-    파일이 있어 드러나지 않았지만, **소비자 머신의 `~/.claude` 는 플러그인 설치본**이라
-    그 경로가 없다 — fg1 실측(2026-08-30)에서 hub 의 tick 타이머가 통째로 미기동했고,
-    예약 큐가 자동으로 돈 적이 한 번도 없었다. tick 을 수동 실행할 때만 동작해서
-    *"큐가 좀 늦네"* 로 보였다.
-      (prj3#Issue460 이 훅 헬퍼에 쓴 처방과 같다 — 배포된 코드는 **자기가 놓인 자리**를
-       기준으로 짝을 찾아야 한다. 홈 절대경로는 개발 머신에서만 맞는 가정이다.)
-
-    우선순위: env(AOA_MQ_TICK) → repo 동거본 → 홈(~/.claude) → 빈 문자열(미기동).
-    """
-    env = os.environ.get("AOA_MQ_TICK")
-    if env:
-        return env
-    for c in (os.path.join(REPO_ROOT, "mcp", "aoa-mq", "aoa-mq-tick.sh"),
-              os.path.expanduser("~/.claude/mcp/aoa-mq/aoa-mq-tick.sh")):  # candidate
-        if os.path.isfile(c):
-            return c
-    return os.path.expanduser("~/.claude/mcp/aoa-mq/aoa-mq-tick.sh")  # candidate(최종 폴백)
-
-
-AOA_MQ_TICK = _resolve_aoa_mq_tick()
-
-
-# ── Issue568 — prj3 aoa-mq-progress.sh 얇은 래퍼 (대기·재개·사람 몫·대상·즉시 기동) ──
-#   🔴 hub 는 큐 JSON 을 고치지 않는다. 전이·판정(승인 여부·쿨다운·HR 게이트·대상 prj)은 전부 helper
-#      몫이다(prj3#Issue770 — 판정 단일 지점 `aoa-mq-lib.sh`). 여기는 인자를 검증해 부르고 결과를 싣는다.
-def _mq_progress_helper() -> str:
-    """helper 경로 — env(AOA_MQ_PROGRESS) → tick 과 같은 자리(형제 파일). 없으면 "" (호출자가 사유를 낸다)."""
-    env = os.environ.get("AOA_MQ_PROGRESS")
-    if env:
-        return env
-    c = os.path.join(os.path.dirname(AOA_MQ_TICK or ""), "aoa-mq-progress.sh") if AOA_MQ_TICK else ""
-    return c if c and os.path.isfile(c) else ""
-
-
-_MQ_RECHECK_RE = re.compile(r"^(\+\d{1,3}[dh]|\d{4}-\d{2}-\d{2})$")
-_MQ_BY_HUMAN = "human:/mq"
-
-
-def _mq_progress_cmd(helper, body):
-    """/mq-progress 본문 → helper 명령 (순수 함수). → (cmd, None) | (None, 오류문).
-    허용 op 는 사람이 /mq 에서 누르는 셋뿐 — resume(⏳→원래 상태) · wait(🔨→⏳) · need-done(🙋 항목 승인)."""
-    if not isinstance(body, dict):
-        return None, "본문은 JSON 객체여야 한다"
-    op = str(body.get("op") or "")
-    mid = str(body.get("id") or "")
-    if not _MQ_DOC_ID_RE.match(mid):
-        return None, "id 형식 오류"
-    if op == "resume":
-        return ["/bin/bash", helper, "resume", mid, "--via", _MQ_BY_HUMAN], None
-    if op == "wait":
-        why = str(body.get("for") or "").strip()
-        if not why or len(why) > 300 or "\n" in why:
-            return None, "대기 조건(for) 필요 — 한 줄 300자 이내"
-        cmd = ["/bin/bash", helper, "wait", mid, "--for", why]
-        rc = str(body.get("recheck") or "").strip()
-        if rc:
-            if not _MQ_RECHECK_RE.match(rc):
-                return None, "재확인(recheck) 형식 오류 — +Nd·+Nh·YYYY-MM-DD"
-            cmd += ["--recheck", rc]
-        return cmd, None
-    if op == "need-done":
-        # 번호가 아니라 **화면에 보인 항목 문자열**로 해소한다 — helper --index 는 1 기반이고, 목록이
-        #   그 사이 바뀌면 번호는 다른 항목을 가리킨다(엉뚱한 사람 몫이 승인된다). helper 는 정확 일치로 찾는다
-        item = body.get("text")
-        if not isinstance(item, str) or not item.strip() or len(item) > 500 or "\n" in item:
-            return None, "승인할 항목(text) 필요 — 한 줄 500자 이내"
-        return ["/bin/bash", helper, "need-done", mid, "--text", item, "--by", _MQ_BY_HUMAN], None
-    return None, "허용되지 않은 op: %s (resume·wait·need-done)" % op
-
-
-def _mq_first_line(t):
-    return next((x.strip() for x in str(t or "").splitlines() if x.strip()), "")
-
-
-def _mq_launch_after_start(mid, consumed, helper=None, run=subprocess.run):
-    """Issue568 — [진행] 접수가 **소비된 뒤에만** 대상 prj 즉시 기동(`launch <id>`).
-    소비 전에는 승인 전이(approved_ts)가 아직 없어 launch 가 거부하므로 부르지 않는다 — 다음 tick 의
-    7.8 무인 기동이 같은 lib 로 이어받는다. rc 3(판정·잠금·쿨다운·게이트 거부)은 stderr 첫 줄이 사유다."""
-    if not consumed:
-        return {"launched": False, "reason": "tick 미소비 — 승인 전이 전이라 기동을 미뤘다(다음 tick 7.8 이 기동 판정)"}
-    if helper is None:
-        helper = _mq_progress_helper()
-    if not helper:
-        return {"launched": False, "reason": "aoa-mq-progress.sh helper 없음 — 기동 불가(AOA_MQ_PROGRESS 로 지정)"}
-    try:
-        r = run(["/bin/bash", helper, "launch", mid], capture_output=True, text=True, timeout=20)
-    except Exception as e:
-        return {"launched": False, "reason": "launch 실행 실패: %s" % e}
-    if r.returncode == 0:
-        return {"launched": True, "rc": 0, "detail": _mq_first_line(
-            "\n".join(reversed(str(r.stdout or "").splitlines())))}
-    why = _mq_first_line(r.stderr) or _mq_first_line(r.stdout)
-    if r.returncode == 3:
-        return {"launched": False, "rc": 3, "reason": why or "거부(사유 미기재)"}
-    return {"launched": False, "rc": r.returncode, "reason": "launch 오류 rc=%d: %s" % (r.returncode, why)}
-
-
-def _mq_target(mid, helper=None):
-    """대상 prj·cwd — helper `target <id> --json` 그대로. 실패는 None(문서 뷰는 행을 생략한다)."""
-    helper = _mq_progress_helper() if helper is None else helper
-    if not helper:
-        return None
-    try:
-        r = subprocess.run(["/bin/bash", helper, "target", mid, "--json"], capture_output=True, text=True, timeout=5)
-        return json.loads(r.stdout) if r.returncode == 0 and r.stdout.strip() else None
-    except Exception:
-        return None
-_MQ_LOCK = os.path.join(MQ_DIR, ".tick.lock")
-
-
-def _mq_tick_alive(exclude_pid=None):
-    """Issue502: 살아 있는 tick 프로세스가 있는지 본다. `exclude_pid` 는 세지 않는다.
-
-    `exclude_pid` 가 필요한 이유: 이 판정을 부르는 쪽은 **방금 자기가 tick 을 태운**
-    hub 다. 그 자식이 프로세스 테이블에서 걷히기 전에 `pgrep` 이 돌면 자기 자식을
-    "살아 있는 tick" 으로 세어 고아 락을 영영 못 걷는다 — 실측에서 `age_sec: 0` 인
-    락에 `alive: true` 가 나왔고, 그때 살아 있던 tick 은 자기 자식 하나였다.
-
-    확인에 실패하면 **살아 있다고 답한다** — 모르는 상태에서 "죽었다" 고 단정하면
-    돌고 있는 tick 의 락을 걷어내 상태 전이가 둘로 갈린다. 안전측은 그대로 두는 쪽이다.
-    """
-    try:
-        r = subprocess.run(["/usr/bin/pgrep", "-f", "aoa-mq-tick"],
-                           capture_output=True, timeout=3)
-    except (OSError, subprocess.SubprocessError):
-        return True
-    pids = set()
-    for tok in (r.stdout or b"").split():
-        try:
-            pids.add(int(tok))
-        except ValueError:
-            continue
-    pids.discard(os.getpid())
-    if exclude_pid:
-        pids.discard(int(exclude_pid))
-    return bool(pids)
-
-
-def _mq_lock_state(exclude_pid=None):
-    """Issue502: 락이 **살아 있는 tick 의 것인지 죽은 tick 이 남긴 것인지** 구분한다.
-
-    종전에는 이 구분이 어디에도 없었다. tick 은 락의 나이만 보고(30분) 판정했고 hub 는
-    아예 보지 않았다. 그래서 "0분짜리 락" 을 붙잡고 진행 중이라 답하는 동안 실제로는
-    그 프로세스가 존재하지 않는 상태가 30분까지 이어졌다(2026-09-19 실측).
-    """
-    if not os.path.isdir(_MQ_LOCK):
-        return {"held": False}
-    try:
-        age = int(time.time() - os.stat(_MQ_LOCK).st_mtime)
-    except OSError:
-        age = -1
-    return {"held": True, "age_sec": age, "alive": _mq_tick_alive(exclude_pid)}
-
-
-def _mq_reap_orphan_lock(exclude_pid=None):
-    """Issue502: 보유 프로세스가 죽은 락(고아)을 걷어낸다.
-
-    락은 tick 소유다 — hub 가 평소에 손댈 물건이 아니다(상태 전이를 finalize() 단일
-    지점에 둔 것과 같은 이유다). 예외는 **고아일 때 하나**다. 살아 있는 tick 이 없는데
-    락만 남아 있으면 그것은 잠금이 아니라 잔여물이고, 방치하면 LOCK_STALE_MINS(30분)
-    동안 이 클릭도 다음 클릭도 정규 tick 도 전부 튕긴다.
-
-    두 개의 가드가 이 예외를 좁힌다: ① 살아 있는 tick 이 하나라도 있으면 손대지
-    않는다(정규 tick 이 방금 잡았을 수 있고, 확인에 실패해도 살아 있다고 본다)
-    ② `rm -rf` 가 아니라 `os.rmdir` 을 쓴다 — 락은 빈 디렉토리라, 비어 있지 않다면
-    그건 락이 아니므로 지우면 안 된다.
-    """
-    if not os.path.isdir(_MQ_LOCK):
-        return ""
-    if _mq_tick_alive(exclude_pid):
-        return "락 보유 tick 이 살아 있어 두었다"
-    try:
-        os.rmdir(_MQ_LOCK)
-        return "고아 락 제거됨 — 보유 프로세스가 이미 죽어 있었다"
-    except OSError as e:
-        return "고아 락 제거 실패: %s" % e
-
-
-def _mq_run_tick_consume(inbox_file, timeout=8):
-    """Issue502: tick 을 태우고 **접수 파일이 실제로 소비됐는지**로 판정한다.
-
-    ⚠️ 종료코드로 판정하면 안 된다. tick 은 락을 잡지 못하면 `log "lock 보유 tick
-    진행 중" ; exit 0` 으로 끝난다 — **아무것도 안 하고 0 을 돌려준다.** 종전 코드는
-    `consumed = (returncode == 0)` 이라 이 경우를 "상태 전이 완료" 로 읽었고, UI 는
-    목록을 다시 불러온 뒤 "처리됨" 토스트를 띄웠다. 화면은 그대로인데 처리됐다는
-    말만 나오니 사용자에게는 버튼이 먹지 않는 것으로 보인다(2026-09-19 실측).
-
-    소비의 유일한 증거는 **내가 쓴 inbox 파일이 사라졌는가** 다 — tick 은 액션을
-    처리한 뒤에만 그 파일을 지운다. 다른 tick 이 먼저 집어갔어도 소비는 소비다.
-
-    아래 kill 절차에서 **SIGTERM 을 먼저** 주는 이유는 이어지는 설명과 같다.
-
-    종전 `subprocess.run(timeout=8)` 은 타임아웃에서 곧바로 **SIGKILL** 을 보냈다.
-    tick 의 락 해제는 `trap 'rmdir "$LOCK"' EXIT` 하나뿐이라 SIGKILL 에서는 돌지 못하고
-    `.tick.lock` 이 고아로 남는다. 그 뒤 LOCK_STALE_MINS(30분) 동안 정규 tick 까지 전부
-    튕겨 **큐 전체가 멈춘다** — 사용자에게는 "눌러도 아무 일이 없고 버튼은 계속 살아
-    있다" 로 보인다(2026-09-19 실측: 12:33 kill → 12:36 수동 개입까지 클릭 4건 무효).
-
-    SIGTERM 을 먼저 주는 것은 tick 쪽이 TERM trap 을 달면(prj3 소관) 그것만으로 락이
-    정리되기 때문이다. 아직 없더라도 이 순서가 나빠질 일은 없다.
-    """
-    try:
-        p = subprocess.Popen(["/bin/bash", AOA_MQ_TICK, "--consume-only"],
-                             stdout=subprocess.PIPE, stderr=subprocess.PIPE)
-    except OSError as e:
-        return False, "tick 기동 실패: %s" % e, None
-    try:
-        p.communicate(timeout=timeout)
-        return (not os.path.exists(inbox_file)), "", p.pid
-    except subprocess.TimeoutExpired:
-        pass
-    p.terminate()                      # SIGTERM — EXIT trap 이 돌 수 있는 유일한 기회
-    try:
-        p.communicate(timeout=2)
-    except subprocess.TimeoutExpired:
-        p.kill()
-        try:
-            p.communicate(timeout=2)
-        except subprocess.TimeoutExpired:
-            pass
-    return (not os.path.exists(inbox_file)), _mq_reap_orphan_lock(p.pid), p.pid
-# ⚠️ 주기 구동은 prj3#Issue537 로 schedule.yml 에 이관됐다(hooks/schedule.sh).
-#    이 상수가 남은 것은 아래 `--consume-only` 경로 때문이다 — 사용자가 /mq 에서
-#    액션을 누른 **직후** 상태 전이를 즉시 반영하는 반응 경로이며 시간 구동이 아니다.
+# Issue700 U5: tick 경로 해석(`_resolve_aoa_mq_tick`)·progress 래퍼·tick 락/소비(`_mq_run_tick_consume` 등)는 mq.py 로 이동(상단 재노출).
+#   AOA_MQ_TICK·_MQ_LOCK 은 mq 소유 — server 에서는 `__getattr__` 가 읽기 호환. 주기 구동은 prj3#Issue537 로 schedule.yml 에 이관됐다(hooks/schedule.sh).
 def persist_pids() -> None:
     """Issue63: pids dict(runner PID 등록분)를 pids.json 에 atomic flush.
     종전 sessions 만 영속되고 pids 가 휘발 → 서버 재시작 시 복원 세션의 /control 이
@@ -10658,26 +5652,7 @@ def determine_mode(content_type: str) -> str:
 # Issue30: validate_dashboard + DASH_WIDGET_TYPES → validators.py
 
 
-def validate(cwd: str, token: str) -> bool:
-    if not cwd or not token:
-        return False
-    h = cwd_hash(cwd)
-    with projects_lock:
-        p = projects.get(h)
-    if not p:
-        return False
-    return hmac.compare_digest(p.get("token", ""), token)
-
-
-def get_cwd_param(parsed) -> str:
-    qs = parse_qs(parsed.query)
-    raw = (qs.get("cwd") or [""])[0]
-    return unquote(raw) if raw else ""
-
-
-def get_token_param(parsed) -> str:
-    qs = parse_qs(parsed.query)
-    return (qs.get("token") or [""])[0]
+# validate·get_cwd_param·get_token_param — Issue698 C0: hub_core 로 이동(상단 재노출)
 
 
 def path_within_serve_roots(abs_path: str, cwd_real: str) -> bool:
@@ -10693,62 +5668,49 @@ def path_within_serve_roots(abs_path: str, cwd_real: str) -> bool:
     return os.path.dirname(abs_path) == tmp_real
 
 
-# Issue393: /data·/view 가 cwd 하위 자격증명을 내주던 구멍.
-#   확장자 allowlist(.json/.yaml/.yml)만으로는 부족했다 — cwd 가 `~/.claude` 인 등록에서
-#   `~/.claude/.credentials.json`(Claude OAuth)이 "cwd 하위 + .json" 이라는 이유로 통과해
-#   정상 토큰에 200 을 반환했다(2026-08-16 실측). 파일권한 0600 이 HTTP 로 우회된 것이다.
-#   토큰은 cwd 단위 장수명 고정값(Issue392 판정)이라, 토큰 1건 유출이 곧 상위 자격증명
-#   열람으로 사다리를 놓는다.
-_SENSITIVE_BASENAMES = frozenset({"credentials.json", "id_rsa", "id_ed25519"})
-_SENSITIVE_SUFFIXES = (".key", ".pem", ".p12", ".pfx")
+# Issue393 path_is_sensitive·_SENSITIVE_* — Issue698 C0: hub_core 로 이동(상단 재노출)
 
 
-def path_is_sensitive(abs_path: str) -> bool:
-    """렌더·데이터 serve 가 읽으면 안 되는 파일인가.
-
-    **dotfile 을 통째로 막는다** — 렌더가 dotfile 을 읽을 정당한 사유가 없고,
-    자격증명 파일명을 일일이 열거하는 블랙리스트는 새 파일이 생길 때마다 뒤처진다.
-    dotfile 차단이 1차이고 아래 이름·확장자 목록은 보조다.
-
-    ⚠️ 판정 기준은 **basename** 이다. `<name>.dash.json`(dashboard 인라인 렌더)처럼
-    이름 *안에* 점이 있는 것은 dotfile 이 아니므로 그대로 통과한다 — 실제 산출물이
-    전부 이 형태라 기존 렌더는 영향받지 않는다.
-    """
-    base = os.path.basename(abs_path)
-    if base.startswith("."):
-        return True
-    if base in _SENSITIVE_BASENAMES:
-        return True
-    return base.endswith(_SENSITIVE_SUFFIXES)
+# sse_broadcast — Issue698 C0: hub_core 로 이동(상단 재노출)
 
 
-def sse_broadcast(cwd_h: str, event: str, data: dict, sid=None) -> int:
-    """SSE push.
-    Issue17 Phase 1: sid 인자 추가.
-      - sid=None: 해당 cwd의 모든 채널(모든 sid + backward-compat 빈 sid) push
-      - sid=<str>: (cwd_h, sid) 정확 채널만 push
-    """
-    msg = f"event: {event}\ndata: {json.dumps(data, ensure_ascii=False)}\n\n".encode("utf-8")
-    sent = 0
-    dead = []
-    with sse_lock:
-        if sid is None:
-            targets = [(k, v) for k, v in sse_subscribers.items() if k[0] == cwd_h]
-        else:
-            targets = [((cwd_h, sid), sse_subscribers.get((cwd_h, sid), []))]
-        for key, subs in targets:
-            for wfile in subs:
-                try:
-                    wfile.write(msg)
-                    wfile.flush()
-                    sent += 1
-                except Exception:
-                    dead.append((key, wfile))
-        for key, w in dead:
-            subs = sse_subscribers.get(key, [])
-            if w in subs:
-                subs.remove(w)
-    return sent
+def _mq_ack_submit(q, mid, action):
+    """`/mq-ack` 의 접수 본체 → (inbox 파일, consumed, lock, lock_note). inbox 기록 실패는 OSError.
+    Issue738_2: `/mq-decide` 의 start 접수도 같은 경로를 쓴다 — 접수·소비·고아 락 회수가 두 벌로 갈라지지 않게 한 곳에 둔다.
+    ⚠️ 큐 파일을 직접 고치지 않는다 — 상태 전이는 tick 의 finalize() 단일 지점이 소유한다."""
+    # 큐 소유 cwd — 공통 해석 mq.queue_owner_cwd() (env AOA_MQ_CWD → MQ_DIR 세 단계 위). tick 이 register 하는 cwd 와 같다.
+    owner = mq.queue_owner_cwd()
+    inbox = os.path.join(INBOX_ROOT, cwd_hash(owner), "aoa-mq")
+    os.makedirs(inbox, exist_ok=True)
+    fp = os.path.join(inbox, "%d-%s.json" % (int(time.time() * 1000), mid))
+    with open(fp, "w", encoding="utf-8") as fh:
+        json.dump([{"question": q, "answers": [action]}], fh, ensure_ascii=False)
+    # Issue423: 접수 직후 consume 단계만 동기로 태운다.
+    #   종전엔 정규 tick(5분 주기 · 1회 약 3분)이 소비할 때까지 목록이 그대로여서
+    #   "눌렀는데 아무 일도 안 일어난다" 로 보였다. `--consume-only` 는 상태 전이
+    #   로직을 복제하지 않고 **같은 consume_inbox() 를 태우므로** 소유는 tick 하나다.
+    #   실측 1.6s — HTTP 요청 안에서 기다릴 수 있는 범위다. 실패해도 접수는 이미
+    #   끝났으므로 200 을 유지하고 `consumed:false` 로만 알린다(정규 tick 이 뒤에 소비).
+    #   timeout 8s 인 이유: 정규 tick(약 3분)이 돌고 있으면 mkdir 락에서 대기하는데,
+    #   그 경우 더 기다려도 어차피 못 잡는다. 빨리 포기하고 "접수됨" 으로 답하는 편이
+    #   낫다 — 실제로 정규 tick 중 클릭하니 버튼이 멈춘 채로 남았다(2026-08-30 실측).
+    # Issue502: kill 방식과 고아 락 회수는 _mq_run_tick_consume() 이 소유한다.
+    consumed, lock_note, tick_pid = _mq_run_tick_consume(fp, timeout=8)
+    # Issue502: 소비하지 못했으면 **왜 못 했는지**를 함께 돌려준다. 종전엔 무조건
+    #   "다음 tick 이 소비한다" 고 단정했는데, 락이 고아면 그 약속은 30분간 지켜지지
+    #   않는다. 지키지 못할 말을 UI 가 하지 않도록 사실(락 상태)을 실어 보낸다.
+    lock = {} if consumed else _mq_lock_state(tick_pid)
+    # Issue502: 고아를 **감지만 하고 두면** 이 클릭도 다음 클릭도 똑같이 막힌다 —
+    #   사용자는 원인도 모른 채 30분을 기다리게 된다. 그 자리에서 걷고 한 번만 더
+    #   태운다. 재시도가 1회인 것은, 걷은 뒤에도 안 되면 원인이 락이 아니기 때문이다.
+    if (not consumed) and lock.get("held") and lock.get("alive") is False:
+        lock_note = _mq_reap_orphan_lock(tick_pid)
+        if lock_note.startswith("고아 락 제거됨"):
+            consumed, note2, tick_pid = _mq_run_tick_consume(fp, timeout=8)
+            lock = {} if consumed else _mq_lock_state(tick_pid)
+            if note2:
+                lock_note += " · " + note2
+    return fp, consumed, lock, lock_note
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -10815,7 +5777,7 @@ class Handler(BaseHTTPRequestHandler):
                          i18n.t("apiGuide.back", lang))
         return True
 
-    def _send_json(self, status: int, body: dict):
+    def _send_json(self, status: int, body: dict, extra_headers: dict = None):
         # Issue616_1: 문서 라우트 오류를 브라우저가 열었으면 사람용 오류 화면
         _p = getattr(self, "path", "") or ""
         if (status >= 400 and _p.startswith(self._HUMAN_ERR_PREFIXES) and self._wants_html()):
@@ -10835,8 +5797,25 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header("Access-Control-Allow-Origin", self._acao())
         self.send_header("Access-Control-Allow-Methods", "POST, GET, OPTIONS")
         self.send_header("Access-Control-Allow-Headers", "Content-Type")
+        for _k, _v in (extra_headers or {}).items():
+            self.send_header(_k, _v)
         self.end_headers()
         self.wfile.write(payload)
+
+    def _send_json_etag(self, status: int, body: dict):
+        """ETag/304 단일 지점 (prj1#Issue663_11_2, data-contract §7) — fbot-map v2 계열 응답 전용.
+        같으면 304(빈 본문)이라 30초 폴링 대부분이 빈 응답이 된다. 서버는 매번 파생하므로 줄이는 것은 전송량이다."""
+        etag = fbot_map_v2.etag_of(body)
+        hdrs = {"ETag": etag, "Cache-Control": "no-cache"}
+        if status == 200 and fbot_map_v2.etag_matches(self.headers.get("If-None-Match", ""), etag):
+            self.send_response(304)
+            for k, v in hdrs.items():
+                self.send_header(k, v)
+            self.send_header("Vary", "Accept-Encoding")
+            self.send_header("Access-Control-Allow-Origin", self._acao())
+            self.end_headers()
+            return
+        self._send_json(status, body, extra_headers=hdrs)
 
     def _deny_ip(self):
         """source-IP 게이트 거부 응답. Issue332: allowlist 적재 미완이면 '차단'이 아니라
@@ -10869,6 +5848,94 @@ class Handler(BaseHTTPRequestHandler):
             return
         self._send_json(204, {})
 
+    # Issue698 U0-b: do_GET 인라인 라우트 4종을 메서드로 뺐다 — 본문·응답·헤더는 그대로, do_GET 분기 순서 보존.
+    def _handle_root(self, parsed):
+        # Issue213: hub-internal 모드면 쉘(/hub-shell)로, 아니면 종전 /hub 로.
+        #   standalone /hub 진입은 _handle_hub guard 가 어차피 쉘로 302 하지만,
+        #   루트는 여기서 직접 분기해 불필요한 더블 302 를 줄인다.
+        dest = "/hub-shell" if _load_hub_setting().get("render_tab_mode") == "hub-internal" else "/hub"
+        self.send_response(302)
+        self.send_header("Location", dest)
+        self.end_headers()
+
+    def _handle_editor_icon(self, parsed):
+        name = os.path.basename(parsed.path)[:-4] if parsed.path.endswith(".png") else ""
+        icon = _editor_icon_file(name)
+        if not icon:
+            self._send_json(404, {"error": "icon unavailable"})
+            return
+        try:
+            data = open(icon, "rb").read()
+        except OSError:
+            self._send_json(404, {"error": "icon unreadable"})
+            return
+        self.send_response(200)
+        self.send_header("Content-Type", "image/png")
+        self.send_header("Content-Length", str(len(data)))
+        self.send_header("Cache-Control", "public, max-age=86400")
+        self.end_headers()
+        self.wfile.write(data)
+
+    def _handle_fpm_icon(self, parsed):
+        _emoji, _hue, _sname = _self_server_badge()
+        if _emoji:
+            svg = ('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100">'
+                   '<text x="50" y="54" font-size="82" text-anchor="middle"'
+                   ' dominant-baseline="central">%s</text></svg>' % _emoji)
+            data = svg.encode("utf-8")
+            self.send_response(200)
+            self.send_header("Content-Type", "image/svg+xml")
+            self.send_header("Content-Length", str(len(data)))
+            self.send_header("Cache-Control", "public, max-age=3600")
+            self.end_headers()
+            self.wfile.write(data)
+            return
+        icon_path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "fpm-icon.png")
+        try:
+            with open(icon_path, "rb") as f:
+                data = f.read()
+            self.send_response(200)
+            self.send_header("Content-Type", "image/png")
+            self.send_header("Content-Length", str(len(data)))
+            self.send_header("Cache-Control", "public, max-age=86400")
+            self.end_headers()
+            self.wfile.write(data)
+        except OSError:
+            self._send_json(404, {"error": "icon not found"})
+
+    def _handle_healthz(self, parsed):
+        with projects_lock:
+            pc = len(projects)
+        with pids_lock:
+            rp = sum(len(s) for s in pids.values())
+        # Issue425: `advertise_url` — 이 hub 를 **외부 기기에서 열 수 있는 주소**.
+        #   소비자(daily-digest 등)가 링크를 만들 때 호스트를 하드코딩하지 않게 한다.
+        #   hub 가 자기 공개 주소를 아는 유일한 주체다 — 설정 파일 경로는 머신마다
+        #   다르고(jm4 `___pm/data/`, fg1 `fpm/data/`), 소비자가 그걸 찾아 헤매면
+        #   머신마다 다른 코드가 생긴다.
+        #   ⚠️ `advertise_host` 미설정이면 **null 이다** — 빈 문자열이나 localhost 로
+        #   때우지 않는다. fg1 이 실제로 미설정 + `bind_host: 127.0.0.1`(루프백 전용)
+        #   이라, 여기서 그럴듯한 값을 지어내면 **열리지 않는 링크를 폰으로 보낸다**.
+        #   null 을 받은 소비자는 링크 대신 로컬 안내로 폴백해야 한다.
+        _adv = str((_load_hub_setting() or {}).get("advertise_host") or "").strip()
+        # Issue522: 부분 bind 실패를 외부 감시가 잡을 수 있게 실측 목록을 노출한다.
+        #   status 는 "ok" 유지(루프백은 살아 있다) — 판정은 bind_failed 로 한다.
+        with BIND_STATE_LOCK:
+            _bound_now = list(BOUND_HOSTS)
+            _failed_now = sorted(BIND_FAILED)
+        self._send_json(200, {
+            "bound_hosts": _bound_now,
+            "bind_failed": _failed_now,
+            "status": "ok",
+            "pid": os.getpid(),
+            "port": PORT,
+            "uptime": int(time.time() - start_ts),
+            "projects": pc,
+            "registered_pids": rp,
+            "advertise_host": _adv or None,
+            "advertise_url": ("http://%s:%d" % (_adv, PORT)) if _adv else None,
+        })
+
     def do_GET(self):
         # Issue141: 전역 source-IP 게이트. 기본(127.0.0.1 bind)에선 루프백만 도달 →
         # 항상 통과. 개방 모드(HTM_SERVER_HOST)에선 비-allowlist IP 를 여기서 차단
@@ -10882,13 +5949,7 @@ class Handler(BaseHTTPRequestHandler):
             return
         parsed = urlparse(self.path)
         if parsed.path == "/":
-            # Issue213: hub-internal 모드면 쉘(/hub-shell)로, 아니면 종전 /hub 로.
-            #   standalone /hub 진입은 _handle_hub guard 가 어차피 쉘로 302 하지만,
-            #   루트는 여기서 직접 분기해 불필요한 더블 302 를 줄인다.
-            dest = "/hub-shell" if _load_hub_setting().get("render_tab_mode") == "hub-internal" else "/hub"
-            self.send_response(302)
-            self.send_header("Location", dest)
-            self.end_headers()
+            self._handle_root(parsed)
             return
         # Issue182: fPm 프로젝트 아이콘 서빙 (favicon + 헤더 브랜딩 공용)
         # Issue253: 배지 서버(Servers.md 이모지 등록)는 이모지 SVG 서빙 — favicon·문서
@@ -10897,50 +5958,14 @@ class Handler(BaseHTTPRequestHandler):
         # Issue327: 에디터 아이콘 — /editor-icon/<vscode|zed>.png.
         #   앱 번들 .icns 에서 런타임 추출·캐시(타사 로고 repo 미커밋). 없으면 404 → JS 가 emoji 폴백.
         if parsed.path.startswith("/editor-icon/"):
-            name = os.path.basename(parsed.path)[:-4] if parsed.path.endswith(".png") else ""
-            icon = _editor_icon_file(name)
-            if not icon:
-                self._send_json(404, {"error": "icon unavailable"})
-                return
-            try:
-                data = open(icon, "rb").read()
-            except OSError:
-                self._send_json(404, {"error": "icon unreadable"})
-                return
-            self.send_response(200)
-            self.send_header("Content-Type", "image/png")
-            self.send_header("Content-Length", str(len(data)))
-            self.send_header("Cache-Control", "public, max-age=86400")
-            self.end_headers()
-            self.wfile.write(data)
+            self._handle_editor_icon(parsed)
             return
-
         if parsed.path == "/fpm-icon.png":
-            _emoji, _hue, _sname = _self_server_badge()
-            if _emoji:
-                svg = ('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100">'
-                       '<text x="50" y="54" font-size="82" text-anchor="middle"'
-                       ' dominant-baseline="central">%s</text></svg>' % _emoji)
-                data = svg.encode("utf-8")
-                self.send_response(200)
-                self.send_header("Content-Type", "image/svg+xml")
-                self.send_header("Content-Length", str(len(data)))
-                self.send_header("Cache-Control", "public, max-age=3600")
-                self.end_headers()
-                self.wfile.write(data)
-                return
-            icon_path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "fpm-icon.png")
-            try:
-                with open(icon_path, "rb") as f:
-                    data = f.read()
-                self.send_response(200)
-                self.send_header("Content-Type", "image/png")
-                self.send_header("Content-Length", str(len(data)))
-                self.send_header("Cache-Control", "public, max-age=86400")
-                self.end_headers()
-                self.wfile.write(data)
-            except OSError:
-                self._send_json(404, {"error": "icon not found"})
+            self._handle_fpm_icon(parsed)
+            return
+        # prj1#Issue663_11_4: fbot-map 화면 자산(CSS·JS) — 화이트리스트 3개만. 셸(index.html)은 /fbot-map?ui=2 라우트로만 나간다.
+        if parsed.path.startswith("/assets/fbot-map/"):
+            self._handle_fbot_map_asset(parsed.path)
             return
         # Issue228: vendored QR 라이브러리 서빙 (오프라인 — 런타임 외부 의존 0)
         if parsed.path == "/assets/qrcode.min.js":
@@ -10962,37 +5987,7 @@ class Handler(BaseHTTPRequestHandler):
             self._handle_qr(parsed)
             return
         if parsed.path == "/healthz":
-            with projects_lock:
-                pc = len(projects)
-            with pids_lock:
-                rp = sum(len(s) for s in pids.values())
-            # Issue425: `advertise_url` — 이 hub 를 **외부 기기에서 열 수 있는 주소**.
-            #   소비자(daily-digest 등)가 링크를 만들 때 호스트를 하드코딩하지 않게 한다.
-            #   hub 가 자기 공개 주소를 아는 유일한 주체다 — 설정 파일 경로는 머신마다
-            #   다르고(jm4 `___pm/data/`, fg1 `fpm/data/`), 소비자가 그걸 찾아 헤매면
-            #   머신마다 다른 코드가 생긴다.
-            #   ⚠️ `advertise_host` 미설정이면 **null 이다** — 빈 문자열이나 localhost 로
-            #   때우지 않는다. fg1 이 실제로 미설정 + `bind_host: 127.0.0.1`(루프백 전용)
-            #   이라, 여기서 그럴듯한 값을 지어내면 **열리지 않는 링크를 폰으로 보낸다**.
-            #   null 을 받은 소비자는 링크 대신 로컬 안내로 폴백해야 한다.
-            _adv = str((_load_hub_setting() or {}).get("advertise_host") or "").strip()
-            # Issue522: 부분 bind 실패를 외부 감시가 잡을 수 있게 실측 목록을 노출한다.
-            #   status 는 "ok" 유지(루프백은 살아 있다) — 판정은 bind_failed 로 한다.
-            with BIND_STATE_LOCK:
-                _bound_now = list(BOUND_HOSTS)
-                _failed_now = sorted(BIND_FAILED)
-            self._send_json(200, {
-                "bound_hosts": _bound_now,
-                "bind_failed": _failed_now,
-                "status": "ok",
-                "pid": os.getpid(),
-                "port": PORT,
-                "uptime": int(time.time() - start_ts),
-                "projects": pc,
-                "registered_pids": rp,
-                "advertise_host": _adv or None,
-                "advertise_url": ("http://%s:%d" % (_adv, PORT)) if _adv else None,
-            })
+            self._handle_healthz(parsed)
             return
         if parsed.path == "/ob":
             self._handle_ob_open(parsed)
@@ -11049,12 +6044,22 @@ class Handler(BaseHTTPRequestHandler):
         if parsed.path == "/fbot-map.json":          # prj3#Issue569 — 보드 데이터 API
             self._handle_fbot_map_json(parsed)
             return
+        if (self._FBOT_REVIEW_ROUTE.match(parsed.path) or parsed.path in ("/fbot-map/reviews.json", "/fbot-map/review-session.json")):   # prj1#Issue663_11_3
+            self._handle_fbot_review(parsed, "GET")
+            return
+        if parsed.path.startswith("/fbot-map/"):      # prj1#Issue663_11_2 — v2 서브 엔드포인트
+            self._handle_fbot_map_sub(parsed)
+            return
         if parsed.path == "/fbot-map":
             self._handle_fbot_map(parsed)
             return
         # Issue294: 맵 노드 클릭 → VSCode 열기 브리지 (GET, prj 번호만 받음)
         if parsed.path == "/open-prj":
             self._handle_open_prj(parsed)
+            return
+        # Issue722: md-doc 로컬 링크 → 소속 프로젝트 에디터 창에서 열기 (GET 브리지 · 204)
+        if parsed.path == "/open-local":
+            self._handle_open_local(parsed)
             return
         if parsed.path == "/boards":
             if self._serve_api_guide(parsed.path):
@@ -11083,6 +6088,16 @@ class Handler(BaseHTTPRequestHandler):
         if parsed.path == "/hub-events":
             self._handle_hub_events(parsed)
             return
+        # Issue673: 대시보드 인페이지 질문 모달 — SSE 구독·모달 iframe 폼 페이지(ask_inpage_modal off 면 404)
+        if parsed.path == "/ask-dash-events":
+            self._handle_ask_dash_events(parsed)
+            return
+        if parsed.path == "/ask-form":
+            self._handle_ask_form(parsed)
+            return
+        if parsed.path == "/fbot-prj-lead":              # Issue658 — 프로젝트 행 «요청 보내기» 수신 팀장 조회
+            self._handle_fbot_prj_lead(parsed)
+            return
         if parsed.path == "/projects-list":
             if self._serve_api_guide(parsed.path):
                 return
@@ -11100,6 +6115,12 @@ class Handler(BaseHTTPRequestHandler):
             return
         if parsed.path == "/schedule-data":          # prj3#Issue570
             self._send_json(200, _schedule_collect())
+            return
+        if parsed.path == "/topics-data":            # Issue726 — 📡 토픽 구독 등록부(엔진 JSON 그대로 + prj 엣지)
+            self._send_json(200, topics_collect())
+            return
+        if parsed.path == "/cloud-routines":         # Issue725 — ☁️ Cloud 루틴 스냅샷(읽기 전용 GET)
+            self._send_json(200, _cloud_routines_collect())
             return
         if parsed.path == "/sched-log":              # Issue580 — 잡 실행 결과(로그) 뷰
             self._handle_sched_log(parsed)
@@ -11154,6 +6175,15 @@ class Handler(BaseHTTPRequestHandler):
         if parsed.path == "/mq-ack":
             self._handle_mq_ack(parsed)
             return
+        if parsed.path == "/mq-ack-batch":               # Issue703 — 일괄 처리(항목별 inbox · consume 1회)
+            self._handle_mq_ack_batch(parsed)
+            return
+        if parsed.path == "/mq-decide":                  # Issue738_2 — [컨펌] 결정 버튼(localhost only · decide helper 호출)
+            self._handle_mq_decide(parsed)
+            return
+        if parsed.path == "/mq-decision-form":           # Issue738_4 — 결정 묶음 폼 렌더러(localhost only)
+            self._handle_mq_decision_form(parsed)
+            return
         if parsed.path == "/notify":
             self._handle_notify(parsed)
             return
@@ -11185,6 +6215,10 @@ class Handler(BaseHTTPRequestHandler):
         if parsed.path == "/ask-register":
             self._handle_ask_register(parsed)
             return
+        # Issue673: 대시보드 탭 가시성 보고(ask_inpage_modal off 면 404)
+        if parsed.path == "/ask-dash-visible":
+            self._handle_ask_dash_visible(parsed)
+            return
         # Issue194: hub 쉘 단일 창 리스 인계
         if parsed.path == "/hub-claim":
             self._handle_hub_claim(parsed)
@@ -11208,6 +6242,9 @@ class Handler(BaseHTTPRequestHandler):
         if parsed.path == "/open-simple-browser":
             self._handle_open_simple_browser(parsed)
             return
+        if self._FBOT_REVIEW_ROUTE.match(parsed.path):    # prj1#Issue663_11_3 — 승인·반려·재배분 쓰기 전 검사
+            self._handle_fbot_review(parsed, "POST")
+            return
         if parsed.path == "/fbot-dispatch-close":
             self._handle_fbot_dispatch_close(parsed)
             return
@@ -11225,6 +6262,9 @@ class Handler(BaseHTTPRequestHandler):
             return
         if parsed.path == "/fbot-mq-confirm":            # prj3#Issue580 — 승인 필요 액션을 mq [컨펌] 으로
             self._handle_fbot_mq_confirm(parsed)
+            return
+        if parsed.path == "/topics-write":                # Issue726 — 구독 추가(log·notify)·해지 → 엔진 CLI
+            self._handle_topics_write(parsed)
             return
         if parsed.path == "/schedule-write":              # prj3#Issue579 — 스케줄 잡 등록·삭제·즉시실행
             self._handle_schedule_write(parsed)
@@ -11317,28 +6357,8 @@ class Handler(BaseHTTPRequestHandler):
         if not cwd or not os.path.isabs(cwd):
             self._send_json(400, {"error": "missing or non-absolute cwd"})
             return
-        h = cwd_hash(cwd)
-        meta = project_meta(cwd)
+        h, token, new, meta = _register_project(cwd)
         inbox = f"{INBOX_ROOT}/{h}"
-        os.makedirs(inbox, exist_ok=True)
-        with projects_lock:
-            existing = projects.get(h)
-            if existing and existing.get("cwd") == cwd:
-                token = existing["token"]
-                new = False
-            else:
-                token = uuid.uuid4().hex
-                projects[h] = {
-                    "cwd": cwd,
-                    "token": token,
-                    "name": meta["name"],
-                    "color": meta["color"],
-                    "registered_at": time.time(),
-                }
-                new = True
-        if new:
-            persist_tokens()
-            log(f"POST /register — new project '{meta['name']}' (hash={h}, cwd={cwd})")
         return self._send_json(200, {
             "cwd_hash": h,
             "token": token,
@@ -11394,71 +6414,21 @@ class Handler(BaseHTTPRequestHandler):
             "note": "다음 /register 가 새 토큰을 발급한다. 열려 있던 탭은 401 — 다시 렌더하면 복구.",
         })
 
+    def _handle_ask_dash_events(self, parsed):
+        """GET /ask-dash-events — 대시보드 ask SSE. 본체는 ask.py (Issue673)."""
+        ask.handle_dash_events(self, parsed)
+
+    def _handle_ask_dash_visible(self, parsed):
+        """POST /ask-dash-visible — 대시보드 탭 가시성 보고. 본체는 ask.py (Issue673)."""
+        ask.handle_dash_visible(self, parsed)
+
+    def _handle_ask_form(self, parsed):
+        """GET /ask-form?id= — 대시보드 모달 iframe 이 여는 폼 페이지. 본체는 ask.py (Issue673)."""
+        ask.handle_ask_form(self, parsed)
+
     def _handle_answer(self, parsed):
-        cwd = get_cwd_param(parsed)
-        token = get_token_param(parsed)
-        if not validate(cwd, token):
-            log(f"POST /answer — auth fail (cwd={cwd[:60]}...)")
-            self._send_json(401, {"error": "invalid cwd or token"})
-            return
-        # Issue66: sid param — sid 지정 시 {INBOX_ROOT}/{cwd_hash}/{sid}/ 에 격리 저장.
-        # sid 미지정 시 기존 경로({INBOX_ROOT}/{cwd_hash}/) — backward-compat 필수.
-        qs = parse_qs(parsed.query or "")
-        sid_vals = qs.get("sid", [])
-        sid = sid_vals[0].strip() if sid_vals else ""
-        if sid and not re.fullmatch(r"[a-zA-Z0-9_-]+", sid):
-            self._send_json(400, {"error": "sid must be alphanumeric with - or _ only"})
-            return
-        length = int(self.headers.get("Content-Length", "0") or "0")
-        if length <= 0 or length > 1024 * 1024:
-            self._send_json(400, {"error": "invalid content length"})
-            return
-        raw = self.rfile.read(length)
-        try:
-            body = json.loads(raw.decode("utf-8"))
-        except Exception as e:
-            self._send_json(400, {"error": f"invalid JSON: {e}"})
-            return
-        h = cwd_hash(cwd)
-        # sid 지정 시 하위 폴더 격리, 미지정 시 기존 경로 (backward-compat)
-        inbox = f"{INBOX_ROOT}/{h}/{sid}" if sid else f"{INBOX_ROOT}/{h}"
-        os.makedirs(inbox, exist_ok=True)
-        ts = int(time.time() * 1000)
-        out_path = f"{inbox}/{ts}.json"
-        with open(out_path, "w", encoding="utf-8") as f:
-            json.dump(body, f, ensure_ascii=False, indent=2)
-        log(f"POST /answer — saved {out_path}")
-        # B모드 응답 성공 표시 — 해당 cwd 의 최신 미응답 ask htm 엔트리를 answered 로 마킹.
-        # 카드는 파일명 unixtime(claude-htm-ask-<ts>) 으로 최신 폼을 식별한다.
-        try:
-            with registry_lock:
-                entries = load_registry(HTM_REGISTRY)
-                cand, cand_ts = None, -1
-                for ent in entries:
-                    if ent.get("cwd", "") != cwd or ent.get("answered"):
-                        continue
-                    m = re.search(r"claude-htm-ask-(\d+)",
-                                  os.path.basename(ent.get("path", "")))
-                    if not m:
-                        continue
-                    if int(m.group(1)) > cand_ts:
-                        cand, cand_ts = ent, int(m.group(1))
-                if cand is not None:
-                    cand["answered"] = True
-                    cand["answered_at"] = int(time.time())
-                    save_registry(HTM_REGISTRY, entries)
-                    log(f"POST /answer — marked answered: {cand.get('path')}")
-        except Exception as ex:
-            log(f"POST /answer — answered-mark failed: {ex}")
-        # Issue452: 같은 질문을 a 문서 위에 얹던 pending 모달도 함께 소멸시킨다 —
-        #   회수 경로가 `/answer` 하나이므로 소멸 판정도 여기 1지점이다(재방문 시 모달 없음).
-        try:
-            dropped = _ask_pending_drop(cwd, sid)
-            if dropped:
-                log(f"POST /answer — ask-pending dropped: {dropped}")
-        except Exception as ex:
-            log(f"POST /answer — ask-pending drop failed: {ex}")
-        self._send_json(200, {"status": "saved", "path": out_path})
+        """POST /answer — 본체는 ask.py (Issue701 U7)."""
+        ask.handle_answer(self, parsed)
 
     def _handle_notify(self, parsed):
         cwd = get_cwd_param(parsed)
@@ -11601,7 +6571,7 @@ class Handler(BaseHTTPRequestHandler):
 
         cwd 매핑 정보 없음 → 가상 프로젝트 카드로 hub 에 노출. view_url/stop 비활성 (token 없음)."""
         results = []
-        tmp_dir = "/tmp/___pm"
+        tmp_dir = TMP_OUT_DIR   # Issue663_8: /tmp 리터럴은 Windows python 에서 C:\\tmp 라 등록(TMP_OUT_DIR)과 갈린다
         if not os.path.isdir(tmp_dir):
             return results
         try:
@@ -11678,7 +6648,7 @@ class Handler(BaseHTTPRequestHandler):
                 t = ln.strip()
                 if not t or t.startswith(("#", "```", "---", "|", ">")):
                     continue
-                lines.append(re.sub(r"[*`_\[\]()]", "", t))
+                lines.append(_md_inline_plain(t))
                 if sum(len(x) for x in lines) > 200:
                     break
             return " ".join(lines)[:200]
@@ -11789,7 +6759,7 @@ class Handler(BaseHTTPRequestHandler):
 
     def _scan_tmp_htm_docs(self, skip: set = None, limit: int = 0) -> list:
         """Issue40: /tmp/___pm 평면 htm 출력 스캔 (htm 폴더 부재 시 fallback 경로)."""
-        return self._scan_htm_docs_in("/tmp/___pm", skip, limit)
+        return self._scan_htm_docs_in(TMP_OUT_DIR, skip, limit)   # Issue663_8: 등록과 같은 임시 루트
 
     def _all_disk_htm_paths(self) -> set:
         """Issue92: clear tombstone 용 — 등록 프로젝트 htm 폴더(Issue289: HTM_DIRS 전체) + /tmp/___pm 의
@@ -12187,7 +7157,7 @@ class Handler(BaseHTTPRequestHandler):
         live_sessions = self._collect_live_sessions()
         # Issue42: hook 활동 피드 (newest-first). 신규 GET endpoint 없이 기존 폴링에 편승
         with feed_lock:
-            hook_feed = [dict(it) for it in feed_buffer]
+            hook_feed = [dict(it) for it in feed_state.buffer]
         # Issue51: feed detail 의 미등록 htm html 을 registry 에 자가 등록 (htm_docs 수집 전)
         _autoheal_htm_registry(hook_feed)
         htm_docs = self._collect_htm_docs()  # Issue40 / Issue41 registry 기반
@@ -12271,7 +7241,7 @@ class Handler(BaseHTTPRequestHandler):
             if cwd in seen_cwd:
                 continue
             seen_cwd.add(cwd)
-            if it.get("event") not in IMPORTANT_WAIT_EVENTS:
+            if not _feed_is_response_wait(it):  # Issue757: idle_prompt 등 묻는 것 없는 대기 배제
                 continue
             age = now - (it.get("ts") or now)
             if age < IMPORTANT_RESPONSE_WAIT_SEC:
@@ -12748,6 +7718,7 @@ __WARN__
         html_str = (HUB_HTML
             .replace("{HUB_LOGO}", _logo)
             .replace("{HUB_HEADER_GRAD}", _grad)
+            .replace("{ASK_INPAGE}", ASK_INPAGE_JS if setting.get("ask_inpage_modal", False) else "")   # Issue673: off 면 빈 문자열 → 종전과 바이트 동일
             .replace("{FEED_DEFAULT_VISIBLE}",
                      "true" if setting.get("feed_default_visible", True) else "false")
             .replace("{FEED_SHOW_PROJECT_EMOJI}",
@@ -12784,6 +7755,17 @@ __WARN__
             return json.loads(self.rfile.read(length).decode("utf-8")), None
         except Exception as e:
             return None, f"invalid JSON: {e}"
+
+    def _handle_topics_write(self, parsed):
+        """Issue726 — /mq «📡 구독» 탭의 구독 추가·해지. 형식 검사·엔진 호출은 topics.topics_write 가 한다."""
+        client_ip = self.client_address[0] if self.client_address else ""
+        if not _ip_allowed(client_ip):
+            self._send_json(403, {"error": "localhost only"}); return
+        body, err = self._read_json_body()
+        if err:
+            self._send_json(400, {"ok": False, "msg": err}); return
+        st, res = topics_write(body)
+        self._send_json(st, res)
 
     def _handle_schedule_write(self, parsed):
         """prj3#Issue579 — /mq 스케줄 탭의 등록·삭제·즉시실행.
@@ -12873,7 +7855,10 @@ __WARN__
                     v = str(body.get(key)).strip()
                     if v or action == "job-edit":      # 수정에서 빈 값 = 지운다
                         args += [flag, v]
-            reply(*_schedule_user_cmd(args)); return
+            sub, err = _job_subscribe_args(action, body)   # Issue704 — 받는 곳(prj3 subscribe 선언)
+            if err:
+                self._send_json(400, {"error": err}); return
+            reply(*_schedule_user_cmd(args + sub)); return
 
         if action == "remove":
             ok, msg = _schedule_user_cmd(["remove", "--name", name])
@@ -13309,25 +8294,7 @@ __WARN__
             #   가 realpath 저장이라, abspath 로 저장하면 macOS /tmp↔/private/tmp symlink
             #   에서 표기가 갈려 dedup 이 실패 → 같은 파일이 카드 2장으로 뜬다.
             path = path_real
-        reg_path = HTM_REGISTRY if kind == "htm" else DASH_REGISTRY
-        tomb_path = HTM_CLEARED if kind == "htm" else DASH_CLEARED
-        with registry_lock:
-            entries = [e for e in load_registry(reg_path) if e.get("path") != path]
-            entry = {
-                "path": path, "cwd": cwd, "title": title,
-                "registered_at": time.time(),
-            }
-            if sid:
-                entry["sid"] = sid  # Issue75: SPA 세션 라우트 식별자
-            entries.append(entry)
-            save_registry(reg_path, entries)
-            count = len(entries)
-            # Issue54: 생산자(htm 스킬·dashboard runner)의 명시 재등록은 recover 의미
-            #   — tombstone 에서 해제해 정상 노출 복귀.
-            cleared = set(load_registry(tomb_path))
-            if path in cleared:
-                cleared.discard(path)
-                save_registry(tomb_path, sorted(cleared))
+        count = _registry_put_doc(kind, path, cwd, title, sid)
         log(f"POST /register-doc — type={kind} path={path} (registry={count})")
         # Issue194: hub-internal 모드면 hub 쉘에 tab-open push (OS 새 탭 대신 내부 iframe 탭).
         #   render_tab_mode 는 서버가 yml 직독(설계 FIXME 채택 — hook 변경 불요로 MVP 성립).
@@ -13369,79 +8336,10 @@ __WARN__
         self._send_json(200, {"status": "ok", "type": kind, "path": path, "count": count})
 
     def _handle_ask_register(self, parsed):
-        """Issue452: `..ask` 폼 조각을 pending 저장소에 등록하고 `id`·열 URL 을 돌려준다.
-
-        body: `{doc_path:"<abs a문서>", cwd, sid, title, form_html:"<fragment>"}`
-        → `{id, url}`. 생산자(prj3 hook — 짝 이슈 prj3#Issue492)는 받은 `url` 로 **a 문서를**
-        열면 된다. b(폼)를 주 페이지로 띄우던 종전 흐름의 반대다.
-        127.0.0.1 trust → 토큰 미요구 (`/register-doc` 와 같은 등급 — 같은 hook 이 부른다).
-
-        조각 계약 (md 셸 CSP 통과 조건):
-          * 인라인 이벤트 핸들러(`onclick=`) 금지 — `script-src` 는 nonce 전용이다.
-            스크립트는 **속성 없는** `<script>` 로 감싼다(serve 시 nonce 부여 대상).
-          * 회수는 기존 폼 템플릿의 same-origin `{ANSWER_URL}` POST 를 그대로 쓴다.
-            서버는 새 회수 경로를 만들지 않는다 — 소멸도 `POST /answer` 1지점이다.
-        `form_html` 은 escape 없이 실린다: b모드 폼 파일 자체와 같은 신뢰 등급이다."""
-        client_ip = self.client_address[0] if self.client_address else ""
-        if not _ip_allowed(client_ip):
-            self._send_json(403, {"error": "localhost only"})
-            return
-        body, err = self._read_json_body(max_bytes=ASK_FORM_HTML_MAX + 64 * 1024)
-        if err:
-            self._send_json(400, {"error": err})
-            return
-        doc_path = (body.get("doc_path") or "").strip()
-        form_html = body.get("form_html") or ""
-        if not doc_path or not form_html.strip():
-            self._send_json(400, {"error": "doc_path and form_html required"})
-            return
-        if len(form_html) > ASK_FORM_HTML_MAX:
-            self._send_json(400, {"error": "form_html too large"})
-            return
-        doc_path = os.path.realpath(os.path.expanduser(doc_path))
-        sid = (body.get("sid") or "").strip()
-        if sid and not re.fullmatch(r"[a-zA-Z0-9_-]+", sid):
-            self._send_json(400, {"error": "sid must be alphanumeric with - or _ only"})
-            return
-        cwd = (body.get("cwd") or "").strip()
-        cwd = os.path.abspath(os.path.expanduser(cwd)) if cwd else ""
-        rec = {
-            "id": uuid.uuid4().hex[:16],
-            "doc_path": doc_path,
-            "cwd": cwd,
-            "sid": sid,
-            "title": (body.get("title") or "").strip(),
-            "form_html": form_html,
-            "created": time.time(),
-        }
-        with registry_lock:
-            entries = _ask_pending_gc(load_registry(ASK_PENDING))
-            # 같은 문서·같은 세션의 앞선 질문은 대체한다 — 모달이 겹쳐 쌓이지 않도록.
-            entries = [e for e in entries
-                       if not (os.path.realpath(e.get("doc_path") or "") == doc_path
-                               and (e.get("sid") or "") == sid)]
-            entries.append(rec)
-            save_registry(ASK_PENDING, entries)
-        shell = "md-doc" if doc_path.endswith(".md") else "htm-doc"
-        url = f"/{shell}?path={quote(doc_path)}&ask={rec['id']}"
-        log(f"POST /ask-register — id={rec['id']} doc={doc_path} (pending={len(entries)})")
-        self._send_json(200, {"id": rec["id"], "url": url})
+        """Issue452: `..ask` 폼 조각 등록 — 본체는 ask.py (Issue701 U7). 계약(body/응답/CSP 조각)은 ask.handle_ask_register 독스트링."""
+        ask.handle_ask_register(self, parsed)
 
     # ── Issue194: hub 내부 탭 쉘 ─────────────────────────────────────────
-    def _hub_holder_alive(self, ip):
-        """Issue209: 이 host(ip)에 살아있는 hub-shell lease 보유자가 있는가.
-        단일 창 모드(hub_single_window) off → 다중 쉘 허용이라 충돌 없음 → False(종전 302).
-        on 이면 lease 보유자의 last_seen 이 ttl 이내(heartbeat 15s 갱신)일 때만 alive."""
-        setting = _load_hub_setting()
-        if not bool(setting.get("hub_single_window", True)):
-            return False
-        ttl = int(setting.get("hub_lease_ttl", 30))
-        with hub_lease_lock:
-            cur = hub_lease.get(ip)
-            if not cur:
-                return False
-            return (time.time() - cur.get("last_seen", 0)) <= ttl
-
     def _hub_lease_acquire(self, ip, cid, single, ttl):
         """host(ip) 단일 창 리스 획득 시도. single=False 면 항상 grant.
         리스 없음·본인 보유·TTL 만료 → grant. 타인 활성 보유 → 거부(False)."""
@@ -13579,48 +8477,116 @@ __WARN__
                 "start", "confirm", "dismiss", "ack", "defer", "snooze"):
             self._send_json(400, {"ok": False, "error": "action 이 유효하지 않음: %s" % q})
             return
-        # 큐 소유 cwd = MQ_DIR 에서 `/data/aoa/mq` 를 걷어낸 것. tick 이 register 하는 cwd 와 같다.
-        owner = os.path.abspath(os.path.join(MQ_DIR, "..", "..", ".."))
-        inbox = os.path.join(INBOX_ROOT, cwd_hash(owner), "aoa-mq")
         try:
-            os.makedirs(inbox, exist_ok=True)
-            fp = os.path.join(inbox, "%d-%s.json" % (int(time.time() * 1000), parts[1]))
-            with open(fp, "w", encoding="utf-8") as fh:
-                json.dump([{"question": q, "answers": [parts[2]]}], fh, ensure_ascii=False)
+            fp, consumed, lock, lock_note = _mq_ack_submit(q, parts[1], parts[2])
         except OSError as e:
             self._send_json(500, {"ok": False, "error": "inbox 기록 실패: %s" % e})
             return
-        # Issue423: 접수 직후 consume 단계만 동기로 태운다.
-        #   종전엔 정규 tick(5분 주기 · 1회 약 3분)이 소비할 때까지 목록이 그대로여서
-        #   "눌렀는데 아무 일도 안 일어난다" 로 보였다. `--consume-only` 는 상태 전이
-        #   로직을 복제하지 않고 **같은 consume_inbox() 를 태우므로** 소유는 tick 하나다.
-        #   실측 1.6s — HTTP 요청 안에서 기다릴 수 있는 범위다. 실패해도 접수는 이미
-        #   끝났으므로 200 을 유지하고 `consumed:false` 로만 알린다(정규 tick 이 뒤에 소비).
-        #   timeout 8s 인 이유: 정규 tick(약 3분)이 돌고 있으면 mkdir 락에서 대기하는데,
-        #   그 경우 더 기다려도 어차피 못 잡는다. 빨리 포기하고 "접수됨" 으로 답하는 편이
-        #   낫다 — 실제로 정규 tick 중 클릭하니 버튼이 멈춘 채로 남았다(2026-08-30 실측).
-        # Issue502: kill 방식과 고아 락 회수는 _mq_run_tick_consume() 이 소유한다.
-        consumed, lock_note, tick_pid = _mq_run_tick_consume(fp, timeout=8)
-        # Issue502: 소비하지 못했으면 **왜 못 했는지**를 함께 돌려준다. 종전엔 무조건
-        #   "다음 tick 이 소비한다" 고 단정했는데, 락이 고아면 그 약속은 30분간 지켜지지
-        #   않는다. 지키지 못할 말을 UI 가 하지 않도록 사실(락 상태)을 실어 보낸다.
-        lock = {} if consumed else _mq_lock_state(tick_pid)
-        # Issue502: 고아를 **감지만 하고 두면** 이 클릭도 다음 클릭도 똑같이 막힌다 —
-        #   사용자는 원인도 모른 채 30분을 기다리게 된다. 그 자리에서 걷고 한 번만 더
-        #   태운다. 재시도가 1회인 것은, 걷은 뒤에도 안 되면 원인이 락이 아니기 때문이다.
-        if (not consumed) and lock.get("held") and lock.get("alive") is False:
-            lock_note = _mq_reap_orphan_lock(tick_pid)
-            if lock_note.startswith("고아 락 제거됨"):
-                consumed, note2, tick_pid = _mq_run_tick_consume(fp, timeout=8)
-                lock = {} if consumed else _mq_lock_state(tick_pid)
-                if note2:
-                    lock_note += " · " + note2
         # Issue568 — [진행] 은 착수 승인이자 즉시 기동 지시다. 소비됐을 때만 대상 prj 에서 띄운다
         launch = _mq_launch_after_start(parts[1], consumed) if parts[2] == "start" else None
         self._send_json(200, {"ok": True, "queued": q, "inbox": fp, "consumed": consumed,
                               "launch": launch, "lock": lock, "lock_note": lock_note,
                               "note": ("상태 전이 완료" if consumed
                                        else "접수됨 — 다음 tick 이 소비한다")})
+
+    def _handle_mq_decide(self, parsed):
+        """Issue738_2: POST /mq-decide {id, status: done|rejected, result, launch?, anchor?} — /mq [컨펌] 의 결정 버튼.
+
+        검증·순서(결정 기록 → start 승인 → launch)·helper 호출은 `mq.mq_decide_apply` 한 곳이 소유한다.
+        여기는 localhost 게이트와 start 접수(`_mq_ack_submit` — /mq-ack 와 같은 inbox·consume 경로)만 맡는다.
+        Req·fbotreq·mq 파일을 직접 고치지 않는다. 결정은 되돌릴 수 없으니 `/mq-decision-form` 과 같은 등급으로 막는다."""
+        client_ip = self.client_address[0] if self.client_address else ""
+        if not _ip_allowed(client_ip):
+            self._send_json(403, {"ok": False, "error": "localhost only"})
+            return
+        body, err = self._read_json_body()
+        if err:
+            self._send_json(400, {"ok": False, "error": err})
+            return
+        body = body if isinstance(body, dict) else {}
+
+        def ack_start(mid):
+            try:
+                return _mq_ack_submit("aoa-mq-ack:%s:start" % mid, mid, "start")[1]
+            except OSError:
+                return False
+        code, res = mq.mq_decide_apply(body.get("id"), body.get("status"), body.get("result"), bool(body.get("launch")),
+                                       ack_start, anchor=body.get("anchor") or None)
+        self._send_json(code, res)
+
+    def _handle_mq_decision_form(self, parsed):
+        """Issue738_4: POST /mq-decision-form — 결정 묶음 폼 렌더러(계약 `_doc_arch/mq-decision-bundle-form.md` «폼 렌더 (hub)»).
+
+        body = 입력 JSON(`mq-decision-bundle/1`) · `?dry=1` 이면 등록·파일 쓰기 없이 `form_html` 만 돌려준다(테스트용).
+        검증·큐 대조·카드 렌더는 `mq` 모듈 한 곳, a 문서 → `/register-doc` 경로 → `/ask-register` 본체(ask.register_pending)
+        순으로 **기존 경로를 재사용만** 한다. localhost only(`/ask-register` 와 같은 등급)."""
+        client_ip = self.client_address[0] if self.client_address else ""
+        if not _ip_allowed(client_ip):
+            self._send_json(403, {"error": "localhost only"})
+            return
+        body, err = self._read_json_body()
+        if err:
+            self._send_json(400, {"error": err})
+            return
+        decisions, err = mq._mq_decision_validate(body)
+        if err:
+            self._send_json(400, {"error": err})
+            return
+        cards, excluded = mq._mq_decision_plan(decisions)
+        if not cards:
+            self._send_json(200, {"ok": True, "count": 0, "excluded": excluded})
+            return
+        dry = (parse_qs(parsed.query or "").get("dry") or [""])[0] in ("1", "true")
+        owner = mq.queue_owner_cwd()
+        if dry:
+            with projects_lock:   # dry 는 부작용 0 — 토큰을 새로 민팅하지 않는다(미등록이면 자리표시)
+                token = (projects.get(cwd_hash(owner)) or {}).get("token", "")
+        else:
+            _, token, _, _ = _register_project(owner)
+        answer_url = "/answer?cwd=%s&token=%s&sid=%s" % (quote(owner, safe=""), token, mq.MQ_DECISION_SID)
+        try:
+            form_html = mq._mq_decision_form_html(cards, answer_url, owner)
+        except RuntimeError as e:
+            self._send_json(500, {"error": str(e)})
+            return
+        doc_md = mq._mq_decision_doc_md(cards, excluded, (body or {}).get("source", ""))
+        if dry:
+            self._send_json(200, {"ok": True, "count": len(cards), "excluded": excluded,
+                                  "form_html": form_html, "doc_md": doc_md})
+            return
+        # a 문서 — tick HTM_DIR 판정(htm 우선, 구 z_htm 폴백)과 같은 폴더의 고정 파일명. 회차마다 새 파일을 내지 않는다
+        htm_dir = os.path.join(owner, "_doc_work", "htm")
+        if not os.path.isdir(htm_dir) and os.path.isdir(os.path.join(owner, "_doc_work", "z_htm")):
+            htm_dir = os.path.join(owner, "_doc_work", "z_htm")
+        doc_path = os.path.join(htm_dir, mq.MQ_DECISION_DOC_NAME)
+        try:
+            os.makedirs(htm_dir, exist_ok=True)
+            with open(doc_path, "w", encoding="utf-8") as fh:
+                fh.write(doc_md)
+        except OSError as e:
+            self._send_json(500, {"error": "a 문서 기록 실패: %s" % e})
+            return
+        doc_path = os.path.realpath(doc_path)
+        title = "결정 대기 %d건" % len(cards)
+        _registry_put_doc("htm", doc_path, owner, title)
+        resp = ask.register_pending(doc_path, owner, mq.MQ_DECISION_SID, title, form_html)
+        out = {"ok": True, "count": len(cards), "ask_id": resp["id"], "url": resp["url"], "excluded": excluded}
+        if "delivered" in resp:
+            out["delivered"] = resp["delivered"]
+        self._send_json(200, out)
+
+    def _handle_mq_ack_batch(self, parsed):
+        """Issue703: POST /mq-ack-batch {items:[{id, action, days?}]} — /mq 체크박스 일괄 처리.
+
+        단건 /mq-ack 와 **같은 inbox·같은 파일 형식**(tick 계약 변경 0)으로 항목마다 1파일을 쓰고 consume 을
+        한 번만 태운다. 본체는 `mq._mq_ack_batch` — 검증·기록·소비 판정이 거기 한 곳이다."""
+        body, err = self._read_json_body()
+        if err:
+            self._send_json(400, {"ok": False, "error": err})
+            return
+        owner = mq.queue_owner_cwd()   # /mq-ack 와 같은 큐 소유 cwd
+        res = mq._mq_ack_batch((body or {}).get("items"), os.path.join(INBOX_ROOT, cwd_hash(owner), "aoa-mq"))
+        self._send_json(200 if res.get("ok") else 400, res)
 
     def _handle_mq_progress(self, parsed):
         """Issue568 — /mq 의 ⏳[▶ 재개]·🔨[⏸ 대기로]·🙋[승인]. prj3 helper 얇은 래퍼(전이·판정 복제 금지)."""
@@ -13686,7 +8652,8 @@ __WARN__
         if item is None:
             self._send_json(404, {"error": "mq %s 없음 — queue·queue_done 어디에도 없다" % mid})
             return
-        md_text = _mq_item_md(item, target=_mq_target(mid))   # Issue568 — 대상 prj 는 helper 판정 그대로
+        subs = mq._mq_subscribers_batch([item]).get(mid)       # Issue704 — 받는 곳(prj3 lib 판정 그대로)
+        md_text = _mq_item_md(item, target=_mq_target(mid), subs=subs)   # Issue568 — 대상 prj 는 helper 판정 그대로
         title = md_shell.split_frontmatter(md_text)[0].get("title") or ("mq " + mid)
         cwd = _mq_source_cwd(item.get("source"))
         label = project_meta(cwd)["name"] if cwd else "aoa-mq"
@@ -13715,7 +8682,7 @@ __WARN__
             self._send_json(404, {"error": "잡 %s 없음 — schedule.yml 선언에 없다" % label})
             return
         md_text, fp = res
-        root = os.path.dirname(os.path.dirname(SCHEDULE_SH))
+        root = os.path.dirname(os.path.dirname(hub_schedule.SCHEDULE_SH))
         self._send_md_html(md_text, "잡 로그 — " + label, fp, root, "schedule")
 
     def _handle_sched_result(self, parsed):
@@ -13776,8 +8743,13 @@ __WARN__
             return
         shortcut = str(setting.get("tab_close_shortcut", "alt+w"))
         single = "true" if setting.get("hub_single_window", True) else "false"
+        # Issue783 B4: 쉘 문구 i18n — HTML 은 {T:key}, JS 는 주입 사전(shell.* 키)
+        lang = i18n.norm_lang(setting.get("language"))
+        shell_dict = {k: i18n.t(k, lang) for k in _SHELL_I18N_KEYS}
         html = HUB_SHELL_HTML.replace("__SHORTCUT__", json.dumps(shortcut)) \
-                             .replace("__SINGLE__", single)
+                             .replace("__SINGLE__", single) \
+                             .replace("__I18N__", json.dumps(shell_dict, ensure_ascii=False).replace("</", "<\\/"))
+        html = re.sub(r"\{T:([\w.]+)\}", lambda m: _html_escape(i18n.t(m.group(1), lang)), html)
         body = html.encode("utf-8")
         self.send_response(200)
         self.send_header("Content-Type", "text/html; charset=utf-8")
@@ -13883,6 +8855,10 @@ __WARN__
             "ts": int(body.get("ts") or now),
             "id": str(int(now * 1000)),
         }
+        # Issue757: Notification 의 종류(idle_prompt·permission_prompt …) — R2 가 묻는 것 있는 대기만 고른다
+        ntype = str(body.get("notification_type") or "").strip()[:40]
+        if ntype:
+            item["notification_type"] = ntype
         with feed_lock:
             buf = _feed_buffer_synced()
             buf.appendleft(item)
@@ -14160,13 +9136,17 @@ __WARN__
                 log(f"POST /open-project — remote client={client_ip} → {uri}")
                 self._send_json(200, {"status": "remote", "uri": uri, "cwd": open_cwd})
                 return
+        # Issue762_4: 헤더 배지 등이 sid 를 실으면 그 세션의 호스트로 — Orca 세션이면 Orca 작업 폴더로(실패 → 종전 에디터)
+        host = _request_host(body.get("sid"))
         try:
-            subprocess.Popen(_open_cmd(open_cwd, _default_editor()),  # Issue327/466
-                             stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            _open_on_host(host, "open_project", [open_cwd],
+                          lambda: subprocess.Popen(_open_cmd(open_cwd, _default_editor()),  # Issue327/466
+                                                   stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL),
+                          "POST /open-project")
         except Exception as e:
             self._send_json(500, {"error": f"spawn failed: {e}"})
             return
-        log(f"POST /open-project — cwd={cwd} open_cwd={open_cwd}")
+        log(f"POST /open-project — cwd={cwd} open_cwd={open_cwd} host={host or '-'}")
         self._send_json(200, {"status": "opened", "cwd": open_cwd})
 
     def _handle_open_prj(self, parsed):
@@ -14224,14 +9204,99 @@ __WARN__
                 self.send_header("Content-Length", "0")
                 self.end_headers()
                 return
+        host = _request_host(qs.get("sid", [""])[0])   # Issue762_4: sid 가 실리면 그 세션의 호스트로
         try:
-            subprocess.Popen(_open_cmd(target, _default_editor()),  # Issue327/466
-                             stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            _open_on_host(host, "open_project", [target],
+                          lambda: subprocess.Popen(_open_cmd(target, _default_editor()),  # Issue327/466
+                                                   stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL),
+                          "GET /open-prj")
         except Exception as e:
             self._send_json(500, {"error": f"spawn failed: {e}"})
             return
-        log(f"GET /open-prj — id={raw} → {target}")
+        log(f"GET /open-prj — id={raw} → {target} host={host or '-'}")
         # 새 탭이 열린 채 남지 않도록 본문 없이 204 — 맵 페이지는 그대로 유지된다.
+        self.send_response(204)
+        self.send_header("Content-Length", "0")
+        self.end_headers()
+
+    def _handle_open_local(self, parsed):
+        """Issue722: md-doc 로컬 링크 → **소속 프로젝트 에디터 창**에서 연다 (GET 브리지 · 204).
+
+        왜 — Issue721 이 로컬 링크를 `vscode://file<abs>` 로 바꿨는데 대상이 폴더면 VSCode 가
+        **항상 새 창**을 띄운다. URL 로는 «이미 열린 그 프로젝트 창» 을 지정할 수 없고 브라우저는
+        Finder·에디터를 직접 못 부르므로 서버가 대신 연다.
+          · 파일 + 등록 프로젝트 안 → 프로젝트 창 보장·전면화 후 그 창에서 파일(`_open_editor_then_uri`,
+            `/open-session`·`/open-simple-browser` 와 같은 2단계)
+          · 폴더 + 등록 프로젝트 안 → 프로젝트 루트 창 전면화(서브폴더를 그대로 넘기면 새 창 — `/open-project` 주석)
+            후 0.5초 뒤 Finder 로 그 폴더(`_reveal_in_file_manager` — 번들 폴더는 `open -R`)
+          · 폴더 + 등록 프로젝트 밖 → Finder 만
+          · 파일 + 등록 프로젝트 밖 → 종전처럼 에디터로 직접
+        게이트 — 같은 머신(`_client_is_self`: 원격에서 누르면 jm4 화면에 뜰 뿐) · `Sec-Fetch-Site`
+        cross-site 거부(링크 클릭만으로 실행되는 GET 이라 타 사이트의 `<img src>` 찌르기 차단) ·
+        realpath 가 `$HOME` 안·실재. 에디터에 여는 것이지 내용을 내주지 않으므로 dotfile 게이트는 걸지 않는다.
+        응답 204 — 링크 이동이 취소돼 문서 페이지가 그대로 남는다(`/open-prj` 와 같은 관례).
+        """
+        client_ip = self.client_address[0] if self.client_address else ""
+        if not _client_is_self(client_ip):
+            self._send_json(403, {"error": "same machine only"})
+            return
+        hdrs = getattr(self, "headers", None)
+        site = ((hdrs.get("Sec-Fetch-Site") if hdrs is not None else "") or "").strip().lower()
+        if site and site not in ("same-origin", "none"):
+            log(f"GET /open-local — Sec-Fetch-Site={site} 거부")
+            self._send_json(403, {"error": "cross-site request"})
+            return
+        qs = parse_qs(parsed.query or "")
+        raw = (qs.get("path", [""])[0] or "").strip()
+        if not raw or not os.path.isabs(raw):
+            self._send_json(400, {"error": "absolute path required"})
+            return
+        target = os.path.realpath(raw)
+        home = os.path.realpath(os.path.expanduser("~"))
+        if not target.startswith(home + os.sep):
+            self._send_json(403, {"error": "path outside home"})
+            return
+        if not os.path.exists(target):
+            self._send_json(404, {"error": "path not found"})
+            return
+        line = (qs.get("line", [""])[0] or "").strip()
+        line = line if line.isdigit() else ""
+        editor = _default_editor()
+        root_row = _resolve_project_root(target)
+        root = os.path.expanduser(root_row.get("path", "")).rstrip("/") if root_row else ""
+        if root and not os.path.isdir(root):
+            root = ""
+        # Issue762_4: 문서가 실은 sid 의 세션이 Orca 면 Orca 로 연다(파일 = file open · 폴더 = 그 프로젝트 작업 폴더 + Finder).
+        #   sid 없음·형식 위반·미등록·다른 호스트·Orca 실패는 아래 종전 경로 그대로.
+        host = _request_host(qs.get("sid", [""])[0])
+
+        def _open_file_default():
+            if root and editor == "vscode":
+                _open_editor_then_uri(root, editor, _vscode_file_uri(target, line))
+            elif root:
+                _open_target(root, editor, "open-local root")
+                _open_target(target, editor, "open-local file")
+            else:
+                _open_target(target, editor, "open-local file")
+
+        try:
+            if os.path.isdir(target):
+                # 폴더는 VSCode 탐색기에서 펼칠 외부 수단이 없다(CLI·URL 에 reveal 없음) → 파일 관리자로 보인다.
+                # 프로젝트 안이면 그 창을 먼저 전면화하고 0.5초 뒤 Finder 를 띄워 Finder 가 맨 앞에 오게 한다.
+                # 프로젝트 밖이면 Finder 만 — 에디터에 폴더를 넘기면 새 창이 뜬다(Issue722 사람 확인 4번).
+                if root:
+                    _open_on_host(host, "open_project", [root],
+                                  lambda: _open_target(root, editor, "open-local dir root"), "GET /open-local dir")
+                    _reveal_in_file_manager(target, delay=0.5, what="open-local dir")
+                else:
+                    _reveal_in_file_manager(target, what="open-local dir")
+            else:
+                _open_on_host(host, "open_file", [target] + ([line] if line else []),
+                              _open_file_default, "GET /open-local file")
+        except Exception as e:
+            self._send_json(500, {"error": f"spawn failed: {e}"})
+            return
+        log(f"GET /open-local — {target}{':' + line if line else ''} root={root or '-'} editor={editor} host={host or '-'}")
         self.send_response(204)
         self.send_header("Content-Length", "0")
         self.end_headers()
@@ -14279,6 +9344,34 @@ __WARN__
         open_cwd = os.path.expanduser(matched_root.get("path", "")).rstrip("/") if matched_root else ""
         if not open_cwd or not os.path.isdir(open_cwd):
             open_cwd = cwd
+        # Issue762_4: Orca 세션 → 그 Orca 터미널로(어댑터 terminal switch). 터미널 핸들 없음·Orca 실패·원격 클라이언트
+        #   (원격에서 누르면 jm4 화면의 Orca 가 움직일 뿐이다 — plan Q8)는 대화 기록 뷰어(terminal 열의 대체 경로)로.
+        #   종전(Issue762_2)엔 기본 에디터 앱 포커스였다 — «Orca 에서 누른 것이 VSCode 로 열림» 의 마지막 자리.
+        #   Issue777: 채팅(native chat) 세션은 터미널 핸들이 없다 — caps.orca_session_id 가 있으면 어댑터에
+        #   [핸들(빈 값), 채팅 id, 작업 폴더] 를 넘겨 agent show → worktree activate 로 그 작업 폴더를 앞으로 가져온다
+        #   (채팅 탭 포커스 공개 명령은 Orca 에 없음 — prj3#Issue1382). 둘 다 없을 때만 뷰어.
+        if _session_host(sid) == "orca":
+            _caps = _session_caps(sid)
+            handle = str(_caps.get("orca_terminal", "")).strip()
+            chat_id = str(_caps.get("orca_session_id", "")).strip()
+            if client_ip not in LOOPBACK_IPS:
+                why = "원격 클라이언트 — 이 머신의 Orca 를 움직이지 않는다"
+            elif not handle and not chat_id:
+                why = "세션 기록에 Orca 터미널 핸들·채팅 id 없음"
+            else:
+                mode, why = _open_on_host("orca", "open_session", [handle, chat_id, open_cwd], None, "POST /open-session")
+                if mode == "native":
+                    log(f"POST /open-session — Orca {'터미널 ' + handle if handle else '채팅 ' + chat_id} sid={sid}"
+                        + (f" · {why}" if why else ""))
+                    self._send_json(200, {"status": "opened-host", "host": "orca", "sid": sid,
+                                          **({"reason": why} if why else {})})
+                    return
+            with sessions_lock:
+                hs = [h for (h, s) in sessions.keys() if s == sid]
+            view = _session_view_url(cwd, sid, hs)
+            log(f"POST /open-session — Orca 세션 대화 기록 뷰어로: {why} sid={sid}")
+            self._send_json(200, {"status": "viewer", "host": "orca", "sid": sid, "view_url": view, "reason": why})
+            return
         uri = f"vscode://anthropic.claude-code/open?session={sid}"
         # Issue542: 세션 딥링크가 없는 에디터(zed)·terminal 세션은 앱 포커스만 한다.
         #   판정은 헤더 버튼 표시와 같은 _session_open_mode — 표시("열기" 없음)와 동작이 갈리지 않게.
@@ -14337,6 +9430,8 @@ __WARN__
         if not path:
             self._send_json(400, {"error": "path required"})
             return
+        # prj3#Issue500 선택 필드 — a3c5faee 가 `if ask_id:` 만 넣고 읽기를 빠뜨려 브라우저 탭 모드에서 NameError(Issue762_4 에서 발견)
+        ask_id = str(body.get("ask") or "").strip()
         # prj3#Issue187 잔여(Issue180 각주) + Issue250:
         #   render_tab_mode:hub-internal 의 유일 표면은 hub-shell — register-doc 이 tab-open
         #   SSE 로 즉시 표시하고, SSE 부재(서버 재시작·탭 freeze) 구간도 폴링 fallback(Issue199)
@@ -14356,6 +9451,7 @@ __WARN__
             reg = load_registry(HTM_REGISTRY)
         reg_paths = set()
         owner_cwd = ""   # Issue232: 매칭 엔트리의 owner 프로젝트 cwd
+        owner_sid = ""   # Issue762_4: 매칭 엔트리의 세션 — 호스트 분기
         for e in reg:
             p = e.get("path") or ""
             if p:
@@ -14364,6 +9460,7 @@ __WARN__
                 reg_paths.add(rp)
                 if abs_path in (p, rp) or path in (p, rp):
                     owner_cwd = (e.get("cwd") or "").rstrip("/")
+                    owner_sid = str(e.get("sid") or "")
         if abs_path not in reg_paths and path not in reg_paths:
             log(f"POST /open-simple-browser REJECT — unregistered path: {abs_path}")
             self._send_json(403, {"error": "not a registered htm doc"})
@@ -14384,6 +9481,18 @@ __WARN__
             # 값 검증은 /md-doc·/htm-doc 의 기존 _ask_pending 규약(문서 대조)이 담당 —
             #   여기서 재판정하면 판정이 두 곳으로 갈라진다.
             doc_url += "&ask=" + _u.quote(ask_id)
+        # Issue762_4: Orca 세션의 문서는 VSCode Simple Browser(VSCode 전용 표면)로 보내지 않는다 — 그 프로젝트의
+        #   Orca 브라우저 칸 탭으로(어댑터 orca_open_doc). 실패하면 바깥 브라우저(open_doc 의 대체 경로).
+        if _request_host(owner_sid) == "orca":
+            orca_url = doc_url.replace("&_shell=1", "")
+            mode, why = _open_on_host("orca", "open_doc", [orca_url],
+                                      lambda: subprocess.Popen(_open_cmd(orca_url),
+                                                               stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL),
+                                      "POST /open-simple-browser")
+            log(f"POST /open-simple-browser — Orca 세션 문서 → {mode} path={abs_path}")
+            self._send_json(200, {"status": "opened-host" if mode == "native" else "opened-browser",
+                                  "host": "orca", "path": abs_path, "reason": why})
+            return
         uri = f"vscode://finfra.fpm-simple-browser/open?url={_u.quote(doc_url, safe='')}"
         # Issue232: `open <uri>` 는 macOS 가 frontmost VSCode 창으로 라우팅 →
         #   직전 포커스한 다른 프로젝트 창에 패널이 열리는 문제. owner cwd 가
@@ -14444,17 +9553,17 @@ __WARN__
         if not _ip_allowed(client_ip):
             self._send_json(403, {"error": "localhost only"})
             return
-        if not os.path.isfile(HUB_SETTING_FILE):
+        if not os.path.isfile(settings.HUB_SETTING_FILE):
             self._send_json(404, {"error": "hub_setting.yml not found"})
             return
         try:
-            subprocess.Popen(_open_cmd(HUB_SETTING_FILE, _default_editor()),  # Issue327/466
+            subprocess.Popen(_open_cmd(settings.HUB_SETTING_FILE, _default_editor()),  # Issue327/466
                              stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         except Exception as e:
             self._send_json(500, {"error": f"spawn failed: {e}"})
             return
         log("POST /open-settings-yml — hub_setting.yml")
-        self._send_json(200, {"status": "opened", "path": HUB_SETTING_FILE})
+        self._send_json(200, {"status": "opened", "path": settings.HUB_SETTING_FILE})
 
     def _handle_get_settings(self, parsed):
         """Issue168: GET /api/settings — 현재 yml 값 + schema 반환 (설정 모달 폼 렌더용)."""
@@ -14463,7 +9572,7 @@ __WARN__
             self._send_json(403, {"error": "localhost only"})
             return
         try:
-            mtime = os.stat(HUB_SETTING_FILE).st_mtime
+            mtime = os.stat(settings.HUB_SETTING_FILE).st_mtime
         except FileNotFoundError:
             mtime = 0.0
         # Issue169 Stage2: 필드 설명(comment)을 현재 language 로 번역(settings.field.<key>).
@@ -14870,7 +9979,7 @@ pre {{ background: #f5f5f5; padding: 1rem; border-radius: 4px; overflow-x: auto;
         # Issue27: refresh 분기 — runner SIGUSR1 (sleep 인터럽트 → 즉시 1 iter). 비파괴
         if action == "refresh":
             try:
-                os.kill(pid, signal.SIGUSR1)
+                how = _board_signal(pid, "refresh")
             except ProcessLookupError:
                 with pids_lock:
                     pids.get(h, set()).discard(pid)
@@ -14880,8 +9989,8 @@ pre {{ background: #f5f5f5; padding: 1rem; border-radius: 4px; overflow-x: auto;
             except PermissionError:
                 self._send_json(403, {"error": "signal permission denied"})
                 return
-            log(f"POST /control — refresh (SIGUSR1) hash={h} pid={pid}")
-            self._send_json(200, {"status": "refreshed", "pid": pid})
+            log(f"POST /control — refresh ({how}) hash={h} pid={pid}")
+            self._send_json(200, {"status": "refreshed", "pid": pid, "via": how})
             return
         # Issue138: kill_pane 분기는 registration 게이트 앞으로 이동됨 (위 참조)
         sig_used = None
@@ -15033,7 +10142,7 @@ pre {{ background: #f5f5f5; padding: 1rem; border-radius: 4px; overflow-x: auto;
             return
         # SIGUSR2 로 graceful 회수 트리거
         try:
-            os.kill(sup_pid, signal.SIGUSR2)
+            how = _board_signal(sup_pid, "remove")
         except ProcessLookupError:
             log(f"POST /control remove — pid={sup_pid} died before SIGUSR2 hash={h}")
             self._send_json(200, {"status": "already_dead", "pid": sup_pid})
@@ -15041,8 +10150,8 @@ pre {{ background: #f5f5f5; padding: 1rem; border-radius: 4px; overflow-x: auto;
         except PermissionError:
             self._send_json(403, {"error": "SIGUSR2 permission denied", "pid": sup_pid})
             return
-        log(f"POST /control remove — SIGUSR2 sent to supervisor pid={sup_pid} hash={h}")
-        self._send_json(200, {"status": "removing", "pid": sup_pid})
+        log(f"POST /control remove — {how} (SIGUSR2·플래그) supervisor pid={sup_pid} hash={h}")
+        self._send_json(200, {"status": "removing", "pid": sup_pid, "via": how})
 
     # Issue66 Phase 7: 승인 게이트 마커 파일명 안전 문자 — 영숫자·`-`·`_` 만.
     _APPROVAL_SAFE_RE = re.compile(r"^[A-Za-z0-9_-]+$")
@@ -15281,8 +10390,9 @@ pre {{ background: #f5f5f5; padding: 1rem; border-radius: 4px; overflow-x: auto;
             # Issue283: file:// 절대경로 모드. jail 이 $HOME 으로 완화되므로
             # loopback 전용 + (위에서 통과한) doc 등록 인증을 함께 요구한다.
             # /ob 브리지(Issue266)와 동일한 보안 등급.
+            #   Issue721: «loopback» 은 같은 머신(self IP 포함)으로 판정 — `_client_is_self` 한 곳.
             client_ip = self.client_address[0] if self.client_address else ""
-            if client_ip not in LOOPBACK_IPS:
+            if not _client_is_self(client_ip):
                 self._send_json(403, {"error": "loopback only"})
                 return
             res = os.path.realpath(os.path.abspath(os.path.expanduser(abs_p)))
@@ -15294,9 +10404,15 @@ pre {{ background: #f5f5f5; padding: 1rem; border-radius: 4px; overflow-x: auto;
         else:
             res = os.path.realpath(os.path.join(os.path.dirname(doc_real), rel))
             if res != jail and not res.startswith(jail + os.sep):
-                log(f"GET /htm-res — rel escapes jail rejected: {res}")
-                self._send_json(403, {"error": "rel outside jail"})
-                return
+                # Issue721 F: 프로젝트 밖 상대 이미지(`../../___common/_rsc/x.png`)는 abs 모드와 **같은 등급**
+                #   ($HOME jail + 같은 머신 전용)으로 연다 — 같은 파일이 file:// 로 쓰면 보이고 상대경로로
+                #   쓰면 403 이던 범위 불일치. 민감 경로·확장자 게이트는 아래에서 그대로 건다.
+                client_ip = self.client_address[0] if self.client_address else ""
+                home = os.path.realpath(os.path.expanduser("~"))
+                if not _client_is_self(client_ip) or not res.startswith(home + os.sep):
+                    log(f"GET /htm-res — rel escapes jail rejected: {res}")
+                    self._send_json(403, {"error": "rel outside jail"})
+                    return
         # Issue393 대칭: jail 이 넓어진 만큼 dotfile·자격증명 게이트를 같은 자리에서 건다
         if path_is_sensitive(res):
             log(f"GET /htm-res — sensitive path rejected: {os.path.basename(res)}")
@@ -15381,7 +10497,7 @@ pre {{ background: #f5f5f5; padding: 1rem; border-radius: 4px; overflow-x: auto;
 
         찾지 못하면 빈 문자열."""
         marker = "/_doc_work/"
-        idx = abs_path.find(marker)
+        idx = abs_path.replace(os.sep, "/").find(marker)   # Issue770: Windows 네이티브 경로(`\\`)도 같은 마커로 찾는다 — 치환은 1:1 이라 idx 가 그대로 유효
         if idx <= 0:
             return ""
         root = abs_path[:idx]
@@ -15639,7 +10755,10 @@ pre {{ background: #f5f5f5; padding: 1rem; border-radius: 4px; overflow-x: auto;
         # Issue532: 라이브 뷰 인라인 렌더용 원문 — 화이트리스트 판정을 **통과한 뒤에만** 준다.
         #   셸 없이 md 원문만 돌려주므로 라이브 셸이 자기 렌더 파이프라인(hubRenderMd)으로 그린다.
         if (qs.get("raw") or [""])[0] == "1":
-            self._send_json(200, {"md": md_text, "path": abs_path})
+            # Issue721: 라이브 인라인 렌더도 아카이브 셸과 같은 링크 재료(홈·열 수 있는 .md)를 받는다
+            self._send_json(200, {"md": md_text, "path": abs_path,
+                                  "home": os.path.expanduser("~"),
+                                  "md_open": _md_openable_targets(md_text, abs_path)})
             return
         title = self._extract_html_title(abs_path) or os.path.basename(abs_path)
         # 헤더 📁 배지용 프로젝트 — registry cwd 우선, 없으면 `_doc_work/` 앞부분에서 유추
@@ -15673,10 +10792,12 @@ pre {{ background: #f5f5f5; padding: 1rem; border-radius: 4px; overflow-x: auto;
         nonce = md_shell.make_nonce()
         # Issue542: 세션 버튼 표시(아이콘만 / 아이콘+열기)는 /open-session 과 같은 판정으로
         _sid = md_shell.split_frontmatter(md_text)[0].get("sid", "")
-        _ed, _can = _session_open_mode(_sid) if _sid else (_default_editor(), False)
+        _ed, _can = _session_face(_sid) if _sid else (_default_editor(), False)
         body = md_shell.render_md_shell(md_text, title, abs_path, nonce,
                                         proj_cwd, proj_label, editor=_ed, can_open=_can,
-                                        issue_map_cwd=_issue_map_cwd_for(proj_cwd))
+                                        issue_map_cwd=_issue_map_cwd_for(proj_cwd),
+                                        home=os.path.expanduser("~"),            # Issue721
+                                        md_open=_md_openable_targets(md_text, abs_path))
         # 셸이 canonical <header> 를 직접 갖고 CSS 는 htm 과 같은 정규화기가 붙인다
         # (헤더 표현이 두 경로에서 갈리지 않도록 — 셸 1벌 원칙의 CSS 판).
         body = _normalize_hub_header_css(body)
@@ -15817,18 +10938,190 @@ pre {{ background: #f5f5f5; padding: 1rem; border-radius: 4px; overflow-x: auto;
         self._send_json(200, {"status": "rebuilt", "bytes": g["bytes"], "elapsed": g["elapsed"]})
 
     def _handle_fbot_map_json(self, parsed):
-        """`/fbot-map.json` — 보드·외부 소비자용 데이터 (prj3#Issue569). 쿼리는 HTML 과 동일(root·prj)."""
+        """`/fbot-map.json` — 보드·외부 소비자용 데이터 (prj3#Issue569). 쿼리는 HTML 과 동일(root·prj).
+        `v=2` 만 화면 계약 v2(prj1#Issue663_11_1) — 기본은 v1 유지(기존 4탭 무영향)."""
         _q = parse_qs(parsed.query or "")
         root = (_q.get("root") or [""])[0].strip()
         _prj_raw = (_q.get("prj") or [""])[0].strip()
         org_prj = _fbot_prj(_prj_raw)          # prj3#Issue1062 — 영숫자 id(9t)
+        version = (_q.get("v") or [""])[0].strip()
+        payload = _fbot_map_json_payload(root, org_prj, version)
+        if version == "2":
+            self._send_json_etag(200, payload)
+        else:
+            self._send_json(200, payload)
+
+    _FBOT_REVIEW_ROUTE = re.compile(r"^/fbot-map/review/([A-Za-z0-9_.:\-]{1,160})(\.json|/diff\.json|/decision)$")
+    _FBOT_WRITE_GUARD = fbot_review_exec.WriteGuard(loopback=LOOPBACK_IPS)
+
+    def _fbot_review_err(self, status, code, message):
+        body = {"schema": fbot_review.SCHEMA, "generated": int(time.time()), "seq": 0, "stale": False, "degraded": [],
+                "error": {"code": code, "message": message}}
+        self._send_json(status, body)
+
+    def _fbot_review_prj_dir(self, prj):
+        """재배분용 대상 프로젝트 경로 — `projects/<id>` 인덱스에서만 얻는다(요청이 경로를 넘길 방법이 없다). 못 풀면 None."""
+        if not isinstance(prj, str) or not _PID_RE.match(prj):
+            return None
         try:
-            body = _fbot_board_data(root, org_prj)
-        except Exception as e:                       # 관제 API 는 죽지 않는다 — 빈 페이로드 + 사유
-            log(f"_handle_fbot_map_json failed: {e}", "WARNING")
-            body = {"generated": int(time.time()), "error": str(e), "summary": {}, "scopes": [],
-                    "bots": {}, "dispatch": []}
-        self._send_json(200, body)
+            with open(os.path.join(REPO_ROOT, "projects", prj), encoding="utf-8") as f:
+                d = os.path.expanduser(f.read().strip()).rstrip("/")
+        except OSError:
+            return None
+        return d if d and os.path.isdir(d) else None
+
+    def _handle_fbot_review_session(self):
+        """`GET /fbot-map/review-session.json` — 화면이 쓰기 가능 여부(D-R1)와 CSRF 토큰을 얻는다. 토큰은 같은 origin 의 루프백
+        요청에만 준다. 응답에 `Access-Control-Allow-Origin` 을 붙이지 않는다(`_send_json` 은 요청 Origin 을 반향하므로 쓰지 않음)."""
+        client_ip = self.client_address[0] if self.client_address else ""
+        body = {"schema": fbot_review.SCHEMA, **self._FBOT_WRITE_GUARD.session(client_ip, self.headers)}
+        payload = json.dumps(body, ensure_ascii=False).encode("utf-8")
+        self.send_response(200)
+        self.send_header("Content-Type", "application/json; charset=utf-8")
+        self.send_header("Cache-Control", "no-store")
+        self.send_header("Content-Length", str(len(payload)))
+        self.end_headers()
+        self.wfile.write(payload)
+
+    def _handle_fbot_review(self, parsed, method):
+        """`/fbot-map/review/{job}.json`·`…/diff.json?path=&ctx=`·`/fbot-map/reviews.json`(GET, ETag/304)와
+        `…/decision`(POST — 승인·반려·재배분 실행) (prj1#Issue663_11_3, data-contract diff-review). 판정은 전부 fbot_review 모듈 한 곳,
+        쓰기 인증(D-R1)·권한(D-R6)·실행은 fbot_review_exec — 병합은 prj3 CLI 호출뿐이다."""
+        if parsed.path == "/fbot-map/review-session.json":
+            self._handle_fbot_review_session()
+            return
+        store = fbot_review.ReviewStore(FBOT_REVIEW_DIR)
+        flat = {k: v[0] for k, v in parse_qs(parsed.query or "").items() if v}
+        if parsed.path == "/fbot-map/reviews.json":
+            try:
+                body = store.list(flat, int(time.time()))
+            except ValueError as e:
+                self._fbot_review_err(400, "bad_request", str(e))
+                return
+            self._send_json_etag(200, body)
+            return
+        m = self._FBOT_REVIEW_ROUTE.match(parsed.path)
+        job, tail = m.group(1), m.group(2)
+        if (tail == "/decision") != (method == "POST"):
+            self._fbot_review_err(404 if method == "GET" else 405, "bad_request", f"{method} {tail or ''} 지원 안 함")
+            return
+        if tail == "/decision":
+            client_ip = self.client_address[0] if self.client_address else ""
+            denied = self._FBOT_WRITE_GUARD.check_write(client_ip, self.headers)
+            if denied:                                   # D-R1 — 본문을 읽기도 전에 닫는다
+                log(f"POST /fbot-map/review/{job}/decision DENY({denied[0]}) src={client_ip!r}", "WARNING")
+                self._fbot_review_err(403, "write_forbidden", f"{denied[0]}: {denied[1]}")
+                return
+            req, err = self._read_json_body(4 * 1024)
+            if err:
+                self._fbot_review_err(400, "bad_request", err)
+                return
+            try:
+                auth = fbot_review_exec.load_authority()
+            except fbot_review_exec.ExecError as e:      # 정책을 못 읽으면 기본값으로 가지 않고 사람만 허용한다
+                log(f"authority 정책 로드 실패 — 사람 승인만 허용: {e}", "WARNING")
+                auth = fbot_review_exec.HumanOnly()
+            runner = fbot_review_exec.CliRunner(fbot_review_exec.lead_cli_path(), FBOT_REVIEW_DIR, aoa_dir=FBOT_AOA_DIR)
+            rv0 = store.get(job)
+            prj_dir = self._fbot_review_prj_dir(rv0["job"]["prj"]) if rv0 else None
+            status, body = fbot_review_exec.Executor(store, runner, auth).execute(job, req if isinstance(req, dict) else {}, prj_dir=prj_dir)
+            self._send_json(status, body)
+            return
+        rv = store.get(job)
+        if rv is None:
+            self._fbot_review_err(404, "job_unknown", f"리뷰 대상 {job} 없음")
+            return
+        if tail == ".json":
+            self._send_json_etag(200, rv)
+        else:
+            path = flat.get("path") or ""
+            ctx = flat.get("ctx", "3")
+            if not path or not ctx.isdigit() or not 0 <= int(ctx) <= 10:
+                self._fbot_review_err(400, "bad_request", "path 필수 · ctx 는 0~10")
+                return
+            if path not in {f["path"] for f in rv["files"]}:
+                self._fbot_review_err(404, "path_unknown", "요약 files 에 없는 경로")
+                return
+            body = store.diff(job, path)
+            if body is None:
+                self._fbot_review_err(404, "diff_unavailable", "이 경로의 diff 원천이 없음")
+                return
+            self._send_json_etag(200, body)
+
+    _FBOT_SUB_ROUTE = re.compile(r"^/fbot-map/(bot|flow)/([A-Za-z0-9_.:\-]{1,160})\.json$")
+
+    def _handle_fbot_map_sub(self, parsed):
+        """`/fbot-map/bot/{id}.json`·`/flow/{id}.json`·`/ledger.json`·`/org.json` — 화면 계약 v2 서브 엔드포인트
+        (prj1#Issue663_11_2, data-contract §2·§4). 전부 ETag/304."""
+        path = parsed.path
+        flat = {k: v[0] for k, v in parse_qs(parsed.query or "").items() if v}
+        m = self._FBOT_SUB_ROUTE.match(path)
+        root, prj = "", None
+        if m:
+            kind, key = m.group(1), m.group(2)
+        elif path == "/fbot-map/ledger.json":
+            kind, key = "ledger", ""
+        elif path == "/fbot-map/org.json":
+            kind, key = "org", ""
+            raw = (flat.get("prj") or "").strip()
+            prj = _fbot_prj(raw)
+            if raw and prj is None:
+                self._send_json(400, {"schema": fbot_map_v2.SCHEMA, "kind": "org",
+                                      "error": {"code": "bad-param", "message": f"prj 형식 오류: {raw!r}"}})
+                return
+            flat["prj"] = "" if prj is None else str(prj)
+        else:
+            self._send_json(404, {"error": {"code": "not-found", "message": f"{path} 없음"}})
+            return
+        status, body, _stale = _fbot_map_sub_payload(kind, key, flat, root, prj)
+        if status == 200:
+            self._send_json_etag(200, body)
+        else:
+            self._send_json(status, body)
+
+    _FBOT_MAP_ASSETS = {"fbot-map.js": "application/javascript; charset=utf-8", "app.css": "text/css; charset=utf-8",
+                        "tokens.css": "text/css; charset=utf-8", "review.css": "text/css; charset=utf-8"}
+
+    def _handle_fbot_map_asset(self, path: str):
+        """`/assets/fbot-map/{fbot-map.js,app.css,tokens.css,review.css}` — 화이트리스트 밖 이름·경로 이탈은 404 (prj1#Issue663_11_4)."""
+        name = path[len("/assets/fbot-map/"):]
+        ctype = self._FBOT_MAP_ASSETS.get(name)
+        if not ctype:
+            self._send_json(404, {"error": "asset not found"})
+            return
+        try:
+            with open(os.path.join(FBOT_MAP_ASSET_DIR, name), "rb") as f:
+                data = f.read()
+        except OSError:
+            self._send_json(404, {"error": "asset not found"})
+            return
+        self.send_response(200)
+        self.send_header("Content-Type", ctype)
+        self.send_header("Content-Length", str(len(data)))
+        self.send_header("Cache-Control", "no-cache")          # 화면 코드가 계약과 같이 움직인다 — 매번 재검증
+        self.end_headers()
+        self.wfile.write(data)
+
+    def _handle_fbot_map_ui2(self):
+        """`/fbot-map?ui=2` — 정적 셸 서빙 + 치환 3종(언어·SSE 채널·SSE 토큰)만. 화면 로직은 assets/fbot-map/ (server.py 인라인 금지)."""
+        try:
+            with open(os.path.join(FBOT_MAP_ASSET_DIR, "index.html"), encoding="utf-8") as f:
+                shell = f.read()
+        except OSError as e:
+            log(f"GET /fbot-map?ui=2 — shell missing: {e}", "WARNING")
+            self._send_fbot_map_notice(503, "핀봇 화면 자산을 찾지 못했습니다",
+                                       f"<p>assets/fbot-map/index.html 을 읽지 못했습니다.</p><pre>{html.escape(str(e))}</pre>")
+            return
+        lang = i18n.norm_lang(_load_hub_setting().get("language"))
+        for k, v in (("{{LANG}}", lang), ("{{SSE_CWD}}", FBOT_SSE_CHANNEL), ("{{SSE_TOKEN}}", _fbot_sse_token())):
+            shell = shell.replace(k, html.escape(str(v), quote=True))
+        data = shell.encode("utf-8")
+        self.send_response(200)
+        self.send_header("Content-Type", "text/html; charset=utf-8")
+        self.send_header("Content-Length", str(len(data)))
+        self.send_header("Cache-Control", "no-cache")
+        self.end_headers()
+        self.wfile.write(data)
 
     def _handle_fbot_map(self, parsed):
         """Issue402 ⓐ: 핀봇 조직도(`/fbot-map`) — `registry.db` 직독 **실시간 생성**.
@@ -15856,6 +11149,11 @@ pre {{ background: #f5f5f5; padding: 1rem; border-radius: 4px; overflow-x: auto;
         # prj3#Issue538: 탭 3개로. org = 선언된 조직(부서·자리) + 상태 오버레이.
         #   map 이 "누가 누구를 부렸나"(관계)라면 org 는 "누가 있어야 하나"(구조)다 —
         #   공석은 관계가 없으므로 map 에는 원리적으로 나타날 수 없다.
+        # prj1#Issue663_11_4: 새 화면(v2 계약만 먹는 4뷰+서랍)은 ?ui=2 로 병행 — 기존 4탭(v1)은 기본 유지.
+        #   셸은 정적 자산이라 레지스트리(_fbot_org_data)를 읽지 않는다 — 데이터는 화면이 /fbot-map.json?v=2 로 당긴다.
+        if (_q.get("ui") or [""])[0].strip() == "2":
+            self._handle_fbot_map_ui2()
+            return
         _tab = (_q.get("tab") or [""])[0].strip()
         # prj3#Issue588: 기본 탭 = board. 설계 §이행 u4 — 보드(3-pane, 클라이언트
         #   렌더)가 상시 관제 진입점이고 mermaid 그래프는 `?tab=map` 으로 명시해야
@@ -15944,6 +11242,16 @@ pre {{ background: #f5f5f5; padding: 1rem; border-radius: 4px; overflow-x: auto;
                             "detail": (r.stdout or r.stderr).strip()[:300]})
         except Exception as e:
             self._send_json(500, {"error": str(e)})
+
+    def _handle_fbot_prj_lead(self, parsed):
+        """Issue658 — `?prj=<N>` → 그 prj 팀장·전송 가능 여부. 조회만 한다(원장 쓰기 없음) — 전송은 `/fbot-inbox-send`."""
+        client_ip = self.client_address[0] if self.client_address else ""
+        if not _ip_allowed(client_ip):
+            self._send_json(403, {"error": "localhost only"})
+            return
+        q = parse_qs(parsed.query or "")
+        out = _fbot_prj_lead((q.get("prj") or [""])[0])
+        self._send_json(200 if out.get("ok") else 400, out)
 
     def _handle_fbot_inbox_send(self, parsed):
         """prj3#Issue576 — 보드 카드의 「요청 보내기」. 판정(매니저 여부·적재)은 `fbot-inbox.py send` 가 한다 —
@@ -18397,6 +13705,11 @@ pre {{ background: #f5f5f5; padding: 1rem; border-radius: 4px; overflow-x: auto;
         is_mail = len(parts) >= 4 and parts[3] == "mail"
         # Issue353_2 M2-c: /s/{h}/{sid}/live — 라이브 셸(md-first 셸 재사용)
         is_live = len(parts) >= 4 and parts[3] == "live"
+        # Issue736: 모르는 하위 경로는 토큰 검사 **전에** 404 — 종전엔 토큰 없으면 «invalid token»,
+        #   있으면 세션 SPA 셸을 내서 원인(브라우저가 상대 링크를 `/s/{h}/{sid}/` 기준으로 푼 것)을 가렸다.
+        if len(parts) >= 4 and parts[3] not in ("data", "mail", "live"):
+            self._send_json(404, {"error": "unknown session subpath", "subpath": "/".join(parts[3:])[:200]})
+            return
         # cwd_hash 로 cwd 회수
         with projects_lock:
             p = projects.get(cwd_h)
@@ -18673,47 +13986,8 @@ pre {{ background: #f5f5f5; padding: 1rem; border-radius: 4px; overflow-x: auto;
         self._send_json(status, payload)
 
     def _pending_ask_form(self, cwd: str):
-        """Issue353_2 M2-d: 이 프로젝트의 **미응답 b모드 폼** 최신 1건.
-
-        멱등은 이 함수가 만들지 않는다 — 기존 `/answer` 경로가 registry 엔트리에
-        `answered` 를 마킹하는 **1회 소비**가 유일한 중재자다(Issue45). 라이브 뷰는
-        표시 표면을 하나 더 얹을 뿐이므로, 터미널·다른 탭에서 먼저 응답하면 다음
-        poll 에서 이 값이 `None` 이 되어 카드가 사라진다(first-submit-wins 자동 성립).
-        """
-        import urllib.parse as _u
-        try:
-            with registry_lock:
-                entries = load_registry(HTM_REGISTRY)
-        except Exception:
-            return None
-        cand, cand_ts = None, -1
-        for e in entries:
-            if e.get("cwd", "") != cwd or e.get("answered"):
-                continue
-            base = os.path.basename(e.get("path", ""))
-            if not (base.startswith("claude-htm-ask-") or "_b_" in base):
-                continue
-            m = re.search(r"(\d{9,})", base)
-            ts = int(m.group(1)) if m else 0
-            if ts > cand_ts:
-                cand, cand_ts = e, ts
-        if cand is None:
-            return None
-        path = cand.get("path", "")
-        if not path or not os.path.isfile(path):
-            return None
-        # 10분(Claude polling timeout) 넘긴 폼은 이미 죽은 질문 — 카드로 띄우지 않는다
-        try:
-            if time.time() - os.path.getmtime(path) > 600:
-                return None
-        except OSError:
-            return None
-        return {
-            "form_ts": str(cand_ts),
-            "title": cand.get("title") or os.path.basename(path),
-            # iframe 임베드라 `_shell=1` 를 붙여 top-level 오인 302 를 피한다
-            "url": "/htm-doc?path=" + _u.quote(path) + "&_shell=1",
-        }
+        """Issue353_2 M2-d: 이 프로젝트의 미응답 b모드 폼 최신 1건 — 본체는 ask.py (Issue701 U7)."""
+        return ask.pending_ask_form(cwd)
 
     def _handle_session_live(self, parsed, cwd_h: str, sid: str, cwd: str,
                              token: str, proj: dict):
@@ -18732,10 +14006,11 @@ pre {{ background: #f5f5f5; padding: 1rem; border-radius: 4px; overflow-x: auto;
             setting.get("render_display", "auto"))
         if warn:
             log(f"GET /s/{cwd_h}/{sid}/live — {warn}", "WARNING")
-        _ed, _can = _session_open_mode(sid)  # Issue542: 세션 버튼 표시 판정
+        _ed, _can = _session_face(sid)  # Issue542·771: 세션 버튼 표시 판정
         body = md_shell.render_live_shell(
             title, cwd, label, sid, cwd_h, token, nonce,
             editor=_ed, can_open=_can, issue_map_cwd=_issue_map_cwd_for(cwd),
+            home=os.path.expanduser("~"),            # Issue736 — 텍스트 블록 링크 `~` 확장
             display=display,
             degrade={"nodes": setting.get("live_degrade_nodes", 12000),
                      "render_ms": setting.get("live_degrade_render_ms", 400),
@@ -18754,82 +14029,8 @@ pre {{ background: #f5f5f5; padding: 1rem; border-radius: 4px; overflow-x: auto;
         self.wfile.write(body)
 
     def _handle_session_answer(self, parsed):
-        """Issue18 Phase 2: POST /s/{cwd_hash}/{sid}/answer?token=
-        body: {answers:[{question, value}, ...]} → inbox JSON 저장 (Mode B Claude polling 호환)."""
-        parts = parsed.path.strip("/").split("/")
-        # ["s", cwd_hash, sid, "answer"]
-        if len(parts) != 4 or parts[0] != "s" or parts[3] != "answer":
-            self._send_json(404, {"error": "not found"})
-            return
-        cwd_h = parts[1]
-        sid_raw = parts[2]
-        sid = "".join(c for c in sid_raw if c.isalnum() or c in "-_")
-        if not sid or sid != sid_raw:
-            self._send_json(400, {"error": "invalid sid"})
-            return
-        with projects_lock:
-            p = projects.get(cwd_h)
-        if not p:
-            self._send_json(404, {"error": "unknown cwd_hash"})
-            return
-        token = get_token_param(parsed)
-        expected = p.get("token", "")
-        if not token or not hmac.compare_digest(expected, token):
-            self._send_json(401, {"error": "invalid token"})
-            return
-        body, err = self._read_json_body(max_bytes=1024 * 1024)
-        if err:
-            self._send_json(400, {"error": err})
-            return
-        if "answers" not in body or not isinstance(body["answers"], list):
-            self._send_json(400, {"error": "missing or invalid 'answers' array"})
-            return
-        # Mode B Claude polling 호환 inbox JSON
-        # ___pm Issue20 / .claude Issue31: sid 서브폴더로 격리하여
-        # 동일 cwd 내 다중 세션 cross-sid 답변 오염 방지.
-        inbox = f"{INBOX_ROOT}/{cwd_h}/{sid}"
-        os.makedirs(inbox, exist_ok=True)
-        ts = int(time.time() * 1000)
-        record = {
-            "sid": sid,
-            "ts": ts,
-            "answers": body["answers"],
-            "source": "session_answer",
-        }
-        out_path = f"{inbox}/{ts}.json"
-        with open(out_path, "w", encoding="utf-8") as f:
-            json.dump(record, f, ensure_ascii=False, indent=2)
-        # Issue26: 답변 JSON + 복사 버튼 placeholder (paste-back fallback)
-        # Claude polling 누락·timeout·세션 교체 시 사용자가 JSON 복사하여 채팅에 paste 가능
-        record_json_str = json.dumps(record, ensure_ascii=False, indent=2)
-        record_json_attr = html.escape(record_json_str, quote=True)
-        record_json_text = html.escape(record_json_str, quote=False)
-        placeholder_html = (
-            '<div class="answer-placeholder">'
-            '<p><strong>✓ 답변 전송됨</strong> — Claude 처리 대기 중...</p>'
-            '<p style="color:var(--muted);font-size:0.9em">'
-            'polling 누락·timeout·세션 교체로 회수 실패 시 아래 JSON 을 채팅에 paste 하면 회수 가능.'
-            '</p>'
-            '<div class="answer-actions">'
-            f'<button type="button" class="copy-btn" data-json="{record_json_attr}" '
-            'onclick="copyAnswersJSON(this)">📋 JSON 복사</button>'
-            '<span class="copy-msg" id="copy-msg"></span>'
-            '</div>'
-            f'<pre class="answer-json">{record_json_text}</pre>'
-            '</div>'
-        )
-        now = time.time()
-        with sessions_lock:
-            entry = sessions.get((cwd_h, sid))
-            if entry:
-                entry["mode"] = "A"
-                entry["content_type"] = "response"
-                entry["content"] = placeholder_html
-                entry["updated"] = now
-        persist_sessions()
-        sse_broadcast(cwd_h, "session_update", {"sid": sid, "mode": "A", "content_type": "response"}, sid=sid)
-        log(f"POST /s/{cwd_h}/{sid}/answer — saved {out_path}")
-        self._send_json(200, {"ok": True, "path": out_path, "ts": ts, "record": record})
+        """Issue18 Phase 2: POST /s/{cwd_hash}/{sid}/answer?token= — 본체는 ask.py (Issue701 U7)."""
+        ask.handle_session_answer(self, parsed)
 
     def _handle_session_dismiss(self, parsed):
         """Issue132: POST /session/dismiss?cwd=&sid=&token= → live 카드 수동 제거.
@@ -19107,3240 +14308,10 @@ pre {{ background: #f5f5f5; padding: 1rem; border-radius: 4px; overflow-x: auto;
         self.wfile.write(body)
 
 
-HUB_HTML = """<!doctype html>
-<html lang="ko">
-<head>
-<meta charset="utf-8">
-<link rel="icon" href="/fpm-icon.png">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>fPm Hub</title>
-<script>
-/* Issue616_2: 탭 제목 고정 — 외부 스크립트·확장이 <title> 을 마지막 이벤트 문구로 덮어도 되돌린다. */
-window.__hubTitleLock = "fPm Hub";
-(function(){
-  var el = document.querySelector("title");
-  if (!el) return;
-  new MutationObserver(function(){
-    if (document.title !== window.__hubTitleLock) document.title = window.__hubTitleLock;
-  }).observe(el, {childList:true, characterData:true, subtree:true});
-})();
-</script>
-<style>
-.hub-purpose { margin:6px 0 2px; font-size:.88em; color:var(--muted); }
-/* Issue28: 흰색 배경 고정. @media prefers-color-scheme dark override 제거 (다중 탭 일관성). */
-:root { --fg:#111; --bg:#fff; --muted:#666; --border:#ddd; --card:#fafafa; --code-bg:#f0f0f0; }
-* { box-sizing: border-box; }
-body { font-family: -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", "Noto Sans KR", sans-serif;
-  background: var(--bg); color: var(--fg); margin: 0; padding: 0; line-height: 1.5; }
-header { background: {HUB_HEADER_GRAD}; color: white; padding: 1rem 1.5rem;
-  display: flex; justify-content: space-between; align-items: center; gap: 1rem; }
-header .hub-logo { height: 3em; flex: 0 0 auto; }
-/* Issue242: 서버 이모지 로고 — fPm 아이콘(img) 대체. img 3em 높이에 맞춤. */
-header .hub-logo.hub-emoji { height: auto; font-size: 2.5rem; line-height: 1; display: flex; align-items: center;
-  filter: drop-shadow(0 1px 2px rgba(0,0,0,0.3)); }
-header .header-text { display: flex; flex-direction: column; flex: 1 1 auto; min-width: 0; }
-header h1 { margin: 0; font-size: 1.3rem; }
-header h1 #hub-headline { font-weight: 400; opacity: 0.92; font-size: 0.92em; }
-header .sub { font-size: 0.85em; opacity: 0.9; margin-top: 0.3rem; }
-/* Issue87: 중요 이벤트 칩 — 중요도 결정 모듈 산출(important_events) 렌더 */
-.imp-chip { display: inline-block; margin: 0.15rem 0.35rem 0.15rem 0; padding: 0.14rem 0.55rem;
-  border-radius: 11px; font-size: 0.95em; line-height: 1.45; text-decoration: none; white-space: nowrap;
-  max-width: 100%; overflow: hidden; text-overflow: ellipsis; vertical-align: middle; }
-.imp-chip.imp-critical { background: #d33; color: #fff; }
-.imp-chip.imp-warning { background: #e8a020; color: #fff; }
-.imp-chip.imp-info { background: rgba(255,255,255,0.2); color: #fff; border: 1px solid rgba(255,255,255,0.45); }
-a.imp-chip:hover { filter: brightness(1.12); }
-span.imp-chip { cursor: pointer; }
-span.imp-chip:hover { filter: brightness(1.12); }
-.imp-chip-wrap { display: inline-flex; align-items: center; margin: 0.15rem 0.35rem 0.15rem 0; }
-.imp-chip-wrap .imp-chip { margin: 0; }
-.imp-dismiss { background: none; border: none; color: inherit; cursor: pointer; padding: 0 0.1rem 0 0.2rem; opacity: 0.65; font-size: 0.88em; line-height: 1; }
-.imp-dismiss:hover { opacity: 1; }
-.imp-none { opacity: 0.82; }
-.btn-project-list { flex: none; background: rgba(255,255,255,0.18); border: 1px solid rgba(255,255,255,0.55);
-  color: white; padding: 0.5rem 0.95rem; border-radius: 6px; font-size: 0.85em; cursor: pointer; white-space: nowrap; }
-.btn-project-list:hover { background: rgba(255,255,255,0.34); }
-/* Issue293: 🌳 Tree 는 <a>(fpmOpenInShell 경유) — <button> 과 높이·정렬을 맞춘다. */
-a.btn-project-list { text-decoration: none; display: inline-flex; align-items: center; line-height: 1.2; }
-.header-actions { display: flex; align-items: center; gap: 0.4rem; flex-shrink: 0; }
-.btn-settings { flex: none; background: transparent; border: none;
-  color: white; padding: 0.4rem 0.5rem; border-radius: 6px; font-size: 1.1em; cursor: pointer; line-height: 1; }
-.btn-settings:hover { background: rgba(255,255,255,0.2); }
-/* 설정 모달 헤더 KO/EN 뷰 토글 (다국어 보기 — 저장값 미변경, 기본=서버 language) */
-.set-lang { display: inline-flex; border: 1px solid rgba(255,255,255,0.55); border-radius: 6px; overflow: hidden; margin-right: 0.6rem; }
-.set-lang button { background: transparent; border: none; color: #fff; padding: 0.12rem 0.55rem; font-size: 0.72em; font-weight: 700; cursor: pointer; line-height: 1.7; }
-.set-lang button.active { background: rgba(255,255,255,0.92); color: #333; }
-/* Issue168: 설정 모달 (3탭) */
-/* Issue205/207: 탭바를 modal-body 밖(head 직후 비스크롤 형제)에 배치 → 자연 고정. 음수마진 sticky 폐기 */
-.set-tabs { display: flex; gap: 0.3rem; border-bottom: 1px solid var(--border);
-  background: var(--bg); padding: 0 1.1rem; flex: 0 0 auto; }
-.set-tab { background: transparent; border: none; border-bottom: 2px solid transparent; color: var(--muted);
-  padding: 0.5rem 0.9rem; font-size: 0.95em; cursor: pointer; }
-.set-tab:hover { color: var(--fg); }
-.set-tab.active { color: var(--fg); border-bottom-color: hsl(220,80%,55%); font-weight: 600; }
-/* Issue: 탭 전환 시 모달 높이 점프 제거 — 3 pane 을 같은 grid cell 에 적층하여
-   숨은 pane 도 높이를 점유 → modal-body 높이 = 가장 높은 탭 기준으로 고정 */
-.set-pane { grid-area: 1 / 1; visibility: hidden; }
-.set-pane.active { visibility: visible; }
-/* 키 라벨 좌측정렬 + 컨트롤 42% 컬럼 이후 배치 · 행 높이 균일 (Issue261) */
-.set-row { display: flex; flex-wrap: wrap; align-items: center; gap: 0.25rem 0.7rem; padding: 0.6rem 0; border-bottom: 1px dashed var(--border); min-height: 2.6em; }
-.set-row:last-child { border-bottom: none; }
-.set-row label.set-key { flex: 0 0 42%; text-align: left; font-family: ui-monospace, monospace; font-size: 0.9em; }
-/* Issue208: 키의 `_` 를 배경색과 동색으로 숨김(비가시). 문자 유지 → 복붙 시 실제 키명 보존 */
-.set-row label.set-key .set-us { color: var(--bg); }
-/* 기본값에서 변경된 항목 연필 마커 (라벨 우측 = 중심선 옆) */
-.set-row label.set-key .set-pencil { color: #c60; margin-left: 0.35em; font-size: 0.92em; cursor: help; }
-.set-row .set-input { flex: 0 0 auto; min-height: 1.9em; display: inline-flex; align-items: center; gap: 0.3rem; }
-.set-row .set-input input[type=number] { width: 7em; }
-.set-row .set-input input[type=text] { width: 22em; max-width: 100%; }
-.set-row .set-input select, .set-row .set-input input { padding: 0.25rem 0.4rem; border: 1px solid var(--border);
-  border-radius: 5px; background: var(--bg); color: var(--fg); font-size: 0.9em; }
-/* Issue196: 설명을 컨트롤 아래 전체폭(2행)으로 — 단어당 줄바꿈 깨짐 해소 */
-.set-row .set-desc { flex: 0 0 auto; display: inline-flex; align-items: center; justify-content: center;
-  width: 1.35em; height: 1.35em; font-size: 0.78em; font-weight: 700; color: var(--muted);
-  border: 1px solid var(--border); border-radius: 50%; cursor: help; user-select: none; }
-.set-row .set-badge { flex: 0 0 auto; margin-left: auto; font-size: 0.72em; padding: 0.05rem 0.4rem; border-radius: 9px; white-space: nowrap; }
-.set-badge.b-auto { background: #d3f0d3; color: #1a5d1a; }
-.set-badge.b-hook { background: #d0e4f7; color: #134a78; }
-.set-badge.b-restart { background: #fbe3c5; color: #8a4b08; }
-.set-badge { cursor: help; }
-/* Issue168: 배지 hover 즉시 풍선 도움말 (position:fixed → modal-body overflow 비절단, 배지 위쪽 표시) */
-#set-tip { position: fixed; z-index: 3000; max-width: 270px; background: #222; color: #fff;
-  padding: 0.5rem 0.7rem; border-radius: 7px; font-size: 0.8rem; line-height: 1.55; text-align: left;
-  box-shadow: 0 6px 20px rgba(0,0,0,0.35); pointer-events: none; white-space: normal; }
-#set-tip[hidden] { display: none; }
-#set-tip::after { content: ''; position: absolute; top: 100%; border: 7px solid transparent;
-  border-top-color: #222; left: var(--tip-arrow, 50%); transform: translateX(-50%); }
-/* 토글 스위치 */
-.set-sw { width: 2.4em; height: 1.3em; border-radius: 999px; border: none; padding: 0; cursor: pointer;
-  position: relative; background: rgba(128,128,128,0.45); transition: background 0.15s; }
-.set-sw.on { background: #2ca02c; }
-.set-sw .set-sw-knob { width: 1em; height: 1em; border-radius: 50%; background: #fff; position: absolute;
-  top: 50%; transform: translateY(-50%); left: 0.15em; transition: left 0.15s; box-shadow: 0 1px 2px rgba(0,0,0,0.3); }
-.set-sw.on .set-sw-knob { left: calc(100% - 1.15em); }
-.set-warn { background: rgba(250,180,80,0.15); border: 1px solid rgba(200,120,20,0.4); border-radius: 6px;
-  padding: 0.5rem 0.7rem; font-size: 0.8em; margin-bottom: 0.8rem; line-height: 1.5; }
-.set-ok-btn { flex: none; background: #2ca02c; color: #fff; border: 1px solid #1a7a1a; border-radius: 5px;
-  padding: 0.4rem 1.1rem; font-size: 0.95em; cursor: pointer; }
-.set-ok-btn:hover { background: #1a7a1a; }
-.set-ok-btn:disabled { opacity: 0.5; cursor: default; }
-@media (prefers-color-scheme: dark) {
-  .set-badge.b-auto { background: #1e3a1e; color: #8fd98f; }
-  .set-badge.b-hook { background: #16314a; color: #8ec6f0; }
-  .set-badge.b-restart { background: #4a3410; color: #e0a860; }
-}
-/* Project List 팝업 모달 */
-.modal-backdrop { position: fixed; inset: 0; background: rgba(0,0,0,0.5); z-index: 2000;
-  display: flex; align-items: center; justify-content: center; }
-.modal-backdrop[hidden] { display: none; }
-.modal { background: var(--bg); border-radius: 10px; width: min(940px, 92vw); max-height: 86vh;
-  display: flex; flex-direction: column; overflow: hidden; box-shadow: 0 10px 40px rgba(0,0,0,0.45); }
-.modal-head { display: flex; justify-content: space-between; align-items: center; padding: 0.75rem 1.1rem;
-  background: linear-gradient(90deg, hsl(220,60%,45%), hsl(280,60%,45%)); color: white; }
-.modal-title { font-weight: 700; font-size: 1.05em; }
-.modal-close { background: rgba(255,255,255,0.2); border: 1px solid rgba(255,255,255,0.45); color: white;
-  width: 1.9em; height: 1.9em; border-radius: 50%; cursor: pointer; font-size: 0.9em; line-height: 1; }
-.modal-close:hover { background: #c33; border-color: #c33; }
-.modal-body { padding: 0.9rem 1.1rem; overflow-y: auto; }
-/* 설정 모달 body: pane 적층(grid) → 탭 전환해도 높이 불변(가장 높은 탭 기준) */
-#set-modal .modal-body { display: grid; align-items: start; }
-.modal-foot { padding: 0.5rem 1.1rem; font-size: 0.78em; color: var(--muted); border-top: 1px solid var(--border);
-  display: flex; justify-content: space-between; align-items: center; gap: 0.8rem; }
-.pl-edit-btn { flex: none; background: #36c; color: white; border: 1px solid #258; border-radius: 4px;
-  padding: 0.35rem 0.8rem; font-size: 1rem; cursor: pointer; }
-.pl-edit-btn:hover { background: #258; }
-.cf-btn { flex: none; border-radius: 5px; padding: 0.4rem 1rem; font-size: 0.92em; cursor: pointer; }
-.cf-cancel { background: var(--bg); color: var(--fg); border: 1px solid var(--border); }
-.cf-cancel:hover { background: var(--code-bg); }
-.cf-ok { background: #c33; color: #fff; border: 1px solid #a22; }
-.cf-ok:hover { background: #a22; }
-/* Issue590: Project List 는 넓게(1200px) + table-layout:fixed — 경로 code 가 줄바꿈되지 않아
-   표가 모달보다 넓어지면 설명이 잘리고 Map 열이 밖으로 밀렸다. 열 폭은 colgroup 한 곳. */
-#pl-modal .modal { width: min(1200px, 96vw); }
-.pl-table { border-collapse: collapse; width: 100%; font-size: 0.86em; table-layout: fixed; }
-.pl-table col.c-tgl { width: 3em; }
-.pl-table col.c-id { width: 3.6em; }
-.pl-table col.c-name { width: 15%; }
-.pl-table col.c-dom { width: 2.4em; }
-.pl-table col.c-path { width: 28%; }
-.pl-table col.c-map { width: 3.4em; }
-.pl-table td { overflow-wrap: anywhere; }
-.pl-table th.pl-dom, .pl-table td.pl-dom { text-align: center; padding-left: 0.2rem; padding-right: 0.2rem; }
-.pl-table td.pl-path code { overflow-wrap: anywhere; word-break: break-all; }
-.pl-table td.pl-desc { white-space: normal; }
-/* 정렬 헤더: 클릭 가능 표시 + 방향 화살표 */
-.pl-table th.pl-sortable { cursor: pointer; user-select: none; white-space: nowrap; }
-.pl-table th.pl-sortable:hover { background: color-mix(in srgb, var(--code-bg) 70%, #36c 30%); }
-.pl-table th.pl-sort-asc::after { content: ' ▲'; font-size: 0.75em; opacity: 0.8; }
-.pl-table th.pl-sort-desc::after { content: ' ▼'; font-size: 0.75em; opacity: 0.8; }
-.pl-table th, .pl-table td { border: 1px solid var(--border); padding: 0.35rem 0.55rem; text-align: left; vertical-align: top; }
-.pl-table th { background: var(--code-bg); position: sticky; top: 0; }
-.pl-table tbody tr { cursor: pointer; }
-/* Issue370: hover 행 전체를 그 프로젝트 색으로. Issue368 로 색이 Map 셀 배경이 된 뒤,
-   기존 파란 hover 는 한 행을 두 색으로 쪼개 보이게 했다. 색은 `<tr>` 의 `--pl-color` 한 곳에
-   싣고 셀은 그것을 읽기만 한다 — 셀마다 인라인을 반복하면 같은 값이 7군데로 흩어진다.
-   색 미지정 프로젝트는 fallback 으로 종전 파란 hover 를 그대로 쓴다. */
-.pl-table tbody tr:hover td { background: var(--pl-color, #e8eef9); }
-.pl-table tbody tr.pl-sel td { background: #d4e2fb; box-shadow: inset 3px 0 0 hsl(220,80%,50%); }
-/* 선택 행도 hover 는 프로젝트 색 — 선택 표식은 배경이 아니라 좌측 box-shadow 바가 담당한다 */
-.pl-table tbody tr.pl-sel:hover td { background: var(--pl-color, #c7d8f7); }
-.pl-table td.pl-id { font-weight: 700; font-size: 1.15em; text-align: center;
-  font-variant-numeric: tabular-nums; background: var(--card); white-space: nowrap; }
-/* htm 자동 모드 off 프로젝트: 번호 셀 회색 배경(gray 10%) */
-.pl-table tr.htm-off td.pl-id { background: rgba(128,128,128,0.10); color: var(--muted); }
-/* htm on/off 토글 버튼 (번호 왼쪽 좁은 컬럼) */
-.pl-table th.pl-toggle, .pl-table td.pl-toggle { width: 2.4em; text-align: center; padding: 0.25rem 0.3rem; }
-.pl-table th.pl-toggle { font-size: 0.82em; font-weight: 600; opacity: 0.75; }
-.htm-tgl { width: 1.85em; height: 1.05em; border-radius: 999px; border: none; padding: 0; cursor: pointer;
-  position: relative; display: inline-flex; align-items: center; transition: background 0.15s; vertical-align: middle; }
-.htm-tgl.on { background: #2ca02c; }
-.htm-tgl.off { background: rgba(128,128,128,0.45); }
-.htm-tgl.mixed { background: linear-gradient(90deg, #2ca02c 50%, rgba(128,128,128,0.45) 50%); }
-.htm-tgl.mixed .htm-tgl-knob { left: 50%; transform: translate(-50%, -50%); }
-.pl-table th.pl-toggle .pl-toggle-lbl { font-size: 0.82em; font-weight: 600; opacity: 0.75; margin-top: 0.15em; line-height: 1; }
-.htm-tgl .htm-tgl-knob { width: 0.8em; height: 0.8em; border-radius: 50%; background: #fff; position: absolute;
-  top: 50%; transform: translateY(-50%); transition: left 0.15s; box-shadow: 0 1px 2px rgba(0,0,0,0.3); }
-.htm-tgl.on .htm-tgl-knob { left: calc(100% - 0.95em); }
-.htm-tgl.off .htm-tgl-knob { left: 0.15em; }
-.htm-tgl:focus-visible { outline: 2px solid #36c; outline-offset: 1px; }
-.pl-table td.pl-path code { font-size: 0.92em; background: var(--code-bg); padding: 0.05rem 0.3rem; border-radius: 3px; }
-/* Issue368: Project List 마지막 컬럼 = `Map`. 색은 스와치를 없애고 셀 배경으로 내렸다
-   (인라인 style 이라 행 hover/선택 배경보다 우선 — 색이 계속 보인다).
-   아이콘 3단 가시성: 보유 0.85(카드 .issue-map 과 동일) / 미보유 0.22 무채색 / hover 1.0 확대. */
-.pl-table td.pl-map { text-align: center; width: 3em; padding: 0.2rem 0.3rem; }
-.pl-map-ico { display: inline-block; font-size: 1.15em; line-height: 1.4; text-decoration: none;
-  opacity: 0.85; transition: opacity 0.12s, transform 0.12s; }
-.pl-map-ico.none { opacity: 0.22; filter: grayscale(1); cursor: default; }
-/* stale 은 카드(0.5/grayscale .6)보다 덜 흐리게 둔다 — 카드는 한 장을 볼 때의 표식이지만
-   표에서는 바로 아래 행의 '맵 없음'(0.22) 과 나란히 놓이므로, 카드 값 그대로면 두 상태가
-   같은 회색 덩어리로 읽힌다. 판정 자체는 카드와 동일 필드를 쓴다(표현만 다름). */
-.pl-map-ico.stale { filter: grayscale(0.4); opacity: 0.62; }
-.pl-table td.pl-map:hover .pl-map-ico, .pl-map-ico:hover { opacity: 1; filter: none; transform: scale(1.25); }
-.pl-map-ico:focus-visible { outline: 2px solid #36c; outline-offset: 1px; }
-/* Issue42: hub 2-컬럼 — .hub-main(2fr) + .hub-feed(1fr) */
-main { padding: 1.5rem; max-width: 1600px; margin: 0 auto; display: flex; gap: 1rem; align-items: flex-start; }
-.hub-main { flex: 2; min-width: 0; }
-.status-bar { display: flex; justify-content: space-between; align-items: center; margin-bottom: 1rem; font-size: 0.9em; color: var(--muted); }
-.grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 1.4rem; }
-.card { background: var(--card); border: 1px solid var(--border); border-radius: 8px; overflow: hidden; transition: transform 0.15s; }
-.card:hover { transform: translateY(-2px); }
-/* Issue28: peacock.color (파스텔) → 어두운 글자 기본 */
-.card-head { padding: 0.6rem 0.9rem; color: #1a1a1a; display: flex; justify-content: space-between; align-items: center; }
-.card-head .name { font-weight: 600; font-size: 0.95em; }
-.card-head .name code { color: var(--fg); background: rgba(255,255,255,0.7); padding: 0.05rem 0.35rem; border-radius: 3px; font-size: 0.85em; }
-.card-head .badge { background: rgba(0,0,0,0.12); color: #1a1a1a; padding: 0.15rem 0.5rem; border-radius: 12px; font-size: 0.75em; }
-.card-head .head-right { display: flex; align-items: center; gap: 0.35rem; }
-.card-head .card-close { width: 1.6em; height: 1.6em; padding: 0; display: inline-flex; align-items: center; justify-content: center; border-radius: 50%; border: 1px solid rgba(0,0,0,0.18); background: rgba(255,255,255,0.55); color: #1a1a1a; cursor: pointer; font-size: 0.85em; line-height: 1; }
-.card-head .card-close:hover { background: #c33; color: white; border-color: #c33; }
-.card-head .card-close:disabled { opacity: 0.5; cursor: not-allowed; }
-.card-head .qa-icon { font-size: 0.95em; font-weight: 700; line-height: 1; }
-.card-head .qa-icon.ok { color: #1a7f1a; }
-.card-head .qa-icon.err { color: #c00; }
-.card-head .qa-icon.pending { color: #1a1a1a; opacity: 0.65; }
-.card-body { padding: 0.8rem 0.9rem; }
-.dash-title { font-weight: 500; margin-bottom: 0.4rem; }
-/* Issue69: htm-doc 카드 헤드 우측 날짜 */
-.card-head .card-date { font-size: 0.72em; opacity: 0.85; white-space: nowrap; }
-/* Issue70: htm-doc 카드 본문 2줄 요약 */
-.card-summary { font-size: 0.82em; color: var(--muted); margin-bottom: 0.5rem;
-  display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical;
-  overflow: hidden; line-height: 1.4; }
-.card.htm-doc.expanded .card-summary { -webkit-line-clamp: unset; display: block; overflow: visible; }
-.card.htm-doc.expanded { box-shadow: 0 0 0 2px hsl(273,60%,55%); }
-.progress-wrap { background: var(--border); height: 6px; border-radius: 3px; overflow: hidden; margin: 0.5rem 0; }
-.progress-bar { height: 100%; background: hsl(140,60%,45%); transition: width 0.3s; }
-.meta { font-size: 0.8em; color: var(--muted); display: flex; justify-content: space-between; }
-/* Issue69: htm-doc 카드 actions 행 파일명 (열기 버튼 옆) */
-.actions .doc-fname { font-size: 0.76em; color: var(--muted); align-self: center;
-  overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
-.actions { margin-top: 0.6rem; display: flex; gap: 0.4rem; }
-.actions a, .actions button { font-size: 0.8em; padding: 0.3rem 0.6rem; border-radius: 4px; border: 1px solid var(--border); background: var(--bg); color: var(--fg); cursor: pointer; text-decoration: none; white-space: nowrap; flex-shrink: 0; }
-.actions a:hover { background: var(--card); }
-/* Issue169: 열기(↗) 이모지 버튼 + 🆚 세션 버튼 */
-.actions .doc-open { font-size: 1em; line-height: 1; }
-.actions .doc-sess { font-weight: 600; }
-.actions .stop { background: #c33; color: white; border-color: #c33; }
-.actions .stop:hover { background: #a22; }
-.actions .approve-btn { background: #e8a020; color: white; border-color: #c8861a; font-weight: 600; }
-.actions .approve-btn:hover { background: #c8861a; }
-.actions .approve-btn:disabled { opacity: 0.5; cursor: not-allowed; }
-.actions .card-close { margin-left: auto; color: var(--muted); width: 1.7em; height: 1.7em; padding: 0; display: inline-flex; align-items: center; justify-content: center; border-radius: 50%; line-height: 1; }
-.actions .card-close:hover { background: #c33; color: white; border-color: #c33; }
-.actions .card-close:disabled { opacity: 0.5; cursor: not-allowed; }
-.empty { color: var(--muted); padding: 2rem; text-align: center; font-style: italic; }
-.no-dash { color: var(--muted); font-style: italic; font-size: 0.9em; }
-.error-bar { background: #fee; color: #800; padding: 0.5rem 0.9rem; border-radius: 4px; margin-bottom: 1rem; display: none; }
-.hub-controls { display: flex; gap: 0.8rem; align-items: center; }
-.hub-controls .btn-rescan { background: #36c; color: white; border: 1px solid #258; border-radius: 4px; padding: 0.3rem 0.7rem; font-size: 0.85em; cursor: pointer; }
-.hub-controls .btn-rescan:hover { background: #258; }
-.hub-controls .btn-rescan:disabled { background: var(--muted); border-color: var(--muted); cursor: not-allowed; }
-.section-title .btn-zombie { margin-left: 0.6rem; background: #8a4; color: #fff; border: 1px solid #693; border-radius: 4px; padding: 0.2rem 0.6rem; font-size: 0.82em; cursor: pointer; font-weight: 600; }
-.section-title .btn-zombie:hover { background: #693; }
-.section-title .btn-zombie:disabled { background: var(--muted); border-color: var(--muted); cursor: not-allowed; }
-.dash-section-bar { display: flex; align-items: center; justify-content: space-between; margin: 0.5rem 0 0.4rem; }
-.dash-section-bar .section-title { margin: 0; }
-.dash-controls { display: flex; gap: 0.8rem; align-items: center; }
-.dash-controls label { font-size: 0.85em; color: var(--muted); }
-.dash-controls select { background: var(--card); color: var(--fg); border: 1px solid var(--border); border-radius: 4px; padding: 0.2rem 0.4rem; font-size: 0.85em; }
-.dash-controls .btn-clear { background: #d80; color: white; border: 1px solid #b60; border-radius: 4px; padding: 0.3rem 0.7rem; font-size: 0.85em; cursor: pointer; }
-.dash-controls .btn-clear:hover { background: #b60; }
-.dash-controls .btn-clear:disabled { background: var(--muted); border-color: var(--muted); cursor: not-allowed; }
-.toast { position: fixed; bottom: 1.5rem; right: 1.5rem; background: #333; color: white; padding: 0.7rem 1rem; border-radius: 6px; font-size: 0.9em; opacity: 0; transition: opacity 0.2s; z-index: 1000; max-width: 360px; }
-.toast.show { opacity: 0.95; }
-.toast.err { background: #c33; }
-.toast.ok { background: #2a8; }
-.card.diff-recent { box-shadow: 0 0 0 2px var(--accent, hsl(220,60%,55%)); }
-.sparkline { width: 100%; height: 24px; display: block; margin: 0.3rem 0; }
-/* Issue32/Issue39: 가상 프로젝트 (system/___pm-tmp) 카드 — 점선 테두리 + view/stop 비활성 표시 */
-.card.virtual { border-style: dashed; }
-/* Issue56: htm-doc 가상 카드는 /htm-doc 으로 열람 가능(Issue50) → 링크 차단 제외.
-   dashboard 가상 카드(token 미발급, /view 불가)만 링크 비활성. */
-.card.virtual:not(.htm-doc) .actions a { pointer-events: none; opacity: 0.4; }
-/* Issue33: live-session 별도 섹션 + 카드 좌측 그린 바 */
-.section-title { margin: 2rem 0 0.9rem; font-size: 1.05em; color: var(--muted); display: flex; align-items: center; gap: 0.5rem; }
-/* Issue63: 첫 섹션만 상단 margin 제거. 각 h2 가 section 의 first-child 라
-   :first-child 를 쓰면 모든 섹션 제목이 margin-top:0 → 섹션 간 간격 소실.
-   prj3#Issue438 후속: id 하드코딩(#live-sessions-section)이던 것을 구조 선택자로 교체.
-   그 위에 핀봇 섹션이 새로 들어오자 live 가 더는 첫 섹션이 아닌데 규칙만 남아
-   앞 섹션과 갭 0 으로 붙었다 — "첫 섹션"을 CSS 가 스스로 판정하게 한다. */
-.hub-main > section:first-of-type > .section-title { margin-top: 0; }
-.count-badge { background: var(--card); padding: 0.1rem 0.5rem; border-radius: 10px; font-size: 0.8em; border: 1px solid var(--border); }
-.card.live { border-left: 3px solid hsl(140,60%,45%); }
-/* Issue101: 활성 세션 카드 클릭 → VSCode 열기 (cdfv 효과). hover 로 클릭 가능 시각화 */
-.card.live[data-cwd] { transition: box-shadow .12s, transform .12s; }
-.card.live[data-cwd]:hover { box-shadow: 0 2px 10px rgba(0,0,0,.18); transform: translateY(-1px); }
-/* Issue101: 프로젝트별 그룹 카드 — head 에 세션 수 배지, body 는 세션 topic 리스트 */
-/* Issue284: live-badge 를 .name 밖 .head-right 로 이동(🗺️ 와 함께 우측 정렬) — 셀렉터에서 .name 제거 */
-.card-head .live-badge { background: rgba(0,0,0,0.16); color: #1a1a1a; padding: 0.02rem 0.42rem; border-radius: 10px; font-size: 0.78em; font-weight: 600; }
-.card-head .live-badge.stale { opacity: 0.5; }  /* Issue623: 맵 없음·맵 낡음 */
-/* Issue284: 이슈맵(Issue_map.htm) 바로가기 — 숫자 배지 왼쪽 */
-.card-head .issue-map { text-decoration: none; font-size: 0.95em; line-height: 1; opacity: 0.85; }
-.card-head .issue-map:hover { opacity: 1; transform: scale(1.15); }
-/* Issue363: 맵이 Issue.md 보다 오래됨 — 열리기는 하되 '낡음' 을 시각적으로 고지 */
-.card-head .issue-map.stale { filter: grayscale(0.6); opacity: 0.5; }
-.card-head .issue-map.stale:hover { opacity: 0.85; }
-.live-list { list-style: none; margin: 0; padding: 0; }
-.live-item { display: flex; align-items: center; gap: 0.5rem; padding: 0.3rem 0; border-top: 1px solid var(--border); }
-.live-item:first-child { border-top: none; }
-.live-item .live-topic { flex: 1; min-width: 0; color: var(--fg); font-size: 0.9em; line-height: 1.35; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.live-item.live-more .live-topic { color: var(--muted); font-style: italic; }
-/* Issue104: "외 N개 더" 클릭 → 카드 확장. 초과 행은 기본 숨김, expanded 시 노출. more 행은 클릭 가능. */
-.live-item.live-hidden { display: none; }
-.card.live.expanded .live-item.live-hidden { display: flex; }
-.live-item.live-more { cursor: pointer; border-radius: 5px; margin: 0 -0.25rem; padding-left: 0.25rem; padding-right: 0.25rem; transition: background .1s; }
-.live-item.live-more:hover { background: rgba(127,127,127,.12); }
-/* Issue131: 세션 행 클릭 → VSCode 세션 탭 포커스. 클릭 가능 시각화 */
-.live-item[data-sid] { cursor: pointer; border-radius: 5px; margin: 0 -0.25rem; padding-left: 0.25rem; padding-right: 0.25rem; transition: background .1s; }
-.live-item[data-sid]:hover { background: rgba(127,127,127,.12); }
-/* Issue177: 세션 출처 배지 (🆚 VSCode / ⌨️ 터미널) — topic 앞 작은 아이콘 */
-.live-origin { flex-shrink: 0; font-size: 0.82em; line-height: 1; opacity: 0.85; cursor: help; position: relative; }
-/* Issue327: 에디터 로고 배지 — emoji 와 같은 광학 크기로 고정(배지 줄 높이 변화 0) */
-.live-origin-ico { width: 1em; height: 1em; display: inline-block; vertical-align: -0.12em; border-radius: 2px; }
-/* Issue273: 메인 세션 모델 신호등 배지 (🟣 opus / 🔵 sonnet / 🟢 haiku / 🟠 fable) — origin 배지 옆 */
-.live-model { flex-shrink: 0; font-size: 0.78em; line-height: 1; cursor: help; margin-left: -0.25rem; position: relative; }
-/* Issue221: 네이티브 title 툴팁은 브라우저가 지연(~1.5~2.5s) 소유·조정 불가 → data-tip 커스텀 툴팁으로 즉시 표시(지연 0)
-   Issue281: CSS ::after(position:absolute)는 조상 .card{overflow:hidden}에 잘림 → #live-tip(position:fixed, body 직속)로 전환
-   Issue369: nowrap 폐기 — 툴팁이 행 설명·sid 까지 싣게 되어 max-width 를 nowrap 이 무력화하면 화면을 넘는다.
-   pre-line 으로 줄바꿈을 살리고, overflow-wrap:anywhere 로 공백 없는 sid(UUID)도 끊어 접는다 */
-#live-tip { position: fixed; z-index: 3000; max-width: 340px; background: #222; color: #fff;
-  padding: 4px 8px; border-radius: 5px; font-size: 11px; line-height: 1.35;
-  white-space: pre-line; overflow-wrap: anywhere; text-align: left;
-  box-shadow: 0 2px 8px rgba(0,0,0,.35); pointer-events: none; font-weight: 400; }
-/* Issue369: 세션 ID 줄 — 본문과 구분되게 모노스페이스·디밍 */
-#live-tip .tip-sid { display: block; margin-top: 2px; opacity: .75; font-size: 10px;
-  font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }
-#live-tip[hidden] { display: none; }
-/* Issue383: 📋 클릭 메뉴 — "복사할지 내용을 볼지" 를 명시적 2지선다로.
-   종전 Issue300 은 같은 선택을 "녹색 상태에서 재클릭" 이라는 숨은 모드로 제공했는데,
-   툴팁이 복사만 안내해 발견이 불가능했고 3초 타이머로 원복되면 그 모드도 사라졌다. */
-#sid-menu { position: fixed; z-index: 3100; min-width: 168px; padding: 4px;
-  background: var(--bg); color: var(--fg); border: 1px solid var(--border);
-  border-radius: 7px; box-shadow: 0 4px 16px rgba(0,0,0,.28); font-size: 12px; }
-#sid-menu[hidden] { display: none; }
-#sid-menu button { display: flex; align-items: center; gap: 0.45rem; width: 100%;
-  padding: 0.34rem 0.5rem; background: none; border: 0; border-radius: 5px;
-  color: inherit; font: inherit; text-align: left; cursor: pointer; }
-#sid-menu button:hover:not(:disabled) { background: rgba(127,127,127,.16); }
-#sid-menu button:disabled { opacity: .38; cursor: default; }
-/* 메뉴 머리 — 어느 세션에 대한 메뉴인지. 잘못된 행에 대고 누르는 사고 방지 */
-#sid-menu .sid-menu-head { padding: 0.2rem 0.5rem 0.3rem; margin-bottom: 2px;
-  border-bottom: 1px solid var(--border); opacity: .7; font-size: 10px;
-  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
-  overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.live-item[data-origin="terminal"] { cursor: pointer; }
-.live-item[data-origin="terminal"]:hover { background: rgba(127,127,127,.12); }
-.live-acts { display: flex; align-items: center; gap: 0.3rem; flex-shrink: 0; }
-.live-acts .approve-btn { background: #e8a020; color: #fff; border: 1px solid #c8861a; font-weight: 600; font-size: 0.76em; padding: 0.12rem 0.45rem; border-radius: 4px; cursor: pointer; }
-.live-acts .approve-btn:hover { background: #c8861a; }
-.live-acts .card-close { width: 1.5em; height: 1.5em; padding: 0; display: inline-flex; align-items: center; justify-content: center; border-radius: 50%; border: 1px solid var(--border); background: var(--bg); color: var(--muted); cursor: pointer; font-size: 0.78em; line-height: 1; }
-.live-acts .card-close:hover { background: #c33; color: #fff; border-color: #c33; }
-/* Issue276: 세션 ID 복사 버튼 — X 왼쪽, 초록 hover/복사완료 피드백 */
-.live-acts .copy-sid { width: 1.5em; height: 1.5em; padding: 0; display: inline-flex; align-items: center; justify-content: center; border-radius: 50%; border: 1px solid var(--border); background: var(--bg); color: var(--muted); cursor: pointer; font-size: 0.72em; line-height: 1; }
-.live-acts .copy-sid:hover { background: #2a9d5c; color: #fff; border-color: #2a9d5c; }
-.live-acts .copy-sid.copied { background: #2a9d5c; color: #fff; border-color: #2a9d5c; }
-.live-meta { font-size: 0.8em; color: var(--muted); margin: 0.2rem 0; }
-.live-meta code { background: var(--code-bg); padding: 0.05rem 0.3rem; border-radius: 3px; font-size: 0.9em; }
-/* Issue40: htm 스킬 단발 출력 카드 — 보라색 좌측 바 */
-.card.htm-doc { border-left: 3px solid hsl(280,60%,55%); }
-/* htm 문서 섹션 정리 버튼 */
-.htm-btn { background: #c33; color: white; border: 1px solid #a22; border-radius: 4px;
-  padding: 0.25rem 0.6rem; font-size: 0.78em; cursor: pointer; font-weight: normal; }
-.htm-btn.keep { background: #d80; border-color: #b60; }
-.htm-btn:hover { filter: brightness(0.9); }
-.htm-btn:disabled { background: var(--muted); border-color: var(--muted); cursor: not-allowed; }
-.htm-section-bar { margin: 2rem 0 0.9rem; display: flex; justify-content: space-between; align-items: center; gap: 0.5rem; flex-wrap: wrap; }
-.htm-bar-left { display: flex; align-items: center; gap: 0.5rem; flex-wrap: wrap; flex: 1; min-width: 0; }
-.htm-bar-right { display: flex; align-items: center; gap: 0.4rem; flex-shrink: 0; }
-.htm-bar-title { font-size: 1.05em; color: var(--muted); font-weight: normal; margin: 0; }
-.htm-filter-chips { display: flex; flex-wrap: wrap; gap: 0.3rem; align-items: center; }
-.htm-chip { display: inline-flex; align-items: center; gap: 0.2rem; background: hsl(220,55%,88%); color: hsl(220,55%,28%); border: 1px solid hsl(220,55%,72%); border-radius: 12px; padding: 0.1rem 0.45rem 0.1rem 0.6rem; font-size: 0.78em; white-space: nowrap; }
-.htm-chip-rm { background: none; border: none; color: inherit; cursor: pointer; padding: 0; line-height: 1; opacity: 0.65; font-size: 0.85em; margin-left: 0.1rem; }
-.htm-chip-rm:hover { opacity: 1; }
-.htm-filter-sel { font-size: 0.78em; padding: 0.22rem 0.45rem; border: 1px solid var(--border); border-radius: 4px; background: var(--bg); color: var(--fg); cursor: pointer; }
-.htm-prj-selected { outline: 2.5px solid hsl(220,80%,50%); outline-offset: -1px; }
-/* Issue160: 섹션 접기/펼치기 토글 — 접힘 시 헤더(제목·카운트)만 남기고 본문·컨트롤 숨김 */
-/* prj3#Issue438 ③: 핀봇 현황 카드 — 활성 봇만, 아이콘(종류별 동형 SVG)+색(개체별) */
-.bot-card { background: var(--card); border: 1px solid var(--border); border-left: 4px solid var(--muted); border-radius: 8px; padding: 0.7rem 0.85rem; display: flex; gap: 0.7rem; align-items: flex-start; }
-.bot-icon { width: 30px; height: 30px; flex-shrink: 0; border-radius: 50%; }
-.bot-dot { width: 30px; height: 30px; flex-shrink: 0; border-radius: 50%; background: var(--muted); }
-.bot-body { min-width: 0; flex: 1; }
-.bot-name { font-weight: 600; font-size: 0.95em; display: flex; align-items: center; gap: 0.4rem; flex-wrap: wrap; }
-.bot-role { font-size: 0.78em; color: var(--muted); border: 1px solid var(--border); border-radius: 3px; padding: 0 0.3rem; }
-.bot-state { font-size: 0.82em; color: var(--muted); }
-.bot-task { font-size: 0.85em; margin-top: 0.25rem; overflow: hidden; text-overflow: ellipsis; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
-.bot-task.none { color: var(--muted); font-style: italic; }
-/* Issue445: 지시자·세션 칩 줄. 상태와 현재 작업 사이라 카드 높이는 1줄만 는다 */
-.bot-meta { display: flex; flex-wrap: wrap; gap: 0.3rem; margin-top: 0.2rem; }
-.bot-meta-chip { font-size: 0.74em; color: var(--muted); border: 1px solid var(--border);
-  border-radius: 10px; padding: 0 0.4rem; white-space: nowrap; max-width: 100%;
-  overflow: hidden; text-overflow: ellipsis; }
-.bot-stale { color: #c62828; font-size: 0.78em; font-weight: 600; }
-.bot-card.bot-err { border-left-color: #c62828; color: #c62828; font-size: 0.88em; display: block; }
-/* Issue400: 활성 0 일 때의 유휴 요약 1줄. 카드와 같은 틀을 쓰되 한 줄로 눕는다 —
-   섹션이 사라지면 "기능 사망" 과 "봇 유휴" 가 구분되지 않는다 */
-.bot-card.bot-idle { border-left-color: var(--muted); color: var(--muted); font-size: 0.88em; display: block; grid-column: 1 / -1; }
-.bot-card.bot-idle .bot-idle-sep { opacity: 0.5; margin: 0 0.45rem; }
-/* Issue401(prj3#Issue444): 카드 클릭 → 세부 펼침. 활동 피드의 .feed-item.open 과
-   동형 어휘를 쓴다 — hub 안에서 "클릭=펼침" 규칙이 갈리지 않게. */
-.bot-card[data-bot] { cursor: pointer; }
-.bot-card[data-bot]:focus-visible { outline: 2px solid #36c; outline-offset: 1px; }
-.bot-detail { display: none; margin-top: 0.4rem; padding-top: 0.4rem;
-  border-top: 1px dashed var(--border); font-size: 0.8em; color: var(--muted);
-  white-space: pre-wrap; word-break: break-word; }
-.bot-card.open .bot-detail { display: block; }
-/* 펼치면 잘린 작업 전문이 복구된다 — 이것이 펼침의 주된 목적이다 */
-.bot-card.open .bot-task { -webkit-line-clamp: unset; display: block; }
-/* Issue402 ⓑⓒ: 루트 봇 단위 그룹. 그룹 자체가 .grid 의 한 칸이 되어 조직이 열로 선다.
-   🗺 링크는 **그룹 헤더에만** 둔다 — 카드 본체 클릭은 Issue401 아코디언 소유다. */
-.bot-group { display: flex; flex-direction: column; gap: 0.5rem; min-width: 0; }
-/* Issue560: 그룹 폭 = 활성 카드 수(열 수로 클램프, fitBotGroups). 그룹이 한 칸이면 활성 10 조직만
-   세로로 10장이 내려가고 옆 열은 카드 1장 아래가 통째로 빈다. auto-fill 은 그룹이 1개일 때도
-   카드가 전폭으로 늘어나지 않게 하고, dense 는 큰 그룹이 남긴 칸을 작은 그룹이 메우게 한다. */
-#bots-grid { grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); grid-auto-flow: row dense; }
-/* 내부 열 간격을 바깥 .grid 와 같게 둬야 카드 열이 그룹 경계를 넘어 한 줄로 선다 */
-.bot-group-cards { display: grid; grid-template-columns: repeat(var(--bot-cols, 1), minmax(0, 1fr));
-  column-gap: 1.4rem; row-gap: 0.5rem; }
-.bot-group-head { display: flex; align-items: center; gap: 0.45rem; padding: 0.1rem 0.1rem 0.35rem; border-bottom: 1px solid var(--border); }
-.bot-group-icon { width: 22px; height: 22px; }
-.bot-group-name { font-weight: 700; font-size: 0.92em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.bot-group-count { font-size: 0.76em; color: var(--muted); white-space: nowrap; }
-.bot-name-link { color: inherit; text-decoration: none; border-bottom: 1px dashed var(--muted); }
-.bot-name-link:hover, .bot-name-link:focus-visible { border-bottom-style: solid; color: #1e88e5; }
-.bot-map-link { margin-left: auto; text-decoration: none; font-size: 0.95em; opacity: 0.65; padding: 0 0.28rem; border-radius: 4px; line-height: 1.4; }
-.bot-map-link:hover, .bot-map-link:focus-visible { opacity: 1; background: rgba(127,127,127,.16); }
-#bots-map-all { margin-left: 0.15rem; }
-/* 퇴근 봇 — 조직 구성원이라 지우지 않되, 카드로 세우면 홈이 명부가 된다 */
-.bot-group-rest { display: flex; flex-wrap: wrap; gap: 0.28rem; }
-.bot-rest-more { font-size: 0.76em; color: var(--muted); border: 1px dashed var(--border); border-radius: 10px; padding: 0.02rem 0.5rem; white-space: nowrap; text-decoration: none; }
-.bot-rest-more:hover { color: var(--fg); border-color: var(--accent, hsl(220,60%,55%)); }
-/* Issue546: 퇴근 칩 한 줄 토글 + 기본 접힘. [hidden] 은 .bot-group-rest 의 flex 를 이겨야 한다. */
-.bot-rest-toggle { font-size: 0.76em; color: var(--muted); background: none; border: 1px dashed var(--border); border-radius: 10px; padding: 0.02rem 0.5rem; white-space: nowrap; cursor: pointer; font-family: inherit; }
-.bot-rest-toggle:hover, .bot-rest-toggle:focus-visible { color: var(--fg); border-color: var(--accent, hsl(220,60%,55%)); }
-.bot-rest-toggle + .bot-group-rest { margin-top: 0.3rem; }
-.bot-group-rest[hidden] { display: none; }
-.bot-chip { font-size: 0.76em; color: var(--muted); border: 1px solid var(--border); border-radius: 10px; padding: 0.02rem 0.45rem; white-space: nowrap; }
-/* Issue405: 24h 이내 퇴근 — 테두리·본문색만 올린다. 배지를 새로 만들면 활성 카드와
-   경쟁해 "지금 도는 봇" 이 묻힌다. 최신성만 보이면 충분하다. */
-.bot-chip-recent { color: var(--fg); border-color: var(--accent, hsl(220,60%,55%)); }
-.bot-chip-age { opacity: 0.72; }
-.sec-toggle { background: none; border: 1px solid var(--border); border-radius: 4px; color: var(--muted); cursor: pointer; font-size: 0.8em; line-height: 1; padding: 0.15rem 0.4rem; flex-shrink: 0; }
-.sec-toggle:hover { background: rgba(127,127,127,.12); color: var(--fg); }
-section.sec-collapsed > .grid { display: none; }
-section.sec-collapsed .btn-zombie,
-section.sec-collapsed .dash-controls,
-section.sec-collapsed .htm-filter-sel,
-section.sec-collapsed .htm-filter-chips,
-section.sec-collapsed .htm-bar-right { display: none; }
-/* Issue42: 활동 피드 패널 (우측 1/3 aside) */
-.hub-feed { flex: 1; min-width: 280px; max-width: 420px; align-self: stretch;
-  position: sticky; top: 0; max-height: 100vh; overflow-y: auto;
-  border: 1px solid var(--border); border-radius: 8px; background: var(--card); }
-.hub-feed.hidden { display: none; }
-.feed-head { display: flex; justify-content: space-between; align-items: center;
-  gap: 0.3rem; padding: 0.6rem 0.5rem; border-bottom: 1px solid var(--border);
-  position: sticky; top: 0; background: var(--card); z-index: 1; }
-.feed-title-label { font-weight: 600; font-size: 0.95em; white-space: nowrap;
-  min-width: 0; overflow: hidden; text-overflow: ellipsis; }
-.feed-actions { display: flex; gap: 0.2rem; align-items: center; flex-shrink: 0; }
-#feed-toggle, #feed-collapse-all, #feed-keep, #feed-clear { background: var(--bg); border: 1px solid var(--border); border-radius: 4px;
-  cursor: pointer; padding: 0.2rem 0.4rem; font-size: 0.8em; color: var(--fg); white-space: nowrap; }
-#feed-toggle:hover, #feed-collapse-all:hover, #feed-keep:hover { background: var(--code-bg); }
-#feed-clear:hover { background: #fee2e2; border-color: #fca5a5; }
-.feed-list { padding: 0.5rem; display: flex; flex-direction: column; gap: 0.4rem; }
-.feed-x { flex: 0 0 auto; font-size: 0.75em; padding: 0 0.35em; border-radius: 99px; background: var(--border); color: var(--muted); }
-#feed-noise { font-size: 0.75em; }
-.feed-empty { color: var(--muted); font-style: italic; text-align: center; padding: 1.5rem 0.5rem; font-size: 0.9em; }
-.feed-item { border: 1px solid var(--border); border-left: 4px solid var(--muted);
-  border-radius: 6px; background: var(--bg); overflow: hidden; }
-.feed-item-head { display: flex; align-items: baseline; gap: 0.4rem; padding: 0.45rem 0.6rem; cursor: pointer; }
-.feed-proj-emoji { flex: none; cursor: pointer; }
-.feed-proj-emoji:hover { filter: brightness(1.4); }
-.feed-title { font-weight: 600; color: var(--fg); cursor: pointer; text-decoration: none; flex: none; }
-.feed-title:hover { text-decoration: underline; }
-.feed-summary { color: var(--muted); flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.feed-age { flex: none; font-size: 0.78em; color: var(--muted); }
-.feed-open { flex: none; color: #36c; text-decoration: none; font-size: 0.9em; padding: 0 0.1rem; }
-.feed-open:hover { color: #1a4ea8; }
-.feed-detail { display: none; padding: 0.45rem 0.65rem 0.6rem; border-top: 1px dashed var(--border);
-  font-size: 0.82em; color: var(--muted); white-space: pre-wrap; word-break: break-word; }
-.feed-item.open .feed-detail { display: block; }
-.hub-controls .btn-feed-vis { background: var(--bg); border: 1px solid var(--border);
-  border-radius: 4px; cursor: pointer; padding: 0.25rem 0.5rem; font-size: 0.95em; line-height: 1;
-  transition: background 80ms, transform 80ms; }
-.hub-controls .btn-feed-vis:hover { background: var(--code-bg); }
-/* Issue279: 새 피드 도착 깜빡 프레임 — 배경 녹색 + 이모지 15% 확대 */
-.hub-controls .btn-feed-vis.blinking { background: #22c55e; border-color: #16a34a; transform: scale(1.15); }
-/* Issue616_3: 375px 가로 넘침 — 헤더·버튼군·상태줄 줄바꿈, 피드 최소 폭 해제 */
-@media (max-width: 600px) {
-  header { flex-wrap: wrap; padding: 0.8rem 0.9rem; }
-  .header-actions { flex-wrap: wrap; flex-shrink: 1; }
-  .status-bar { flex-wrap: wrap; gap: 0.4rem; }
-  main { padding: 0.8rem; }
-  .hub-feed { min-width: 0; }
-}
-@media (max-width: 900px) {
-  main { flex-direction: column; }
-  .hub-main, .hub-feed { flex: none; width: 100%; }
-  .hub-feed { max-width: none; position: static; max-height: 60vh; }
-}
-</style>
-</head>
-<body>
-<header>
-  {HUB_LOGO}
-  <div class="header-text">
-    <h1>fPm Hub<span id="hub-headline"></span></h1>
-    <div class="sub" id="hub-important">{T:common.loading}</div>
-  </div>
-  <div class="header-actions">
-    <!-- Issue420: aoa-mq 전용 페이지. 헤더 **맨 왼쪽** 배치(사용자 지정).
-         Issue602: 형제 👥 fBot·🗺️ Map 과 같은 fpmOpenInShell 라우팅 — hub-internal(셸 임베드)이면
-         내부 탭, 비임베드 /hub 면 종전 새 탭. 종전엔 target=_blank 고정이라 셸에서도 OS 탭으로 샜다. -->
-    <a class="btn-project-list" id="btn-mq" href="/mq" target="_blank" rel="noopener"
-       data-title="📮 aoa-mq" onclick="return fpmOpenInShell(event,this)"
-       title="aoa-mq 예약 큐 — 필터·정렬·처리">📮 Aoa-mq</a>
-    <!-- prj1#Issue448: 핀봇 조직도 헤더 진입점. 이모지는 프로젝트 Map(🗺️)과 분리 —
-         조직도는 👥(구성원 은유, 2026-09-01 사용자 선택). fbot-map 계열 전부 👥 통일 -->
-    <a class="btn-project-list" id="btn-fbot-map" href="/fbot-map" target="_blank"
-       data-title="핀봇 조직도" onclick="return fpmOpenInShell(event,this)"
-       title="핀봇 조직도 — 채용·배분 관계, registry 실시간">👥 fBot</a>
-    <button class="btn-project-list" id="btn-project-list" title="{T:projectList.openTitle}">📋 Projects</button>
-    <a class="btn-project-list" id="btn-projects-map" href="/projects-map" target="_blank"
-       data-title="Project Map" onclick="return fpmOpenInShell(event,this)"
-       title="{T:projectsMap.openTitle}">🗺️ Map</a>
-    <button class="btn-settings" id="btn-settings" title="{T:settings.openBtnTitle}">⚙️</button>
-  </div>
-</header>
-<main>
-<div class="hub-main">
-<p class="hub-purpose" id="hub-purpose">{T:hub.purpose}</p>
-<div class="status-bar">
-  <span id="hub-stats" title="{T:hub.statsTitle}">—</span>
-  <span class="hub-controls">
-    <span id="updated" style="font-size:0.85em;color:var(--muted)">—</span>
-    <button class="btn-rescan" id="btn-rescan" title="{T:statusbar.rescanTitle}">{T:statusbar.rescan}</button>
-    <button class="btn-feed-vis" id="feed-vis-toggle" title="{T:feed.visToggleTitle}">🙉</button>
-  </span>
-</div>
-<div class="error-bar" id="error-bar"></div>
-<section id="bots-section" style="display:none">
-  <h2 class="section-title"><button class="sec-toggle" data-sec="bots-section" title="{T:common.collapseSection}">▾</button>{T:bots.title} <span id="bots-count" class="count-badge"></span><span id="bots-scope" class="bot-scope" style="margin-left:6px;font-size:.72em;font-weight:400;opacity:.6"></span> <a class="bot-map-link" id="bots-map-all" href="/fbot-map" target="_blank" rel="noopener" title="{T:bots.mapAllTitle}">👥</a></h2>
-  <div class="grid" id="bots-grid"></div>
-</section>
-<section id="live-sessions-section" style="display:none">
-  <h2 class="section-title"><button class="sec-toggle" data-sec="live-sessions-section" title="{T:common.collapseSection}">▾</button>{T:liveSessions.title} <span id="live-count" class="count-badge"></span><button class="btn-zombie" id="btn-zombie" title="{T:liveSessions.zombieTitle}">{T:liveSessions.zombie}</button></h2>
-  <div class="grid" id="live-grid"></div>
-</section>
-<section id="dashboard-section" style="display:none">
-  <div class="dash-section-bar">
-    <h2 class="section-title"><button class="sec-toggle" data-sec="dashboard-section" title="{T:common.collapseSection}">▾</button>📊 dashboard</h2>
-    <span class="dash-controls">
-      <label>filter: <select id="filter-status">
-        <option value="all" selected>{T:dashboard.filter.all}</option>
-        <option value="running">{T:dashboard.filter.running}</option>
-        <option value="done">done</option>
-        <option value="stopped">stopped</option>
-      </select></label>
-      <label>sort: <select id="sort-by">
-        <option value="recent">{T:dashboard.sort.recent}</option>
-        <option value="name">{T:dashboard.sort.name}</option>
-        <option value="progress">{T:dashboard.sort.progress}</option>
-      </select></label>
-      <button class="btn-clear" id="btn-clear-done" title="{T:dashboard.clearTitle}">{T:dashboard.clear}</button>
-    </span>
-  </div>
-  <div class="grid" id="grid"><div class="empty">{T:common.loading}</div></div>
-</section>
-<section id="htm-docs-section" style="display:none">
-  <div class="htm-section-bar">
-    <div class="htm-bar-left">
-      <button class="sec-toggle" data-sec="htm-docs-section" title="{T:common.collapseSection}">▾</button>
-      <span class="htm-bar-title">{T:htmDocs.title} <span id="htm-count" class="count-badge"></span></span>
-      <select id="htm-prj-filter" class="htm-filter-sel" title="{T:htmDocs.filterTitle}"><option value="">{T:htmDocs.filterAdd}</option></select>
-      <div class="htm-filter-chips" id="htm-filter-chips"></div>
-    </div>
-    <div class="htm-bar-right">
-      <button class="htm-btn keep" id="btn-htm-keep" title="{T:htmDocs.keepTitle}">{T:htmDocs.keep}</button>
-      <button class="htm-btn" id="btn-htm-clear" title="{T:htmDocs.clearTitle}">{T:htmDocs.clear}</button>
-    </div>
-  </div>
-  <div class="grid" id="htm-grid"></div>
-</section>
-</div>
-<aside class="hub-feed" id="hub-feed">
-  <div class="feed-head">
-    <span class="feed-title-label">{T:feed.title} <span id="feed-count" class="count-badge"></span></span>
-    <span class="feed-actions">
-      <button id="feed-noise" title="{T:feed.noiseTitle}"></button>
-      <button id="feed-collapse-all" title="{T:feed.collapseAllTitle}">⊟</button>
-      <button id="feed-keep" title="{T:feed.keepTitle}">{T:feed.keep}</button>
-      <button id="feed-clear" title="{T:feed.clearTitle}">{T:feed.clear}</button>
-    </span>
-  </div>
-  <div class="feed-list" id="feed-list"><div class="feed-empty">{T:common.loading}</div></div>
-</aside>
-</main>
-<div class="toast" id="toast"></div>
-<div class="modal-backdrop" id="pl-modal" hidden>
-  <div class="modal" role="dialog" aria-modal="true" aria-label="Project List">
-    <div class="modal-head">
-      <span class="modal-title">📋 Project List</span>
-      <button class="modal-close" id="pl-close" title="{T:settings.close}" aria-label="{T:common.close}">✕</button>
-    </div>
-    <div class="modal-body" id="pl-body"><div class="empty">{T:common.loading}</div></div>
-    <div class="modal-foot">
-      <span id="pl-foot-status">{T:projectList.footStatus}</span>
-      <button class="pl-edit-btn" id="pl-edit" title="{T:projectList.openSelectedTitle}">{T:projectList.openVscode}</button>
-    </div>
-  </div>
-</div>
-<div class="modal-backdrop" id="cf-modal" hidden>
-  <div class="modal" role="dialog" aria-modal="true" aria-label="{T:common.confirm}" style="width:min(440px,92vw)">
-    <div class="modal-head">
-      <span class="modal-title">{T:common.confirmTitle}</span>
-      <button class="modal-close" id="cf-x" title="{T:common.cancelEsc}" aria-label="{T:common.cancel}">✕</button>
-    </div>
-    <div class="modal-body"><p id="cf-msg" style="white-space:pre-line;line-height:1.65;margin:0"></p></div>
-    <div class="modal-foot" style="justify-content:flex-end;gap:0.5rem">
-      <button class="cf-btn cf-cancel" id="cf-cancel">{T:common.cancel}</button>
-      <button class="cf-btn cf-ok" id="cf-ok">{T:common.proceed}</button>
-    </div>
-  </div>
-</div>
-<div class="modal-backdrop" id="set-modal" hidden>
-  <div class="modal" role="dialog" aria-modal="true" aria-label="{T:settings.title}" style="width:min(960px,92vw)">
-    <div class="modal-head">
-      <span class="modal-title" data-i18n="settings.title">{T:settings.title}</span>
-      <span style="display:inline-flex;align-items:center">
-        <span class="set-lang" id="set-lang">
-          <button type="button" data-lang="ko">KO</button>
-          <button type="button" data-lang="en">EN</button>
-        </span>
-        <button class="modal-close" id="set-close" title="{T:settings.close}" aria-label="{T:settings.close}">✕</button>
-      </span>
-    </div>
-    <div class="set-tabs" id="set-tabs">
-      <button class="set-tab active" data-tab="basic" data-i18n="settings.tab.basic">{T:settings.tab.basic}</button>
-      <button class="set-tab" data-tab="session" data-i18n="settings.tab.session">{T:settings.tab.session}</button>
-      <button class="set-tab" data-tab="advanced" data-i18n="settings.tab.advanced">{T:settings.tab.advanced}</button>
-    </div>
-    <div class="modal-body">
-      <div class="set-pane active" data-pane="basic" id="set-pane-basic"></div>
-      <div class="set-pane" data-pane="session" id="set-pane-session"></div>
-      <div class="set-pane" data-pane="advanced" id="set-pane-advanced">
-        <div class="set-warn" data-i18n="settings.advancedWarn">{T:settings.advancedWarn}</div>
-      </div>
-    </div>
-    <div class="modal-foot" style="gap:0.5rem">
-      <button class="pl-edit-btn" id="set-open-file" title="{T:settings.openFileTitle}" style="background:#555;border-color:#444" data-i18n="settings.openFile">{T:settings.openFile}</button>
-      <span style="flex:1 1 auto"></span>
-      <button class="cf-btn cf-cancel" id="set-cancel" data-i18n="settings.cancel">{T:settings.cancel}</button>
-      <button class="set-ok-btn" id="set-save" data-i18n="settings.save">{T:settings.save}</button>
-    </div>
-  </div>
-</div>
-<div id="set-tip" hidden></div>
-<div id="live-tip" hidden></div>
-<div id="sid-menu" hidden></div>
-<script>
-// Issue169 Stage8: 클라이언트 i18n — 서버가 주입한 사전(window.__i18n)·언어(window.__lang).
-//   t(key, vars): 사전 조회 후 {var} 보간. 누락 키 → key 자체(가시화). vars 값은 그대로 삽입(호출부에서 escape).
-window.__lang = "{I18N_LANG}";
-window.__i18n = {I18N_JSON};
-window.__i18n_all = {I18N_ALL_JSON};   // {ko:{...}, en:{...}} — 모달 KO/EN 뷰 토글 라이브 재번역용
-function t(key, vars) {
-  let s = (window.__i18n && window.__i18n[key]) || key;
-  if (vars) for (const k in vars) s = s.split('{' + k + '}').join(vars[k]);
-  return s;
-}
-const grid = document.getElementById('grid');
-const updated = document.getElementById('updated');
-const hubStats = document.getElementById('hub-stats');
-const errorBar = document.getElementById('error-bar');
-// Issue24 Phase 5: hub UX — filter/sort/diff highlight/sparkline 상태
-const filterSel = document.getElementById('filter-status');
-const sortSel = document.getElementById('sort-by');
-let lastSnap = {};        // {key: {progress, mtime}} — diff highlight 용 직전 snapshot
-let progressHist = {};    // {key: [n1, n2, ...]} — sparkline 용 진행률 히스토리 (max 20)
-let allHtmDocs = [];                   // htm 전체 목록 (프로젝트 필터용)
-let htmSelectedProjects = new Set();  // 선택된 프로젝트 복수 필터
-const htmPrjFilter = document.getElementById('htm-prj-filter');
+# HUB_HTML → hub_page_dash.py (Issue696 U0-a — 상수 모듈로 이동, 아래 import 로 재노출)
 
-function escapeHtml(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
 
-function dashKey(p, d) { return p.cwd_hash + ':' + d.path; }
-
-function sparkSvg(series) {
-  if (!series || series.length < 2) return '';
-  const W = 200, H = 24, pad = 1;
-  const min = Math.min(...series, 0), max = Math.max(...series, 100);
-  const range = max - min || 1;
-  const stepX = (W - pad * 2) / (series.length - 1);
-  const pts = series.map((v, i) => `${pad + i * stepX},${H - pad - ((v - min) / range) * (H - pad * 2)}`).join(' ');
-  return `<svg class="sparkline" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none"><polyline points="${pts}" fill="none" stroke="hsl(140,60%,45%)" stroke-width="1.5"/></svg>`;
-}
-
-async function reload() {
-  try {
-    const r = await fetch('/boards?_=' + Date.now(), {cache: 'no-store'});
-    if (!r.ok) throw new Error('HTTP ' + r.status);
-    const data = await r.json();
-    // Issue378: 표면 자기교정. 모드가 hub-internal 로 바뀌면 이 standalone /hub 는 무효
-    //   표면이 되므로 쉘로 자기이동한다(Issue377 302 는 새 요청에만 걸려 떠 있는 탭 미교정).
-    //   ⚠️ embed 가드 필수 — /hub 는 쉘의 home 탭 iframe(/hub?_shell=1)으로도 로드된다.
-    //   거기서 이동시키면 iframe 안에 쉘이 다시 뜨는 중첩 재귀(Issue203)가 재발한다.
-    if (window.top === window.self && data.render_tab_mode === 'hub-internal') {
-      location.replace('/hub-shell');
-      return;
-    }
-    errorBar.style.display = 'none';
-    renderProjects(data.projects || []);
-    BOTS_ERROR = data.bots_error || '';
-    renderBots(data.bots || [], data.bots_total || 0, data.bots_today || {},
-               data.bots_roster || []);
-    // prj3#Issue461 — 관측 범위 표기. 값이 없으면 아무것도 쓰지 않는다(거짓 한정 금지)
-    const scopeEl = document.getElementById('bots-scope');
-    if (scopeEl) scopeEl.textContent = data.bots_scope ? ('· ' + data.bots_scope) : '';
-    renderLiveSessions(data.live_sessions || [], data.live_session_limit, data.live_session_copy_button);
-    renderHtmDocs(data.htm_docs || []);
-    FEED_BLINK_ON_NEW = data.feed_blink_on_new !== false;  // Issue279: 기본 on
-    renderFeed(data.hook_feed || []);
-    renderHeadline(data.hook_feed || []);
-    renderImportant(data.important_events || []);
-    const dashCount = (data.projects || []).reduce((s,p)=>s+p.dashes.length,0);
-    // dashboard 0건이면 섹션(헤더 포함) 숨김
-    document.getElementById('dashboard-section').style.display = dashCount > 0 ? '' : 'none';
-    const liveCount = (data.live_sessions || []).length;
-    const htmCount = (data.htm_docs || []).length;
-    // Issue352: hub OFF 배지. off 는 "새 렌더 중단"이지 "과거 문서 숨김"이 아니므로
-    //   목록은 그대로 두고 상태만 표시한다 (빈 페이지로 덮지 않음).
-    const offCount = data.hub_off_count || 0, offTotal = data.hub_off_total || 0;
-    const offTxt = data.hub_system_off ? t('hub.statsOffSystem')
-                 : (offCount ? t('hub.statsOff', {off: offCount, total: offTotal}) : '');
-    if (hubStats) hubStats.textContent = t('hub.stats', {p: (data.projects||[]).length, d: dashCount, l: liveCount, h: htmCount}) + offTxt;
-    updated.textContent = t('statusbar.updated', {time: new Date().toLocaleTimeString()});
-  } catch (e) {
-    errorBar.textContent = '❌ ' + e.message;
-    errorBar.style.display = 'block';
-  }
-}
-
-// Issue104: "외 N개 더" 로 확장된 카드의 cwd 집합. 5초 reload() 재렌더에도 확장 상태 유지.
-const expandedCards = new Set();
-// Issue33: SSE alive + 최근 갱신 session 노출 (별도 섹션)
-function renderLiveSessions(list, limit, showCopy) {
-  // Issue277: showCopy 미정의(구 payload)면 기본 표시(true). false 일 때만 복사 버튼 숨김.
-  showCopy = (showCopy !== false);
-  const sec = document.getElementById('live-sessions-section');
-  const lg = document.getElementById('live-grid');
-  const lc = document.getElementById('live-count');
-  if (!list || !list.length) { sec.style.display = 'none'; lg.innerHTML = ''; return; }
-  sec.style.display = '';
-  lc.textContent = list.length;
-  // Issue129: 카드(프로젝트 그룹)당 세션 행 상한. 0/누락 시 무제한. 초과분은 "외 N개 더" 요약 행.
-  const lim = (typeof limit === 'number' && limit > 0) ? limit : Infinity;
-  // Issue101: 프로젝트(cwd)별로 세션을 묶어 1카드 = 1프로젝트. 카드 body 는 세션 topic 리스트.
-  //   같은 프로젝트가 여러 카드로 흩어지던 문제 해결 — 눈으로 찾을 필요 없음.
-  const groups = new Map();
-  for (const s of list) {
-    const key = s.cwd || s.name;
-    if (!groups.has(key)) groups.set(key, {cwd: s.cwd, name: s.name, color: s.color, emoji: s.emoji, issueMap: false, issueMapStale: false, openIssueCount: null, items: []});
-    const g = groups.get(key);
-    g.items.push(s);
-    // Issue284: 그룹 내 한 세션이라도 이슈맵 보유면 카드에 🗺️ 노출
-    if (s.issue_map) g.issueMap = true;
-    // Issue363: 같은 cwd 라 값은 동일 — 맵이 Issue.md 보다 낡았으면 아이콘을 흐리게
-    if (s.issue_map_stale) g.issueMapStale = true;
-    // Issue316: 같은 cwd 세션은 동일 값 — 그대로 그룹에 복사(마지막 세션 값으로 덮여도 동일).
-    // Issue623: 이슈맵 집계 — 맵이 없으면 null(배지 `–`). 0 과 «모름» 을 섞지 않는다
-    g.openIssueCount = (s.open_issue_count === null || s.open_issue_count === undefined) ? null : s.open_issue_count;
-  }
-  const rowHtml = (s, extraCls) => {
-    // Issue66: 큐 dashboard(supervisor_pid 존재)는 graceful remove, 일반은 stop
-    // Issue369: 행 툴팁이 커스텀(#live-tip)으로 바뀐 이상 자식 버튼에 네이티브 title 을 남기면 둘이 겹쳐 뜬다 → 전부 data-tip 통일
-    const killBtn = s.pid
-      ? (s.supervisor_pid
-          ? `<button class="card-close" onclick="removeQueueDash('${escapeHtml(s.cwd)}','${escapeHtml(s.token)}',${s.supervisor_pid},'${escapeHtml(s.sid)}',this)" data-tip="${escapeHtml(t('liveSessions.removeQueueTitle', {pid: s.supervisor_pid}))}" aria-label="remove">✕</button>`
-          : `<button class="card-close" onclick="stopRunner('${escapeHtml(s.cwd)}','${escapeHtml(s.token)}',${s.pid},this)" data-tip="${escapeHtml(t('liveSessions.killRunnerTitle', {pid: s.pid}))}" aria-label="kill">✕</button>`)
-      // Issue132: pid 없는 live(claude) 세션 — dismiss 버튼(프로세스 kill 아님, 카드만 제거)
-      : `<button class="card-close" onclick="dismissSession('${escapeHtml(s.cwd)}','${escapeHtml(s.token)}','${escapeHtml(s.sid)}',this)" data-tip="${escapeHtml(t('liveSessions.dismissTitle'))}" aria-label="dismiss">✕</button>`;
-    // Issue276: 세션 ID 복사 버튼 (X 왼쪽). /cc-session id 없이 hub 에서 바로 sid 확보.
-    //   sid 없는 행(가상/집계)은 미표시. 클릭 위임은 closest('button,a') 로 제외되어 행-클릭 미발동.
-    const copyBtn = (s.sid && showCopy)
-      // Issue383: 클릭 → 즉시 복사가 아니라 2지선다 메뉴(복사 / 내용 보기).
-      // Issue384: hover 툴팁을 걷어낸다. 툴팁이 "복사 / 내용 보기" 라는 선택지를 미리 보여 주는 바람에
-      //   이미 열린 메뉴로 읽혔는데, 정작 pointer-events:none 이라 고르려고 마우스를 가져가면
-      //   버튼을 벗어나 사라졌다. 같은 자리에 진짜 메뉴를 띄우는 쪽이 맞다(sid 는 메뉴 머리에 있다).
-      ? `<button class="copy-sid" onclick="sidMenuOpen(this)" aria-haspopup="menu" aria-label="${escapeHtml(t('liveSessions.sidMenuTitle'))}">📋</button>`
-      : '';
-    // Issue66 Phase 7: 큐 dashboard 에 waiting_approval 항목이 있으면 승인 버튼
-    const approveBtn = (s.supervisor_pid && s.waiting_approval_item)
-      ? `<button class="approve-btn" onclick="approveQueueItem('${escapeHtml(s.cwd)}','${escapeHtml(s.token)}','${escapeHtml(s.sid)}','${escapeHtml(s.waiting_approval_item)}',this)" data-tip="${escapeHtml(t('liveSessions.approveTitle', {item: s.waiting_approval_item}))}">▶ ${escapeHtml(s.waiting_approval_item)}</button>`
-      : '';
-    // Issue129: 명령(프롬프트) 전 세션은 title 없음 → "-" 표기 (기존 content_type/'response' fallback 폐기)
-    const topic = s.title || '-';
-    // Issue177: 세션 출처 배지 — VSCode(🆚) vs 터미널(⌨️). origin 은 서버가 capabilities.entrypoint 로 판정.
-    //   터미널 세션은 클릭해도 VSCode 재오픈 안 함(아래 위임 핸들러 분기). data-origin 으로 핸들러에 전달.
-    // Issue327: 3값 — vscode|zed 는 실제 앱 로고 이미지, terminal 은 emoji(앱이 아니므로 로고 없음).
-    //   아이콘 404(에디터 미설치 등)면 onerror 로 emoji 폴백 → 배지가 비지 않는다.
-    const origin = (s.origin === 'vscode' || s.origin === 'zed') ? s.origin : 'terminal';
-    // Issue221: title→data-tip (커스텀 CSS 툴팁, 지연 0). CSS .live-origin[data-tip]:hover::after
-    const ORIGIN_META = {
-      vscode: {tip: 'VSCode 세션 — 클릭 시 탭 포커스', fallback: '🆚'},
-      zed:    {tip: 'Zed 세션 — 클릭 시 Zed 앱 포커스(세션 복귀 불가)', fallback: '🅩'},
-    };
-    const originBadge = ORIGIN_META[origin]
-      ? `<span class="live-origin ${origin}" data-tip="${escapeHtml(ORIGIN_META[origin].tip)}">`
-        + `<img class="live-origin-ico" src="/editor-icon/${origin}.png" alt="${origin}"`
-        + ` onerror="this.replaceWith(document.createTextNode('${ORIGIN_META[origin].fallback}'))"></span>`
-      : `<span class="live-origin term" data-tip="터미널 세션(CLI) — 클릭 시 대화 내용 보기(뷰어)">⌨️</span>`;
-    // Issue273: 메인 세션 모델 신호등 배지 — 🟣 opus / 🔵 sonnet / 🟢 haiku / 🟠 fable. 미상→무표시.
-    const modelDot = {opus:'🟣', sonnet:'🔵', haiku:'🟢', fable:'🟠'}[s.model_tier] || '';
-    const modelBadge = modelDot
-      ? `<span class="live-model" data-tip="모델: ${escapeHtml(s.model_id || s.model_tier)}">${modelDot}</span>`
-      : '';
-    // Issue131: 행 클릭 → 해당 Claude Code 세션 탭 포커스 (data-sid·data-cwd). 툴팁으로 전체 표시(ellipsis 보완).
-    // Issue104: extraCls 로 초과 행에 live-hidden 부여 (접힘 상태 기본 숨김).
-    // Issue369: 행도 네이티브 title → data-tip. 네이티브를 남겨 두면 자식(📋) 위에서도 조상 title 이 커서 옆에 떠
-    //   커스텀 툴팁과 이중으로 겹친다.
-    // Issue373: 행 툴팁에는 sid 를 붙이지 않는다 — sid 병기는 📋(.copy-sid) 의 역할이다.
-    //   제목 hover 는 "무슨 세션인가"(topic)만 알면 되고, 36자 uuid 는 읽히지 않는 소음이다.
-    const cls = 'live-item' + (extraCls ? ' ' + extraCls : '');
-    return `<li class="${cls}" data-sid="${escapeHtml(s.sid)}" data-cwd="${escapeHtml(s.cwd)}" data-origin="${origin}" data-url="${escapeHtml(s.url || '')}" data-tip="${escapeHtml(t('liveSessions.topicTitle', {topic: topic}))}">${originBadge}${modelBadge}<span class="live-topic">${escapeHtml(topic)}</span><span class="live-acts">${approveBtn}${copyBtn}${killBtn}</span></li>`;
-  };
-  const cards = [...groups.values()].map(g => {
-    // Issue129/Issue104: limit 초과 시 첫 (lim-1)개는 표시, 초과분은 live-hidden 으로 렌더(잘라내지 않음)
-    //   + "외 N개 더" 토글 행. 클릭 시 expanded 토글로 초과 행을 펼침. 이하면 전체 표시.
-    let rows;
-    if (g.items.length > lim) {
-      const visible = g.items.slice(0, lim - 1).map(s => rowHtml(s)).join('');
-      const hidden = g.items.slice(lim - 1).map(s => rowHtml(s, 'live-hidden')).join('');
-      const more = g.items.length - (lim - 1);
-      const expanded = expandedCards.has(g.cwd);
-      const label = expanded ? t('liveSessions.collapse') : t('liveSessions.moreCount', {n: more});
-      const moreRow = `<li class="live-item live-more" data-action="toggle-more" data-more="${more}"><span class="live-topic">${label}</span></li>`;
-      rows = visible + hidden + moreRow;
-    } else {
-      rows = g.items.map(s => rowHtml(s)).join('');
-    }
-    // Issue104: expandedCards 에 cwd 가 있으면 expanded 클래스로 초과 행 노출 (5초 reload 재렌더 시 상태 유지).
-    const expCls = expandedCards.has(g.cwd) ? ' expanded' : '';
-    // Issue101: 카드 클릭 → VSCode 열기(cdfv). 리스트 항목 버튼은 위임 핸들러가 closest('button,a') 로 제외.
-    // Issue284: 이슈맵 보유 프로젝트만 🗺️ 렌더(미보유는 아이콘 자체 없음 — 빈 아이콘·404 금지).
-    //   서버가 cwd 로 경로를 재계산하므로 링크는 cwd 만 전달. 카드 클릭(VSCode 열기)은
-    //   위임 핸들러가 closest('button,a') 로 제외하므로 <a> 만으로 충돌 없음.
-    // Issue363: stale(맵이 Issue.md 보다 오래됨) 이면 흐린 아이콘 + 전용 툴팁. 링크는 그대로 —
-    //   낡은 맵도 여는 것이 못 여는 것보다 낫고, 재생성 방법은 툴팁이 안내한다.
-    //   ⚠️ t() 인자는 **리터럴로** 둔다 — test_i18n_parity.py 의 참조 키 스캔이
-    //   `t('네임스페이스.키')` 정규식이라, 삼항을 t() 안에 넣으면 두 키 모두 검사에서 샌다.
-    const mapTitle = g.issueMapStale ? t('liveSessions.issueMapStaleTitle')
-                                     : t('liveSessions.issueMapTitle');
-    const mapLink = g.issueMap
-      ? `<a class="issue-map${g.issueMapStale ? ' stale' : ''}" href="/issue-map?cwd=${encodeURIComponent(g.cwd)}" target="_blank" data-title="${escapeHtml(g.name)} — Issue Map" onclick="return fpmOpenInShell(event,this)" title="${escapeHtml(mapTitle)}">🗺️</a>`
-      : '';
-    // Issue623: 배지 = 이슈맵의 미완료 수. 맵이 Issue.md 보다 오래되면 흐림(🗺️ 와 같은 stale 신호)
-    const nIssue = g.openIssueCount;
-    const issueTip = (nIssue === null)
-      ? `이슈맵 없음 — 이슈 종결 시 생성 · 세션 ${g.items.length}개`
-      : `이슈맵 기준 미완료 이슈 ${nIssue}개${g.issueMapStale ? ' (맵이 Issue.md 보다 오래됨)' : ''} · 세션 ${g.items.length}개`;
-    const issueBadge = `<span class="live-badge${(nIssue === null || g.issueMapStale) ? ' stale' : ''}" data-tip="${escapeHtml(issueTip)}">${nIssue === null ? '–' : nIssue}</span>`;
-    return `<div class="card live${expCls}" data-cwd="${escapeHtml(g.cwd)}" title="{T:common.openVscodeTitle}">
-      <div class="card-head" style="background:${escapeHtml(g.color)}">
-        <span class="name">${escapeHtml(g.emoji || '📁')} ${escapeHtml(g.name)}</span>
-        <span class="head-right">${mapLink}${issueBadge}</span>
-      </div>
-      <!-- Issue384: title="" 로 카드의 네이티브 title 상속을 끊는다. 카드에 붙은 title(위 .card.live)은
-           세션 행 위에서도 커서 옆에 떠, 행·버튼의 커스텀 툴팁·메뉴와 이중으로 겹쳤다(Issue369 가
-           자식에서 없앤 겹침이 조상 레벨로 남아 있었다). 행별 안내는 .live-item[data-tip] 이 더 정확하다. -->
-      <div class="card-body"><ul class="live-list" title="">${rows}</ul></div>
-    </div>`;
-  });
-  lg.innerHTML = cards.join('');
-}
-
-// Issue276: 세션 ID 클립보드 복사. isSecureContext 가드 + execCommand fallback + prompt 최종 폴백.
-//   HTTP 비-localhost(host-1.local 등 insecure context)에선 navigator.clipboard 미정의 → execCommand 경유.
-// Issue300(숨은 기능): 복사 직후 ✓ 녹색(.copied) 상태에서 한 번 더 클릭하면 그 세션의
-//   VSCode 세션 탭으로 이동한다(POST /open-session — Projects_map 활성 세션 🟢 아이콘과 동일 동작).
-//   버튼을 늘리지 않고 세션 이동을 얹기 위한 2단 클릭. 녹색 유지 시간은 두 번째 클릭 여유를
-//   위해 1.2s → 3s. 문서: noteForHuman.md "숨은 기능".
-//   ⚠️ origin=terminal 세션은 VSCode 로 포커스 불가(Issue177) → JSONL transcript 뷰어로 폴백.
-// Issue383: 📋 클릭 2지선다 메뉴. Issue300 의 "녹색 재클릭 = 세션 이동" 숨은 모드를 대체한다
-//   (기능 제거가 아니라 같은 선택을 발견 가능한 형태로 승격 — 그쪽은 툴팁이 복사만 안내해
-//    아무도 찾을 수 없었고, 3초 타이머로 원복되면 선택지 자체가 사라졌다).
-const sidMenu = document.getElementById('sid-menu');
-function sidMenuClose() { sidMenu.hidden = true; sidMenu.innerHTML = ''; sidMenu.dataset.sid = ''; }
-function sidMenuOpen(btn) {
-  const row = btn.closest('.live-item[data-sid]');
-  if (!row) return;
-  const sid = row.dataset.sid || '';
-  // Issue384: 같은 세션 메뉴가 이미 열려 있으면 아무것도 하지 않는다(멱등).
-  //   ① hover 로 열리게 된 이상 "재호출 = 토글" 은 성립하지 않는다 — 5초 reload 가 행을 다시 그리면
-  //      커서 아래에서 mouseover 가 재발화하는데, 그때 토글로 닫으면 마우스를 올려둔 채 메뉴가 저 혼자 깜빡인다.
-  //   ② 다른 세션 버튼으로 옮겨 간 경우는 아래로 흘러 그 세션 메뉴로 교체된다.
-  if (!sidMenu.hidden && sidMenu.dataset.sid === sid) return;
-  liveTipHide();                                      // 툴팁과 겹쳐 뜨지 않게
-  const url = row.dataset.url || '';
-  const topicEl = row.querySelector('.live-topic');
-  const topic = topicEl ? topicEl.textContent : '세션';
-  // url 이 빈 세션(transcript 미해석)은 항목을 비활성 — 눌러도 아무 일 없는 항목을
-  // 살아 있는 것처럼 두지 않는다. 이유는 title 로 노출한다.
-  const viewDisabled = url ? '' : ' disabled title="' + escapeHtml(t('liveSessions.sidMenuViewNoUrl')) + '"';
-  sidMenu.innerHTML =
-      `<div class="sid-menu-head">${escapeHtml(sid)}</div>`
-    + `<button type="button" data-act="copy">📋 <span>${escapeHtml(t('liveSessions.sidMenuCopy'))}</span></button>`
-    + `<button type="button" data-act="view"${viewDisabled}>👁 <span>${escapeHtml(t('liveSessions.sidMenuView'))}</span></button>`;
-  sidMenu.hidden = false;
-  sidMenu.dataset.sid = sid;   // Issue384: 어느 세션 메뉴인지 — 리렌더 후 멱등 판정의 기준
-  // 위치: 버튼 아래 정렬. 화면 밖으로 나가면 안쪽으로 당기고, 아래 공간이 없으면 위로.
-  const br = btn.getBoundingClientRect(), mr = sidMenu.getBoundingClientRect(), gap = 6;
-  let left = Math.min(br.left, window.innerWidth - mr.width - 8);
-  let top = br.bottom + gap;
-  if (top + mr.height > window.innerHeight - 8) top = Math.max(8, br.top - mr.height - gap);
-  sidMenu.style.left = Math.max(8, left) + 'px';
-  sidMenu.style.top = top + 'px';
-  sidMenu.onclick = e => {
-    const b = e.target.closest('button[data-act]');
-    if (!b || b.disabled) return;
-    const act = b.dataset.act;
-    sidMenuClose();
-    if (act === 'copy') copySid(sid, btn);
-    // Issue383 핵심: origin 무관하게 뷰어. 종전에는 terminal 만 뷰어이고 vscode·zed 는
-    //   에디터 탭 포커스로 빠져 브라우저에서 대화 내용을 볼 경로가 아예 없었다.
-    else if (act === 'view') openSessionViewer(url, topic);
-  };
-}
-// 바깥 클릭·ESC·스크롤로 닫기 (capture 로 먼저 받아 행-클릭 위임보다 앞서 처리)
-document.addEventListener('mousedown', e => {
-  if (sidMenu.hidden) return;
-  if (e.target.closest('#sid-menu') || e.target.closest('.copy-sid')) return;
-  sidMenuClose();
-}, true);
-document.addEventListener('keydown', e => { if (e.key === 'Escape' && !sidMenu.hidden) sidMenuClose(); });
-window.addEventListener('scroll', () => { if (!sidMenu.hidden) sidMenuClose(); }, true);
-// Issue384: hover 로 연다. 클릭 전용이던 종전(Issue383)에는 같은 자리 툴팁이 선택지를 미리 보여 줘
-//   "떠 있는 메뉴" 로 읽혔고, 그리로 마우스를 가져가면 버튼을 벗어나 사라져 고를 수가 없었다.
-//   클릭 경로는 그대로 살려 둔다 — 터치·키보드(포커스+Enter)에는 hover 가 없다.
-const SID_HOVER_IN = 220;    // hover intent — 지나가다 스친 것만으로 열리지 않게 하는 지연
-const SID_HOVER_OUT = 260;   // 버튼 → 메뉴 사이 간격(gap 6px)을 건너는 동안의 유예
-let sidOpenTimer = null, sidCloseTimer = null;
-document.addEventListener('mouseover', e => {
-  const btn = e.target.closest('.copy-sid');
-  if (btn) {
-    clearTimeout(sidOpenTimer); clearTimeout(sidCloseTimer);
-    sidOpenTimer = setTimeout(() => sidMenuOpen(btn), SID_HOVER_IN);
-  } else if (e.target.closest('#sid-menu')) {
-    clearTimeout(sidCloseTimer);   // 메뉴 위에 있는 동안은 닫지 않는다
-  }
-});
-document.addEventListener('mouseout', e => {
-  if (!e.target.closest('.copy-sid, #sid-menu')) return;
-  // 버튼 ↔ 메뉴 사이의 이동은 이탈이 아니다. 이 브리지가 빠지면 고르러 가는 도중에 닫혀
-  //   Issue384 가 고치려던 바로 그 증상(가져가면 사라짐)이 메뉴 쪽에서 재발한다.
-  const rt = e.relatedTarget;
-  if (rt && rt.closest && rt.closest('.copy-sid, #sid-menu')) return;
-  clearTimeout(sidOpenTimer); clearTimeout(sidCloseTimer);
-  sidCloseTimer = setTimeout(sidMenuClose, SID_HOVER_OUT);
-});
-
-function copySid(sid, btn) {
-  function ok() {
-    if (!btn) return;
-    const orig = btn.textContent;
-    btn.textContent = '✓';
-    btn.classList.add('copied');
-    if (btn._sidTimer) clearTimeout(btn._sidTimer);
-    btn._sidTimer = setTimeout(() => {
-      btn.textContent = orig; btn.classList.remove('copied'); btn._sidTimer = null;
-    }, 3000);
-  }
-  function fb() {
-    try {
-      const ta = document.createElement('textarea');
-      ta.value = sid; ta.style.position = 'fixed'; ta.style.opacity = '0';
-      document.body.appendChild(ta); ta.focus(); ta.select();
-      const r = document.execCommand('copy');
-      document.body.removeChild(ta);
-      if (r) { ok(); return; }
-    } catch (_) {}
-    window.prompt(t('liveSessions.copySidTitle'), sid);
-  }
-  if (navigator.clipboard && window.isSecureContext) {
-    navigator.clipboard.writeText(sid).then(ok).catch(fb);
-  } else { fb(); }
-}
-
-// Issue194: hub-shell(/hub-shell) iframe 안에서 열렸으면 카드 열기(↗) 클릭을
-//   부모 쉘 내부 탭으로 라우팅(새 OS 탭 미생성). 비임베드(직접 /hub)면 기존 새 탭.
-function fpmOpenInShell(ev, a) {
-  if (window.top === window.self) return true;   // 비임베드 → 기존 target=_blank 동작
-  ev.preventDefault();
-  var url = a.getAttribute('href') || '';
-  var t = a.getAttribute('data-title') || '';
-  var sid = a.getAttribute('data-sid') || '';
-  var ct = /_b_/.test(url) ? 'form' : (/_c_/.test(url) ? 'dashboard' : 'response');
-  try { window.parent.postMessage({type:'fpm-open-tab', view_url:url, title:t, sid:sid, content_type:ct}, '*'); }
-  catch (e) { return true; }
-  return false;
-}
-
-// Issue40: htm 스킬 단발 출력 문서 노출 (별도 섹션)
-function _htmCardHtml(d) {
-  // Issue69: htm 폴더 기본 경로는 생략, 파일명만 열기 버튼 옆에 표시
-  const fname = (d.path || '').split('/').pop();
-  // Issue169: '열기' 텍스트 → 열기 이모지(↗)만. title 로 의미 보강.
-  // Issue194: 임베드(/hub-shell) 시 onclick 으로 부모 쉘 내부 탭 라우팅.
-  const openLink = d.view_url
-    ? `<a class="doc-open" href="${escapeHtml(d.view_url)}" target="_blank" data-title="${escapeHtml(d.title || fname)}" data-sid="${escapeHtml(d.sid || '')}" onclick="return fpmOpenInShell(event,this)" title="{T:htmDocs.openDocShort}">↗</a>`
-    : `<span class="no-dash" title="{T:htmDocs.missing}">📂 ${escapeHtml(fname)}</span>`;
-  // Issue169: 🆚 세션 — 이 문서를 만든 세션 탭으로 VSCode 포커스 (/open-session).
-  //   sid 는 서버가 HTML 본문에서 추출. 없으면 버튼 미표시.
-  const sessLink = d.sid
-    ? `<a class="doc-sess" href="#" title="{T:htmDocs.focusSessionTitle}"`
-      + ` onclick="event.preventDefault();event.stopPropagation();openSession('${escapeHtml(d.cwd)}','${escapeHtml(d.sid)}')">🆚</a>`
-    : '';
-  // B모드(ask 폼)만 API 응답 성공/실패 아이콘 표시. 비-B모드는 아이콘 없음.
-  const qaIcon = d.is_ask
-    ? (d.answered
-        ? `<span class="qa-icon ok" title="{T:msg.qaOk}">✓</span>`
-        : d.qa_failed
-          ? `<span class="qa-icon err" title="{T:msg.qaErr}">✗</span>`
-          : `<span class="qa-icon pending" title="{T:msg.qaPending}">⋯</span>`)
-    : '';
-  // Issue68: 본문 문서제목에서 중복 프로젝트명 접두사 제거 (헤드에 이미 표시)
-  let cleanTitle = d.title || '';
-  if (d.name && cleanTitle.toLowerCase().startsWith(d.name.toLowerCase())) {
-    const rest = cleanTitle.slice(d.name.length).replace(/^[\\s—:-]+/, '');
-    if (rest) cleanTitle = rest;
-  }
-  // Issue89: 선택된 프로젝트 카드 하이라이트 + 카드 전체 클릭 제거
-  const selected = htmSelectedProjects.has(d.name);
-  const cardCls = `card htm-doc${d.virtual ? ' virtual' : ''}${selected ? ' htm-prj-selected' : ''}`;
-  return `<div class="${cardCls}" style="cursor:pointer" data-htmpath="${escapeHtml(d.path)}">
-    <div class="card-head" style="background:${escapeHtml(d.color)}">
-      <span class="name">${escapeHtml(d.emoji || '📁')} ${escapeHtml(d.name)}</span>
-      <span class="head-right">${d.mtime ? `<span class="card-date">${escapeHtml(d.mtime)}</span>` : ''}${qaIcon}<button class="card-close" onclick="closeCard('htm','${escapeHtml(d.path)}',this)" title="{T:htmDocs.removeFromListTitle}" aria-label="{T:common.close}">✕</button></span>
-    </div>
-    <div class="card-body">
-      <div class="dash-title">${escapeHtml(cleanTitle)}</div>
-      ${d.summary ? `<div class="card-summary">${escapeHtml(d.summary)}</div>` : ''}
-      <div class="actions">${openLink}${sessLink}<span class="doc-fname" title="${escapeHtml(d.path_display)}">${escapeHtml(fname)}</span></div>
-    </div>
-  </div>`;
-}
-
-function _htmFilterOptions() {
-  const names = [...new Set(allHtmDocs.map(d => d.name).filter(Boolean))].sort();
-  htmPrjFilter.innerHTML = '<option value="">{T:htmDocs.filterAdd}</option>' +
-    names.filter(n => !htmSelectedProjects.has(n))
-         .map(n => `<option value="${escapeHtml(n)}">${escapeHtml(n)}</option>`).join('');
-}
-
-function _htmRenderChips() {
-  const chips = document.getElementById('htm-filter-chips');
-  if (!chips) return;
-  chips.innerHTML = [...htmSelectedProjects].map(n =>
-    `<span class="htm-chip">${escapeHtml(n)}<button class="htm-chip-rm" data-prjname="${escapeHtml(n)}" onclick="htmRemoveChip(this.dataset.prjname)" title="{T:htmDocs.filterRemove}" aria-label="{T:htmDocs.filterRemove}">✕</button></span>`
-  ).join('');
-}
-
-const _HTM_FILTER_LS = 'htmPrjFilter';
-function _htmSaveFilter() {
-  try { localStorage.setItem(_HTM_FILTER_LS, JSON.stringify([...htmSelectedProjects])); } catch(e) {}
-}
-function _htmLoadFilter() {
-  try {
-    const v = localStorage.getItem(_HTM_FILTER_LS);
-    if (v) { const a = JSON.parse(v); if (Array.isArray(a)) htmSelectedProjects = new Set(a); }
-  } catch(e) {}
-}
-
-function htmRemoveChip(name) {
-  htmSelectedProjects.delete(name);
-  _htmSaveFilter();
-  _htmFilterOptions();
-  _htmRenderChips();
-  applyHtmFilter();
-}
-
-async function closeHtmCard(event, cardEl) {
-  // 링크·card-close ✕ 버튼은 각자 핸들러로 처리
-  if (event.target.closest('a')) return;
-  if (event.target.closest('.card-close')) return;
-  const path = cardEl.dataset.htmpath;
-  if (!path) return;
-  cardEl.style.opacity = '0.35';
-  cardEl.style.pointerEvents = 'none';
-  try {
-    const r = await fetch('/unregister-doc?type=htm&path=' + encodeURIComponent(path), {method: 'POST'});
-    const j = await r.json();
-    if (!r.ok) throw new Error(j.error || ('HTTP ' + r.status));
-    setTimeout(reload, 120);
-  } catch (e) {
-    toast('❌ ' + e.message, 'err');
-    cardEl.style.opacity = '';
-    cardEl.style.pointerEvents = '';
-  }
-}
-
-function htmToggleProjectFilter(event, name) {
-  // card-close 버튼·링크 클릭 버블링 차단
-  if (event.target.closest('.card-close')) return;
-  if (event.target.closest('a')) return;
-  if (htmSelectedProjects.has(name)) {
-    htmSelectedProjects.delete(name);
-  } else {
-    htmSelectedProjects.add(name);
-  }
-  _htmSaveFilter();
-  _htmFilterOptions();
-  _htmRenderChips();
-  applyHtmFilter();
-}
-
-function applyHtmFilter() {
-  const sec = document.getElementById('htm-docs-section');
-  const hg = document.getElementById('htm-grid');
-  const hc = document.getElementById('htm-count');
-  if (!allHtmDocs.length) { sec.style.display = 'none'; hg.innerHTML = ''; return; }
-  const list = htmSelectedProjects.size === 0
-    ? allHtmDocs
-    : allHtmDocs.filter(d => htmSelectedProjects.has(d.name));
-  sec.style.display = '';
-  hc.textContent = list.length < allHtmDocs.length
-    ? `${list.length}/${allHtmDocs.length}` : String(allHtmDocs.length);
-  hg.innerHTML = list.map(_htmCardHtml).join('');
-}
-
-let _htmFilterLoaded = false;
-function renderHtmDocs(list) {
-  allHtmDocs = list || [];
-  if (!_htmFilterLoaded) { _htmLoadFilter(); _htmFilterLoaded = true; }
-  _htmFilterOptions();
-  _htmRenderChips();
-  applyHtmFilter();
-}
-
-// Issue42: hook 활동 피드 — newest-first 스트림
-const feedList = document.getElementById('feed-list');
-const feedCount = document.getElementById('feed-count');
-const hubFeed = document.getElementById('hub-feed');
-const feedVisToggle = document.getElementById('feed-vis-toggle');
-const feedCollapseAll = document.getElementById('feed-collapse-all');
-const feedKeep = document.getElementById('feed-keep');
-const feedClear = document.getElementById('feed-clear');
-const FEED_KEEP_N = 20;  // "20개만" 버튼이 보존하는 최신 항목 수
-
-// Issue279: 새 피드 도착 시 헤더 토글 아이콘 깜빡임 (기본 on, 고급옵션 feed_blink_on_new 으로 off)
-let FEED_BLINK_ON_NEW = true;
-let feedTopId = null;      // 직전 렌더의 최신(top) 항목 id — 변하면 신규 도착
-let feedBlinkTimer = null;
-function feedStateEmoji() { return hubFeed.classList.contains('hidden') ? '🙈' : '🙉'; }
-function blinkFeedToggle() {
-  if (!feedVisToggle) return;
-  if (feedBlinkTimer) { clearInterval(feedBlinkTimer); feedBlinkTimer = null; }
-  const alt = hubFeed.classList.contains('hidden') ? '🙉' : '🙈';  // 현재 상태의 반대
-  let n = 0;
-  feedBlinkTimer = setInterval(() => {
-    const on = (n % 2 === 0);  // 켜진 프레임 = alt 이모지 + 녹색 배경 + 15% 확대
-    feedVisToggle.textContent = on ? alt : feedStateEmoji();
-    feedVisToggle.classList.toggle('blinking', on);
-    if (++n >= 6) {  // 3회 깜빡(6스텝×120ms≈720ms)
-      clearInterval(feedBlinkTimer); feedBlinkTimer = null;
-      feedVisToggle.classList.remove('blinking');
-      feedVisToggle.textContent = feedStateEmoji();  // 상태 아이콘 복원
-    }
-  }, 120);
-}
-
-// 펼친 detail 항목 일괄 접기
-feedCollapseAll.addEventListener('click', () => {
-  openFeedItems.clear();
-  feedList.querySelectorAll('.feed-item.open').forEach(el => el.classList.remove('open'));
-});
-
-// 최신 N개만 남기고 나머지 제거 (hook-feed 버퍼 + hook-feed.json)
-feedKeep.addEventListener('click', async () => {
-  if (!await confirmModal(`활동 피드에서 최신 ${FEED_KEEP_N}개만 남기고 나머지를 제거합니다. 진행할까요?`)) return;
-  feedKeep.disabled = true;
-  try {
-    const r = await fetch('/feed-clear?keep=' + FEED_KEEP_N, {method: 'POST'});
-    const j = await r.json();
-    if (!r.ok) throw new Error(j.error || ('HTTP ' + r.status));
-    openFeedItems.clear();
-    await reload();
-    toast(`✅ 활동 피드 ${j.removed_count}개 항목 제거 (최신 ${j.keep}개 보존)`, 'ok');
-  } catch (e) {
-    toast('❌ ' + e.message, 'err');
-  } finally {
-    feedKeep.disabled = false;
-  }
-});
-
-// 활동 피드 전체 비우기 (hook-feed 버퍼 + hook-feed.json)
-// confirmModal 사용 — 네이티브 confirm() 은 Firefox '추가 대화상자 차단' 시 무조건
-// false 를 반환해 버튼이 조용히 죽는다 (Issue79 대칭 수정).
-feedClear.addEventListener('click', async () => {
-  if (!await confirmModal(t('feed.clearConfirm'))) return;
-  feedClear.disabled = true;
-  try {
-    const r = await fetch('/feed-clear', {method: 'POST'});
-    const j = await r.json();
-    if (!r.ok) throw new Error(j.error || ('HTTP ' + r.status));
-    openFeedItems.clear();
-    renderFeed([]);
-    toast(`✅ 활동 피드 ${j.removed_count}개 항목 제거`, 'ok');
-  } catch (e) {
-    toast('❌ ' + e.message, 'err');
-  } finally {
-    feedClear.disabled = false;
-  }
-});
-const FEED_ICONS = { Stop: '✅', Notification: '🔔', AskUserQuestion: '❓' };
-const openFeedItems = new Set();  // 열린 detail 항목 id (reload 후에도 펼침 상태 유지)
-
-function relTime(ts) {
-  const sec = Math.max(0, Math.floor(Date.now() / 1000 - (Number(ts) || 0)));
-  if (sec < 60) return sec + 's';
-  if (sec < 3600) return Math.floor(sec / 60) + 'm';
-  if (sec < 86400) return Math.floor(sec / 3600) + 'h';
-  return Math.floor(sec / 86400) + 'd';
-}
-
-// Issue87: 헤더 H1 동적 부분 — 마지막 활동 피드(newest-first 첫 항목) 반영.
-//   형식: " - {프로젝트 이모지} {프로젝트명} - {활동 요약}"
-let BOTS_ERROR = '';   // 레지스트리 접근 실패 메시지 (빈 문자열이면 정상)
-// Issue401: 펼쳐둔 카드의 bot_id. 주기 갱신이 grid.innerHTML 로 카드를 통째
-//   재생성하므로, 이걸 두지 않으면 열어둔 상세가 갱신마다 닫힌다.
-const openBotCards = new Set();
-// prj3#Issue438 ③: 핀봇 현황 카드 — 활성(퇴근 아님) 봇은 카드로 렌더.
-//   Issue400: 활성 0 이어도 섹션은 남기고 **유휴 요약 1줄**을 그린다. 전원 퇴근을 숨기면
-//   "묻지 않아도 안다" 가 정작 필요한 순간(유휴가 정상인지 이상인지 판단할 때)에 무너진다.
-//   숨기는 것은 fbot 미설치(total 0) 한 경우뿐.
-function renderBotsIdle(total, today) {
-  const parts = [escapeHtml(t('bots.idle', { n: total }))];
-  // 원장을 못 읽었으면(빈 dict) 실적 절은 통째로 생략한다 — 0 으로 채우면 "오늘 아무 일도
-  //   없었다" 는 **없는 사실**을 단언하게 된다.
-  if (today && today.dispatched !== undefined) {
-    let line = t('bots.todayLine', { d: today.dispatched, c: today.done });
-    if (today.cancelled) line += ' · ' + t('bots.todayCancelled', { n: today.cancelled });
-    parts.push(`<span title="${escapeHtml(t('bots.todayTitle'))}">${escapeHtml(line)}</span>`);
-    parts.push(escapeHtml(today.last_ts
-      ? t('bots.lastActivity', { t: relTime(today.last_ts) })
-      : t('bots.lastNone')));
-  }
-  return `<div class="bot-card bot-idle">`
-    + parts.join('<span class="bot-idle-sep">|</span>') + `</div>`;
-}
-
-function renderBots(bots, total, today, roster) {
-  const sec = document.getElementById('bots-section');
-  const grid = document.getElementById('bots-grid');
-  const cnt = document.getElementById('bots-count');
-  if (!sec || !grid) return;
-  if (BOTS_ERROR) {
-    // 레지스트리를 못 읽은 것과 "봇이 전원 퇴근" 은 다르다 — 전자는 오류로 세운다.
-    sec.style.display = '';
-    cnt.textContent = '!';
-    grid.innerHTML = `<div class="bot-card bot-err">⚠ ${escapeHtml(t('bots.error'))}: ${escapeHtml(BOTS_ERROR)}</div>`;
-    return;
-  }
-  // Issue400: 섹션을 통째로 숨기는 것은 **fbot 미설치**(total 0) 한 경우뿐이다.
-  //   봇은 있는데 전원 퇴근인 상태를 숨기면, 사용자는 기능이 죽은 건지 봇이 노는
-  //   건지 화면만 봐선 알 수 없어 결국 세션에 되묻는다 — prj3#Issue438 이 없애려던 상황.
-  if (!total) { sec.style.display = 'none'; grid.innerHTML = ''; return; }
-  sec.style.display = '';
-  cnt.textContent = `${(bots || []).length}/${total}`;
-  // Issue402 ⓑ: 개체 나열이 아니라 **조직 구조**로 보여준다. 진입 단위는 루트 봇(= 나와
-  //   소통하는 핀봇)이다. roster(전원 명부)가 없으면 구버전 payload 이므로 평면 렌더로
-  //   폴백한다 — 조직도 때문에 봇 카드가 통째로 사라지는 일은 없어야 한다.
-  const idle = (!bots || !bots.length) ? renderBotsIdle(total, today || {}) : '';
-  if (roster && roster.length) {
-    grid.innerHTML = idle + renderBotGroups(bots || [], roster);
-    // Issue560: 같은 틱에 폭을 맞춰야 한 칸짜리 그룹이 한 프레임 비치지 않는다
-    fitBotGroups(grid);
-    return;
-  }
-  if (idle) { grid.innerHTML = idle; return; }
-  grid.innerHTML = (bots || []).map(botCard).join('');
-}
-
-// Issue402 ⓑ: 루트 봇 단위 그룹. 활성 봇은 기존 카드 그대로 쓰고(Issue401 아코디언
-//   무회귀), 퇴근 봇은 한 줄 칩으로 남긴다 — 조직 구성원이므로 지우지 않되, 카드로
-//   세우면 홈이 명부가 되어 "지금 무슨 일이 도는가" 가 묻힌다.
-// Issue405: 퇴근 칩. 마지막 실행이 24h 이내면 상대시각을 덧붙여 "방금 퇴근" 과 "오래 전
-//   퇴근" 을 화면에서 가른다 — 이 구분이 없어 사용자가 "나래 지금 도는가" 를 세션에
-//   되물어야 했다. 24h 초과분은 칩을 그대로 두되 **툴팁에 절대시각**을 남긴다:
-//   정보를 버리지 않으면서 홈이 명부로 번지는 것도 막는 절충이다.
-const BOT_RECENT_SEC = 86400;
-// Issue546: 퇴근 칩은 **기본 접힘 + 개수 상한**. Issue450 의 24h 창은 시간 기준뿐이라 웨이브 날
-//   (24h 내 31 퇴근)엔 무력했다 — 그룹 아래 칩 30개. 펼쳐도 최신순 BOT_CHIP_MAX 까지만 칩이고
-//   나머지는 조직도(?all=1) 링크다. Issue405 강조(24h·상대시각·툴팁)는 접힘 안에서 그대로 산다.
-const BOT_CHIP_MAX = 6;
-// Issue546: 펼친 그룹(root id) 집합 — 5초 재렌더에도 펼침 유지(Issue104 expandedCards 와 같은 패턴).
-const openBotRest = new Set();
-function botChip(m) {
-  const label = `${m.state_emoji} ${m.title}`;
-  const ts = Number(m.last_seen) || 0;
-  // 기록이 아예 없는 봇(한 번도 일한 적 없음)은 없는 시각을 지어내지 않는다.
-  if (!ts) return `<span class="bot-chip">${escapeHtml(label)}</span>`;
-  const tip = t('bots.chipLastSeen', { t: new Date(ts * 1000).toLocaleString() });
-  const fresh = (Date.now() / 1000 - ts) < BOT_RECENT_SEC;
-  if (!fresh) return `<span class="bot-chip" title="${escapeHtml(tip)}">${escapeHtml(label)}</span>`;
-  return `<span class="bot-chip bot-chip-recent" title="${escapeHtml(tip)}">${escapeHtml(label)}`
-    + ` <span class="bot-chip-age">${escapeHtml(t('bots.chipCheckout', { t: relTime(ts) }))}</span></span>`;
-}
-
-// Issue547: 그룹 → 조직도 주소. prj 그룹은 org 탭의 그 prj, 본사는 org 탭 전체, 구 payload
-//   (루트 봇 그룹)는 종전 `?root=`. `?root=` 에 prj 키를 넘기면 unknown_root 경고가 뜬다(Issue505).
-function botGroupMapHref(g) {
-  const m = g.head || g.members[0] || {};
-  if (m.group) {
-    return m.prj === null || m.prj === undefined
-      ? '/fbot-map?tab=org'
-      : `/fbot-map?tab=org&prj=${encodeURIComponent(m.prj)}`;
-  }
-  return `/fbot-map?root=${encodeURIComponent(g.root)}`;
-}
-
-function renderBotGroups(bots, roster) {
-  const active = new Map(bots.map(b => [b.bot_id, b]));
-  const order = [];
-  const byRoot = new Map();
-  // Issue547: 그룹 키는 prj 조직(group) — 구 payload(group 없음)는 루트 봇(root)으로 폴백한다.
-  roster.forEach(m => {
-    const gk = m.group || m.root;
-    if (!byRoot.has(gk)) { byRoot.set(gk, { root: gk, head: null, members: [] }); order.push(gk); }
-    const g = byRoot.get(gk);
-    g.members.push(m);
-    if ((m.group ? m.group_head : m.is_root)) g.head = m;
-  });
-  return order.map(rid => {
-    const g = byRoot.get(rid);
-    // 루트가 명부에서 사라진(끊긴 사슬) 경우에도 그룹은 남긴다 — 소속 봇이 통째로
-    //   화면에서 증발하는 것보다 id 만 뜨는 편이 낫다.
-    const head = g.head || { title: rid, role: '', color: '', icon_uri: '', state_emoji: '⚪' };
-    // 활성 수는 **실제로 카드가 선 수**로 센다 — roster 의 active 플래그로 세면
-    //   "활성 2" 라 써놓고 카드가 1장인 상태가 원리적으로 가능해진다(같은 스냅샷이라
-    //   현실에선 안 갈리지만, 머리말이 본문과 어긋나는 종류의 거짓말은 구조로 막는다).
-    const act = g.members.filter(m => active.has(m.bot_id)).length;
-    // prj3#Issue611(사용자 지시 2026-09-10): **활성 0 인 조직은 그리지 않는다.** 팀장핀봇은
-    //   프로젝트마다 한 명씩 상주해 20명을 넘고, 전원 퇴근이 정상 상태라 그대로 그리면
-    //   홈이 조직 명부가 되어 "지금 무슨 일이 도는가" 가 묻힌다.
-    //   ⚠️ Issue400 의 "전원 퇴근을 숨기지 않는다" 는 폐기가 아니라 **유휴 요약 1줄**
-    //   (renderBotsIdle — 전원 퇴근 · N봇 · 오늘 실적)로 승계됐다. 그 줄이 남아 있는 한
-    //   기능 사망(bots_total 0 → 섹션 자체 미표시)과 봇 유휴는 화면에서 계속 갈린다.
-    //   전체 조직은 조직도(/fbot-map)가 담당한다.
-    if (!act) return '';
-    const badge = head.icon_uri
-      ? `<img class="bot-icon bot-group-icon" src="${escapeHtml(head.icon_uri)}" alt="${escapeHtml(head.role || '')}">`
-      : `<span class="bot-dot bot-group-icon"${head.color ? ` style="background:${escapeHtml(head.color)}"` : ''}></span>`;
-    const cards = g.members.filter(m => active.has(m.bot_id))
-                           .map(m => botCard(active.get(m.bot_id))).join('');
-    const rest = g.members.filter(m => !active.has(m.bot_id));
-    // prj1#Issue449: 퇴근 워커는 이슈마다 늘어나 칩 나열이 무한 성장한다(실측 11칩).
-    //   **24h 이내 퇴근(방금까지 일한 봇)만 칩으로 남기고** 나머지는 활성 세션의
-    //   "외 N개" 관례로 접는다 — 전체는 조직도(?all=1)가 담당한다.
-    //   Issue400 의 "조용한 0 방지"는 요약 바(전원 퇴근·N봇)와 그룹 헤더(활성 0/N)가
-    //   이미 지키고, 최근 퇴근 강조 사양(bot-chip-recent·상대시각·툴팁)은 그대로 생존한다.
-    const recent = rest.filter(m => m.last_seen && (Date.now() / 1000 - m.last_seen) < BOT_RECENT_SEC);
-    // Issue546: 최신순으로 BOT_CHIP_MAX 까지만 — 24h 창 안에 31 이 들어와도 칩은 6개다. 나머지는
-    //   (24h 밖 + 상한 밖) 모두 "외 N개" 링크 하나로 간다. 기본은 접힘이고 토글 버튼 한 줄만 선다.
-    recent.sort((a, b) => b.last_seen - a.last_seen);
-    const shown = recent.slice(0, BOT_CHIP_MAX);
-    const older = rest.length - shown.length;
-    const isOpen = openBotRest.has(rid);
-    const chips = rest.length
-      ? `<button type="button" class="bot-rest-toggle" data-rest="${escapeHtml(rid)}" `
-        + `aria-expanded="${isOpen}" title="${escapeHtml(t('bots.restTitle'))}">`
-        + `${escapeHtml(t('bots.restToggle', { r: recent.length, n: rest.length }))} ${isOpen ? '▾' : '▸'}</button>`
-        + `<div class="bot-group-rest"${isOpen ? '' : ' hidden'}>`
-        + shown.map(botChip).join('')
-        + (older > 0
-           ? `<a class="bot-rest-more" href="${botGroupMapHref(g)}&all=1" `
-             + `target="_blank" rel="noopener" title="${escapeHtml(t('bots.restTitle'))}">`
-             + `${escapeHtml(t('bots.restMore', { n: older }))}</a>`
-           : '')
-        + `</div>`
-      : '';
-    // ⚠️ 조직도 링크는 **그룹 헤더**에만 둔다. 카드 본체 클릭은 Issue401 아코디언이
-    //   이미 점유했고, 그것을 빼앗으면 상세 펼침이 통째로 죽는다(Issue401 25항 회귀).
-    // Issue560: data-cards = 이 그룹이 차지할 열 수의 상한. 실제 폭은 fitBotGroups 가 정한다.
-    return `<div class="bot-group" data-group="${escapeHtml(rid)}" data-cards="${act}">`
-      + `<div class="bot-group-head">${badge}`
-      + `<span class="bot-group-name">${escapeHtml(head.title)}</span>`
-      + `<span class="bot-group-count">${escapeHtml(t('bots.groupCount', { a: act, n: g.members.length }))}</span>`
-      + `<a class="bot-map-link" href="${botGroupMapHref(g)}" target="_blank"`
-      + ` rel="noopener" title="${escapeHtml(t('bots.mapTitle'))}">👥</a>`
-      + `</div><div class="bot-group-cards">${cards}</div>${chips}</div>`;
-  }).join('');
-}
-
-// Issue560: 바깥 grid 의 **해석된** 열 수. CSS(auto-fill 320px)가 정한 값을 그대로 읽는다 —
-//   폭·간격을 JS 에 복제하면 CSS 만 고쳤을 때 둘이 갈린다. 접힌 섹션(display:none)은 선언값
-//   `repeat(...)`, 미표시는 `none` 을 돌려주므로 px 트랙만으로 된 값이 아니면 0(모름)이다.
-function botGridCols(grid) {
-  const tpl = String(getComputedStyle(grid).gridTemplateColumns || '').trim();
-  return /^[\\d.]+px( [\\d.]+px)*$/.test(tpl) ? tpl.split(' ').length : 0;
-}
-
-// Issue560: 그룹 폭 = min(활성 카드 수, 열 수). 열 수를 넘겨 span 하면 암시 열이 생겨 가로로
-//   넘친다. 모르면(0) 손대지 않는다 — 다음 ResizeObserver 통지가 다시 맞춘다.
-function fitBotGroups(grid) {
-  const cols = botGridCols(grid);
-  if (!cols) return;
-  grid.querySelectorAll('.bot-group').forEach(g => {
-    const span = Math.max(1, Math.min(Number(g.dataset.cards) || 1, cols));
-    g.style.gridColumn = `span ${span}`;
-    g.style.setProperty('--bot-cols', span);
-  });
-}
-
-// Issue560: 창 폭·활동 피드 토글·섹션 펼침으로 열 수가 바뀌면 다시 맞춘다. 콜백 안에서 바로
-//   고치면 grid 높이가 같은 프레임에 또 변해 "ResizeObserver loop" 경고가 난다 → rAF 로 미룬다.
-(function bindBotLayout() {
-  const grid = document.getElementById('bots-grid');
-  if (!grid || typeof ResizeObserver !== 'function') return;
-  new ResizeObserver(() => requestAnimationFrame(() => fitBotGroups(grid))).observe(grid);
-})();
-
-// Issue505: 봇 **이름 자체**가 조직도 진입점이다(사용자 지시 2026-09-19 — "아이콘을 만들
-//   것이 아님"). 카드 본체 클릭은 Issue401 아코디언이 계속 점유하므로 앵커를 이름에만 얹고,
-//   토글 핸들러가 a 를 만나면 비켜선다(bindBotToggle 가드).
-//   ⚠️ `?root=` 에 개체 봇 id 를 넘기면 안 된다 — root_filter 는 **루트 봇**과만 대조돼
-//   (unknown_root) "알 수 없는 루트" 경고가 뜬다. 개체 지목은 board 탭의 해시가 담당한다.
-function botNameLink(b) {
-  const label = escapeHtml(b.title);
-  if (!b.bot_id) return label;
-  return `<a class="bot-name-link" href="/fbot-map?tab=board#bot=${encodeURIComponent(b.bot_id)}"`
-    + ` target="_blank" rel="noopener" title="${escapeHtml(t('bots.openBoardTitle'))}">${label}</a>`;
-}
-
-function botCard(b) {
-    // 아이콘 부재(파일 없음·상한 초과)는 개체 색 dot 으로 폴백 — 카드가 깨지지 않는다.
-    const color = b.color || '';
-    const badge = b.icon_uri
-      ? `<img class="bot-icon" src="${escapeHtml(b.icon_uri)}" alt="${escapeHtml(b.role)}">`
-      : `<span class="bot-dot"${color ? ` style="background:${escapeHtml(color)}"` : ''}></span>`;
-    const stateTxt = (window.__i18n && window.__i18n['bots.state.' + b.state]) || b.state_label || b.state;
-    const task = b.current_task
-      ? `<div class="bot-task">${escapeHtml(b.current_task)}</div>`
-      : `<div class="bot-task none">${t('bots.noTask')}</div>`;
-    const stale = b.lease_stale ? ` <span class="bot-stale" title="${t('bots.staleTitle')}">${t('bots.stale')}</span>` : '';
-    const prj = (b.prj !== null && b.prj !== undefined) ? `<span class="bot-role">prj${escapeHtml(b.prj)}</span>` : '';
-    // Issue445 — 지시자·세션은 **표면**에 둔다. 펼쳐야 보이던 종전 배치는 "누가 시켰나" 를
-    //   묻는 사람에게 답이 안 됐고(카드 15장을 하나씩 열어야 한다), 세션은 아예 없었다.
-    //   ⚠️ 지시자는 **호칭**이다 — parent_title 이 비면(부모가 명부에서 사라짐) ID 로 폴백.
-    const parentName = b.parent_title || b.parent_bot_id || '';
-    const parentChip = parentName
-      ? `<span class="bot-meta-chip" title="${escapeHtml(t('bots.parentTitle', { p: parentName }))}">`
-        + `↳ ${escapeHtml(t('bots.parentBy', { p: parentName }))}</span>`
-      : '';
-    // 세션 UUID 는 앞 8자만 칩에 싣는다 — 카드 폭이 36자를 감당 못 한다. 전문은 툴팁과
-    //   펼침 상세에 있고, 원문 대조가 필요하면 조직도 명부(/fbot-map)가 전문을 싣는다.
-    const sidTip = [b.session_id, b.tmux_target].filter(Boolean).join(' · ');
-    const sidChip = b.session_id
-      ? `<span class="bot-meta-chip" title="${escapeHtml(t('bots.sessionTitle', { s: sidTip }))}">`
-        + `⧉ ${escapeHtml(b.session_id.slice(0, 8))}</span>`
-      : '';
-    const meta = (parentChip || sidChip) ? `<div class="bot-meta">${parentChip}${sidChip}</div>` : '';
-    const style = color ? ` style="border-left-color:${escapeHtml(color)}"` : '';
-    const isOpen = openBotCards.has(b.bot_id);
-    return `<div class="bot-card${isOpen ? ' open' : ''}"${style} data-bot="${escapeHtml(b.bot_id)}"`
-      + ` role="button" tabindex="0" aria-expanded="${isOpen}" title="${escapeHtml(t('bots.toggleTitle'))}">`
-      + `${badge}<div class="bot-body">`
-      + `<div class="bot-name">${botNameLink(b)}<span class="bot-role">${escapeHtml(b.role)}</span>${prj}</div>`
-      + `<div class="bot-state">${escapeHtml(b.state_emoji)} ${escapeHtml(stateTxt)}${stale}</div>${meta}${task}`
-      + botDetail(b)
-      + `</div></div>`;
-}
-
-// Issue401(prj3#Issue444): 펼침 상세 — payload 가 이미 들고 있는 값만 쓴다(서버 왕복 없음).
-function botDetail(b) {
-  const CAREER = { probation: 'career.probation', active: 'career.active',
-                   leave: 'career.leave', terminated: 'career.terminated' };
-  const rows = [[t('bots.d.id'), b.bot_id]];
-  if (b.career) rows.push([t('bots.d.career'), t(CAREER[b.career] ? 'bots.' + CAREER[b.career] : b.career)]);
-  // Issue445 — 종전엔 `fbot-lead` 같은 **ID 원문**만 떴다. 사람이 조직을 읽는 단위는
-  //   호칭이므로 이름을 앞세우고 ID 는 괄호로 병기한다(대조는 여전히 ID 로 한다).
-  if (b.parent_bot_id) {
-    rows.push([t('bots.d.parent'), b.parent_title
-      ? `${b.parent_title} (${b.parent_bot_id})` : b.parent_bot_id]);
-  }
-  // 봇 ↔ Claude 세션. 값이 없으면 행 자체를 만들지 않는다 — NULL 은 "미등록" 이 아니라
-  //   pane/세션 기반 판정 불가이고(fbot-arch §결속 컬럼), 빈 칸으로 두는 편이 정확하다.
-  if (b.session_id) rows.push([t('bots.d.session'), b.session_id]);
-  if (b.tmux_target) rows.push([t('bots.d.pane'), b.tmux_target]);
-  // lease 는 "얼마나 남았나 / 얼마나 지났나" 가 알고 싶은 것이지 epoch 이 아니다.
-  if (b.lease_expires) {
-    const d = Math.round((b.lease_expires * 1000 - Date.now()) / 60000);
-    // Issue531: 수신대기 유예 구간은 크래시가 아니라 유휴다 — lease_idle 이 판정을 들고 온다.
-    rows.push([t('bots.d.lease'), d >= 0 ? t('bots.leaseLeft', { m: d })
-                                         : t(b.lease_idle ? 'bots.leaseIdle' : 'bots.leaseGone', { m: -d })]);
-  }
-  // 헤드의 .bot-task 는 2줄 clamp 다. 펼침에서 clamp 가 풀리므로 전문을 여기 다시
-  //   싣지 않는다 — 같은 문자열을 두 번 보여주면 상세가 아니라 중복이다.
-  return `<div class="bot-detail">` + rows.map(([k, v]) =>
-    `${escapeHtml(k)}: ${escapeHtml(v)}`).join('\\n') + `</div>`;
-}
-
-// 카드 클릭·키보드 → 펼침 토글. 이벤트 위임이라 재렌더된 카드에도 그대로 붙는다.
-//   유휴 요약 줄(.bot-idle)·오류 줄(.bot-err)에는 data-bot 이 없어 자동으로 제외된다.
-(function bindBotToggle() {
-  const grid = document.getElementById('bots-grid');
-  if (!grid) return;
-  const toggle = (card) => {
-    const id = card.dataset.bot;
-    if (openBotCards.has(id)) { openBotCards.delete(id); card.classList.remove('open'); }
-    else { openBotCards.add(id); card.classList.add('open'); }
-    card.setAttribute('aria-expanded', String(openBotCards.has(id)));
-  };
-  // Issue546: 퇴근 칩 한 줄 토글 — 카드 아코디언(Issue401)·이름 링크(Issue505)보다 먼저 가로챈다.
-  //   <button> 이라 Enter/Space 는 브라우저가 click 으로 바꿔 준다(keydown 분기 불필요). 재렌더는
-  //   openBotRest 를 읽으므로 DOM 직접 토글과 다음 폴링 결과가 갈리지 않는다.
-  const toggleRest = (btn) => {
-    const rid = btn.dataset.rest;
-    const open = !openBotRest.has(rid);
-    if (open) openBotRest.add(rid); else openBotRest.delete(rid);
-    btn.setAttribute('aria-expanded', String(open));
-    btn.textContent = btn.textContent.replace(/[▸▾]\\s*$/, open ? '▾' : '▸');
-    const rest = btn.nextElementSibling;
-    if (rest && rest.classList.contains('bot-group-rest')) rest.hidden = !open;
-  };
-  grid.addEventListener('click', (e) => {
-    const rt = e.target.closest('.bot-rest-toggle[data-rest]');
-    if (rt) { toggleRest(rt); return; }
-    // Issue505: 이름 링크(조직도 이동)가 카드 안에 산다 — 앵커 클릭까지 토글로 삼으면
-    //   새 탭이 열리는 동시에 카드가 접혔다 펴져 "무엇을 눌렀는지" 가 흐려진다.
-    if (e.target.closest('a')) return;
-    const card = e.target.closest('.bot-card[data-bot]');
-    if (card) toggle(card);
-  });
-  grid.addEventListener('keydown', (e) => {
-    if (e.key !== 'Enter' && e.key !== ' ') return;
-    if (e.target.closest('a')) return;          // Issue505 — Enter 는 링크가 먼저 가져간다
-    const card = e.target.closest('.bot-card[data-bot]');
-    if (!card) return;
-    e.preventDefault();   // Space 로 페이지가 스크롤되지 않게
-    toggle(card);
-  });
-})();
-
-function renderHeadline(feed) {
-  const el = document.getElementById('hub-headline');
-  if (!feed || !feed.length) { el.textContent = ''; return; }
-  const it = feed[0];
-  const name = it.name || '?';
-  let title = it.summary || it.htm_title || it.event || '';
-  // 요약이 프로젝트명으로 시작하면 중복 접두사 제거 (htm_title 폴백 대비)
-  if (title.toLowerCase().startsWith(name.toLowerCase())) {
-    title = title.slice(name.length).replace(/^[\\s—:\\-]+/, '') || title;
-  }
-  const emoji = it.emoji || '📁';
-  el.textContent = ` - ${emoji} ${name}${title ? ' - ' + title : ''}`;
-}
-
-// Issue87: 중요 이벤트 칩 스트립 — 서버 중요도 결정 모듈(important_events) 렌더
-const IMP_SNOOZE_MS = 30 * 60 * 1000;
-function _impSnoozeKey(text) {
-  try { return 'imp_sn_' + btoa(encodeURIComponent(text || '')).slice(0, 32); }
-  catch { return 'imp_sn_' + (text || '').slice(0, 32); }
-}
-function _impIsSnoozed(text) {
-  try { return parseInt(localStorage.getItem(_impSnoozeKey(text)) || '0', 10) > Date.now(); }
-  catch { return false; }
-}
-function impDismiss(text) {
-  try { localStorage.setItem(_impSnoozeKey(text), String(Date.now() + IMP_SNOOZE_MS)); } catch {}
-  document.querySelectorAll('.imp-chip-wrap[data-imptext]').forEach(w => {
-    if (w.dataset.imptext === text) w.remove();
-  });
-  const el = document.getElementById('hub-important');
-  if (el && !el.querySelector('.imp-chip-wrap'))
-    el.innerHTML = '<span class="imp-none">{T:msg.noImportant}</span>';
-}
-// Issue486: 세션 ID 클립보드 복사 (중요 칩 전용). insecure context(host-1.local 등)에서는
-//   navigator.clipboard 가 없으므로 execCommand → prompt 3단 폴백 (Issue276 과 같은 규약).
-//   ⚠️ await 뒤에 호출되면 사용자 제스처가 만료돼 clipboard/execCommand 가 거부될 수 있다.
-//     그때도 prompt 가 sid 를 눈앞에 띄우므로 "복사할 방법이 없다" 로 끝나지는 않는다.
-function impCopySid(sid, msgKey) {
-  if (!sid) { toast(t('msg.itemNotFound'), 'err'); return; }
-  const done = () => toast(t(msgKey || 'msg.sidCopied', {sid: sid}), 'ok');
-  const fb = () => {
-    try {
-      const ta = document.createElement('textarea');
-      ta.value = sid; ta.style.position = 'fixed'; ta.style.opacity = '0';
-      document.body.appendChild(ta); ta.focus(); ta.select();
-      const r = document.execCommand('copy');
-      document.body.removeChild(ta);
-      if (r) { done(); return; }
-    } catch (_) {}
-    window.prompt(t('liveSessions.copySidTitle'), sid);
-  };
-  if (navigator.clipboard && window.isSecureContext) {
-    navigator.clipboard.writeText(sid).then(done).catch(fb);
-  } else { fb(); }
-}
-
-// Issue486: 중요 칩(응답 대기) 클릭 → 그 세션으로 이동. 이동이 불가능하면 세션 ID 를 복사한다.
-//   - vscode/zed: /open-session 으로 에디터 탭 포커스. 실패(세션 소실·에디터 미기동)하면 sid 복사
-//   - terminal(CLI): 에디터 포커스가 원천 불가(Issue177) → 곧바로 sid 복사. 사용자는 이 값으로
-//     tmux 창을 찾거나 `claude --resume <sid>` 로 복귀한다
-//   - sid 미해석(live 세션 매칭 실패): 종전 동작인 활동 피드 항목 포커스로 폴백
-async function impGotoSession(el) {
-  const sid = el.dataset.sid || '';
-  const cwd = el.dataset.cwd || '';
-  const origin = el.dataset.origin || '';
-  const feedId = el.dataset.feed || '';
-  if (!sid) { if (feedId) impFocusFeed(feedId); else toast(t('msg.itemNotFound'), 'err'); return; }
-  if (origin !== 'vscode' && origin !== 'zed') { impCopySid(sid, 'msg.sidCopiedTerminal'); return; }
-  try { await openSessionRaw(cwd, sid); }
-  catch (e) { impCopySid(sid, 'msg.sidCopiedFallback'); }
-}
-
-// Issue87 후속: chip 본문 click → 활동 피드 해당 항목으로 스크롤 + 펼침
-function impFocusFeed(feedId) {
-  if (!feedId) return;
-  const item = document.querySelector(`.feed-item[data-id="${CSS.escape(feedId)}"]`);
-  if (!item) { toast(t('msg.itemNotFound'), 'err'); return; }
-  openFeedItems.add(feedId);
-  item.classList.add('open');
-  item.scrollIntoView({ behavior: 'smooth', block: 'center' });
-  item.style.transition = 'background 0.4s';
-  const orig = item.style.background;
-  item.style.background = 'color-mix(in srgb, var(--accent, #6cf) 30%, var(--bg))';
-  setTimeout(() => { item.style.background = orig; }, 1200);
-}
-function renderImportant(list) {
-  const el = document.getElementById('hub-important');
-  const visible = (list || []).filter(ev => !_impIsSnoozed(ev.text || ''));
-  if (!visible.length) {
-    el.innerHTML = '<span class="imp-none">{T:msg.noImportant}</span>';
-    return;
-  }
-  el.innerHTML = visible.map(ev => {
-    const lvl = ['critical','warning','info'].includes(ev.level) ? ev.level : 'info';
-    const inner = `${escapeHtml(ev.icon || '▪')} ${escapeHtml(ev.text || '')}`;
-    const textAttr = escapeHtml(ev.text || '');
-    let chip;
-    if (ev.link) {
-      chip = `<a class="imp-chip imp-${lvl}" href="${escapeHtml(ev.link)}" target="_blank" title="${escapeHtml(ev.text || '')}">${inner} ↗</a>`;
-    } else if (ev.sid) {
-      // Issue486: 세션이 특정된 칩 — 클릭 시 그 세션으로 이동(불가하면 sid 복사).
-      //   값은 data-* 로 넘긴다(인라인 인자 문자열 이스케이프 지옥 회피).
-      const tip = (ev.origin === 'vscode' || ev.origin === 'zed')
-        ? t('msg.chipGotoSession') : t('msg.chipCopySid');
-      chip = `<span class="imp-chip imp-${lvl}" title="${escapeHtml(tip)}"`
-        + ` data-sid="${escapeHtml(String(ev.sid))}" data-cwd="${escapeHtml(String(ev.cwd || ''))}"`
-        + ` data-origin="${escapeHtml(String(ev.origin || ''))}" data-feed="${escapeHtml(String(ev.feed_id || ''))}"`
-        + ` onclick="impGotoSession(this)">${inner}</span>`;
-    } else if (ev.feed_id) {
-      const fid = escapeHtml(String(ev.feed_id));
-      chip = `<span class="imp-chip imp-${lvl}" title="{T:msg.viewDetail}" onclick="impFocusFeed('${fid}')">${inner}</span>`;
-    } else {
-      chip = `<span class="imp-chip imp-${lvl}" title="${escapeHtml(ev.text || '')}">${inner}</span>`;
-    }
-    return `<span class="imp-chip-wrap" data-imptext="${textAttr}">${chip}<button class="imp-dismiss" onclick="impDismiss(this.closest('[data-imptext]').dataset.imptext)" title="{T:msg.hide30min}" aria-label="{T:common.hideLabel}">✕</button></span>`;
-  }).join('');
-}
-
-// Issue47: 활동 피드 프로젝트 이모지·이름 표시 토글 (hub_setting.yml)
-const FEED_SHOW_EMOJI = {FEED_SHOW_PROJECT_EMOJI};
-const FEED_SHOW_NAME = {FEED_SHOW_PROJECT_NAME};
-// Issue616_8: 활동 피드 노이즈 — «세션 종료 (other)» 가 피드의 절반이라 신호가 묻혔다.
-//   ① 세션 종료는 기본 숨김(토글 · localStorage 기억) ② 연속된 동종 이벤트(종류+제목 동일)는 ×N 으로 묶는다.
-//   순수 함수 — 입력 배열을 바꾸지 않는다(테스트 대상).
-function isNoiseFeed(it) { return !!it && it.event === 'session_end'; }
-function groupFeedRuns(list, showNoise) {
-  const out = [];
-  for (const it of list) {
-    if (!showNoise && isNoiseFeed(it)) continue;
-    const prev = out[out.length - 1];
-    const key = (it.htm_title || it.summary || '');
-    if (prev && prev.event === it.event && prev._key === key) { prev.count++; continue; }
-    out.push(Object.assign({}, it, { count: 1, _key: key }));
-  }
-  return out;
-}
-let feedShowNoise = false;
-try { feedShowNoise = localStorage.getItem('hubFeedShowNoise') === '1'; } catch (_) {}
-let feedLastList = [];
-const feedNoiseBtn = document.getElementById('feed-noise');
-feedNoiseBtn.addEventListener('click', () => {
-  feedShowNoise = !feedShowNoise;
-  try { localStorage.setItem('hubFeedShowNoise', feedShowNoise ? '1' : '0'); } catch (_) {}
-  renderFeed(feedLastList);
-});
-function renderFeed(rawList) {
-  feedLastList = rawList;
-  const hiddenNoise = feedShowNoise ? 0 : rawList.filter(isNoiseFeed).length;
-  const anyNoise = rawList.some(isNoiseFeed);
-  feedNoiseBtn.hidden = !anyNoise;
-  feedNoiseBtn.textContent = feedShowNoise ? t('feed.noiseHide') : t('feed.noiseShow', {n: hiddenNoise});
-  const list = groupFeedRuns(rawList, feedShowNoise);
-  feedCount.textContent = rawList.length;
-  // Issue279: 최신 항목 id 변화 = 신규 도착 → 헤더 토글 깜빡 (첫 렌더는 skip)
-  const newTop = rawList.length ? rawList[0].id : null;
-  if (FEED_BLINK_ON_NEW && feedTopId !== null && newTop && newTop !== feedTopId) blinkFeedToggle();
-  feedTopId = newTop;
-  if (!list.length) {
-    feedList.innerHTML = '<div class="feed-empty">{T:feed.empty}</div>';
-    return;
-  }
-  feedList.innerHTML = list.map(it => {
-    const isOpen = openFeedItems.has(it.id);
-    // Issue42_1: htm 문서 연결 시 카드 제목(htm_title)을 피드 제목으로 사용
-    const summaryText = it.htm_title || it.summary || it.event;
-    // Issue65: detail 에 제목 포함 — 한 줄 클램프로 잘린 전체 제목 복구 경로
-    const detail = ['event: ' + (it.event || ''), 'cwd: ' + (it.cwd || ''),
-                    t('feed.titlePrefix') + (summaryText || ''),
-                    (it.detail || t('feed.noDetail'))].map(escapeHtml).join('\\n');
-    // Issue42_2: htm view_url 있으면 열기 아이콘
-    const openIcon = it.htm_view_url
-      ? `<a class="feed-open" href="${escapeHtml(it.htm_view_url)}" target="_blank" title="{T:htmDocs.openDoc}">↗</a>`
-      : '';
-    // Issue67: 항목 배경에 프로젝트색 좌→우 그래디언트 (좌측만 옅게, 우측은 카드 배경 수렴)
-    const feedStyle = `border-left-color:${escapeHtml(it.color)};background:linear-gradient(to right, color-mix(in srgb, ${escapeHtml(it.color)} 22%, var(--bg)), var(--bg))`;
-    return `<div class="feed-item${isOpen ? ' open' : ''}" data-id="${escapeHtml(it.id)}" style="${feedStyle}">
-      <div class="feed-item-head">
-        ${(FEED_SHOW_EMOJI && it.emoji) ? `<span class="feed-proj-emoji" data-cwd="${escapeHtml(it.cwd)}" title="{T:common.openVscodeTitle}">${escapeHtml(it.emoji)}</span>` : ''}
-        ${FEED_SHOW_NAME ? `<a class="feed-title" data-cwd="${escapeHtml(it.cwd)}" title="{T:common.openVscodeTitle}">${escapeHtml(it.name)}</a>` : ''}
-        <span class="feed-summary" title="${escapeHtml(summaryText)}">${escapeHtml(summaryText)}</span>
-        ${it.count > 1 ? `<span class="feed-x" title="${escapeHtml(t('feed.groupTitle', {n: it.count}))}">×${it.count}</span>` : ''}
-        ${openIcon}
-        <span class="feed-age">${relTime(it.ts)}</span>
-      </div>
-      <div class="feed-detail">${detail}</div>
-    </div>`;
-  }).join('');
-}
-
-// 제목 클릭 → VSCode 열기 / 본문 클릭 → detail 토글 (이벤트 위임 + 버블링 분리)
-feedList.addEventListener('click', (e) => {
-  // 아이콘·프로젝트 이모지·프로젝트명 어느 것을 눌러도 VSCode 로 연다
-  const openEl = e.target.closest('.feed-title, .feed-proj-emoji');
-  if (openEl) {
-    e.stopPropagation();
-    openProject(openEl.dataset.cwd);
-    return;
-  }
-  // Issue42_2: 열기 아이콘 클릭 — anchor 기본 동작(새 탭)만, detail 토글 차단
-  if (e.target.closest('.feed-open')) { e.stopPropagation(); return; }
-  const item = e.target.closest('.feed-item');
-  if (!item) return;
-  const id = item.dataset.id;
-  if (openFeedItems.has(id)) { openFeedItems.delete(id); item.classList.remove('open'); }
-  else { openFeedItems.add(id); item.classList.add('open'); }
-});
-
-async function openProject(cwd) {
-  if (!cwd) { toast(t('msg.noCwd'), 'err'); return; }
-  try {
-    const r = await fetch('/open-project', {
-      method: 'POST', headers: {'Content-Type': 'application/json'},
-      body: JSON.stringify({cwd})
-    });
-    const j = await r.json();
-    if (!r.ok) throw new Error(j.error || ('HTTP ' + r.status));
-    // Issue237: 원격 응답이면 클라이언트측 vscode-remote:// URI 를 브라우저가 발사.
-    if (j.uri) { window.location.href = j.uri; return; }
-    toast(t('msg.vscodeOpened', {cwd: cwd}), 'ok');
-  } catch (e) {
-    toast('❌ ' + e.message, 'err');
-  }
-}
-
-// Issue131: 활성 세션 행 클릭 → 해당 Claude Code 세션 탭으로 포커스
-//   (vscode://anthropic.claude-code/open?session=<sid>). 워크스페이스(cwd)가 열려 있어야 포커스됨.
-// Issue486: 실패를 삼키지 않는 원형. 호출부가 "실패하면 sid 복사" 같은 폴백을 걸 수 있어야 하는데,
-//   종전 openSession 은 catch 안에서 toast 로 끝내 실패 사실이 밖으로 나오지 않았다.
-async function openSessionRaw(cwd, sid) {
-  if (!cwd || !sid) throw new Error(t('msg.noCwdSid'));
-  const r = await fetch('/open-session', {
-    method: 'POST', headers: {'Content-Type': 'application/json'},
-    body: JSON.stringify({cwd, sid})
-  });
-  const j = await r.json();
-  if (!r.ok) throw new Error(j.error || ('HTTP ' + r.status));
-  // Issue237: 원격 응답이면 folder_uri 로 Remote-SSH 창 보장 후 세션 URI 로 탭 포커스.
-  if (j.uri) {
-    if (j.folder_uri) { try { window.open(j.folder_uri); } catch (e2) {} }
-    window.location.href = j.uri; return;
-  }
-  toast(t('msg.sessionTabOpened'), 'ok');
-}
-async function openSession(cwd, sid) {
-  try { await openSessionRaw(cwd, sid); }
-  catch (e) { toast('❌ ' + e.message, 'err'); }
-}
-
-// Issue219: 터미널(CLI) 세션 클릭 → JSONL transcript 뷰어(/s/{h}/{sid}?token=) 열기.
-//   VSCode 포커스 불가 세션도 대화 내용 확인 가능. 임베드(hub-shell) 시 부모 쉘 내부 탭으로,
-//   비임베드(직접 /hub)면 새 탭. 뷰어 SPA 는 origin 무관하게 jsonl 을 읽어 렌더한다.
-function openSessionViewer(url, title) {
-  if (!url) { toast('세션 뷰어 URL 없음 (transcript 미해석)', 'err'); return; }
-  if (window.top !== window.self) {
-    try {
-      window.parent.postMessage({type:'fpm-open-tab', view_url:url, title:(title||'세션'), content_type:'response'}, '*');
-      return;
-    } catch (e) { /* fall through to new tab */ }
-  }
-  window.open(url, '_blank');
-}
-
-// 사이드바 숨김/보기 — localStorage 우선, 없으면 hub_setting.yml 기본값
-function applyFeedVisible(visible) {
-  hubFeed.classList.toggle('hidden', !visible);
-  // 헤더 토글 아이콘: 현재 상태 표현 — 보임=🙉(눈 뜸) / 숨김=🙈(눈 가림)
-  if (feedVisToggle) feedVisToggle.textContent = visible ? '🙉' : '🙈';
-}
-function setFeedVisible(visible) {
-  applyFeedVisible(visible);
-  localStorage.setItem('hubFeedVisible', visible ? '1' : '0');
-}
-feedVisToggle.addEventListener('click', () => setFeedVisible(hubFeed.classList.contains('hidden')));
-(function initFeedVisible() {
-  const stored = localStorage.getItem('hubFeedVisible');
-  const def = {FEED_DEFAULT_VISIBLE};
-  applyFeedVisible(stored == null ? def : stored === '1');
-})();
-
-function renderProjects(projects) {
-  if (!projects.length) { grid.innerHTML = ''; return; }  // Issue43: dashboard 없으면 비워둠
-  const filterVal = filterSel.value;
-  const sortVal = sortSel.value;
-  // 모든 dash 를 평탄화 + project 메타 동행
-  const items = [];
-  for (const p of projects) {
-    if (!p.dashes.length) {
-      items.push({proj: p, dash: null});
-      continue;
-    }
-    for (const d of p.dashes) items.push({proj: p, dash: d});
-  }
-  // filter
-  const filtered = items.filter(it => {
-    if (!it.dash) return filterVal === 'all';
-    if (filterVal === 'all') return true;
-    return (it.dash.status || '').toLowerCase() === filterVal;
-  });
-  // Issue38: sort. dashed 카드 우선, dashless 끼리는 name 으로 stable.
-  // 진행률순은 null progress 를 뒤로 보내고 동률은 mtime desc tiebreaker 적용.
-  const mtimeDesc = (a, b) => (b.dash.mtime || '').localeCompare(a.dash.mtime || '');
-  filtered.sort((a, b) => {
-    if (!a.dash && !b.dash) return (a.proj.name || '').localeCompare(b.proj.name || '');
-    if (!a.dash) return 1;
-    if (!b.dash) return -1;
-    if (sortVal === 'name') {
-      const byName = (a.proj.name || '').localeCompare(b.proj.name || '');
-      return byName !== 0 ? byName : mtimeDesc(a, b);
-    }
-    if (sortVal === 'progress') {
-      const pa = a.dash.progress, pb = b.dash.progress;
-      const naN = (pa == null), nbN = (pb == null);
-      if (naN && nbN) return mtimeDesc(a, b);
-      if (naN) return 1;
-      if (nbN) return -1;
-      const diff = pb - pa;
-      return diff !== 0 ? diff : mtimeDesc(a, b);
-    }
-    // recent (mtime desc)
-    return mtimeDesc(a, b);
-  });
-  const cards = [];
-  const newSnap = {};
-  for (const it of filtered) {
-    const p = it.proj, d = it.dash;
-    if (!d) {
-      cards.push(`<div class="card"><div class="card-head" style="background:${escapeHtml(p.color)}"><span class="name">${escapeHtml(p.emoji || '📁')} ${escapeHtml(p.name)}</span></div><div class="card-body"><div class="no-dash">{T:dashboard.empty}</div></div></div>`);
-      continue;
-    }
-    const pct = (typeof d.progress === 'number') ? Math.max(0, Math.min(100, d.progress)) : null;
-    const isVirtual = !!p.virtual;
-    // Issue138: stop 버튼은 runner 생존 + non-terminal 일 때만. done/stopped/stale/missing
-    //   또는 runner pid 사망(서버 runner_alive=false) 후에는 "stop" 이 의미 없고 오히려
-    //   "아직 살아있음"으로 오인된다 → 숨김. 카드 제거는 ✕(card-close)/하단 정리 버튼.
-    const stTerm = (d.status || '').toLowerCase();
-    const isTerminal = /(^|[^a-z])(done|stopped|stop|stale|missing)([^a-z]|$)/.test(stTerm);
-    // Issue32/Issue39: 가상 프로젝트 (system/___pm-tmp) 는 token 없음 → stop/open 비활성
-    const stopBtn = (d.pid && p.token && !isVirtual && d.runner_alive && !isTerminal) ? `<button class="stop" onclick="stopRunner('${escapeHtml(p.cwd)}','${escapeHtml(p.token)}',${d.pid},this)">⏹ stop pid=${d.pid}</button>` : '';
-    const openLink = (d.view_url && p.token && !isVirtual)
-      ? `<a href="${escapeHtml(d.view_url)}" target="_blank">{T:common.open}</a>`
-      : `<span class="no-dash" title="{T:dashboard.externalNoView}">📂 ${escapeHtml(d.path_display || d.path)}</span>`;
-    const key = dashKey(p, d);
-    newSnap[key] = {progress: pct, mtime: d.mtime};
-    const prev = lastSnap[key];
-    const changed = prev && (prev.progress !== pct || prev.mtime !== d.mtime);
-    // sparkline history accumulation
-    if (pct != null) {
-      progressHist[key] = (progressHist[key] || []).slice(-19);
-      const hist = progressHist[key];
-      if (!hist.length || hist[hist.length - 1] !== pct) hist.push(pct);
-    }
-    const spark = sparkSvg(progressHist[key] || []);
-    cards.push(`<div class="card${changed ? ' diff-recent' : ''}${isVirtual ? ' virtual' : ''}">
-      <div class="card-head" style="background:${escapeHtml(p.color)}">
-        <span class="name">${escapeHtml(p.emoji || '📁')} ${escapeHtml(p.name)}</span>
-        <span class="head-right">${d.status ? `<span class="badge">${escapeHtml(d.status)}</span>` : ''}<button class="card-close" onclick="closeCard('dash','${escapeHtml(d.path)}',this)" title="{T:htmDocs.removeFromListTitle}" aria-label="{T:common.close}">✕</button></span>
-      </div>
-      <div class="card-body">
-        <div class="dash-title">${escapeHtml(d.title || d.path.split('/').pop())}</div>
-        ${pct != null ? `<div class="progress-wrap"><div class="progress-bar" style="width:${pct}%"></div></div>${spark}<div class="meta"><span>${pct}%</span><span>${escapeHtml(d.mtime || '')}</span></div>` : `<div class="meta"><span>—</span><span>${escapeHtml(d.mtime || '')}</span></div>`}
-        <div class="actions">
-          ${openLink}
-          ${stopBtn}
-        </div>
-      </div>
-    </div>`);
-  }
-  grid.innerHTML = cards.join('') || '<div class="empty">{T:dashboard.filterEmpty}</div>';
-  lastSnap = newSnap;
-}
-
-filterSel.addEventListener('change', reload);
-sortSel.addEventListener('change', reload);
-
-// Issue137: 빈(프롬프트 전) 좀비 claude 세션 일괄 종료 + 새로고침.
-//   서버가 titled/dashboard 는 제외하고 빈 live 세션의 live_pid 만 SIGTERM.
-async function killEmptyLive(btn) {
-  if (!confirm(t('liveSessions.zombieConfirm'))) return;
-  if (btn) btn.disabled = true;
-  try {
-    const r = await fetch('/kill-empty-live', {method: 'POST', headers: {'Content-Type': 'application/json'}});
-    const j = await r.json();
-    if (r.ok) {
-      toast(`🧟 좀비 ${j.killed_count}개 종료 (카드 ${j.pruned}개 정리)`, 'ok');
-      setTimeout(reload, 400);
-    } else {
-      toast(`❌ ${j.error || 'fail'}`, 'err');
-      if (btn) btn.disabled = false;
-    }
-  } catch (e) {
-    toast('❌ ' + e.message, 'err');
-    if (btn) btn.disabled = false;
-  }
-}
-
-async function stopRunner(cwd, token, pid, btn) {
-  if (!confirm(`PID ${pid} runner 중단?`)) return;
-  // Issue64: 결과/에러는 toast 로만 표시. 종전엔 btn.textContent 에 긴 에러문
-  //   ('pid not registered for this cwd')을 주입해 1.6em 아이콘 버튼(✕)의
-  //   레이아웃이 깨졌다. 실패 시 원래 버튼 내용을 복원한다.
-  const orig = btn.innerHTML;
-  btn.disabled = true;
-  try {
-    const cwd_enc = encodeURIComponent(cwd);
-    const tok_enc = encodeURIComponent(token);
-    const r = await fetch(`/control?cwd=${cwd_enc}&token=${tok_enc}`, {
-      method: 'POST', headers: {'Content-Type': 'application/json'},
-      body: JSON.stringify({action: 'stop', pid: pid})
-    });
-    const j = await r.json();
-    if (r.ok) {
-      toast(`✅ runner ${j.status} (pid ${pid})`, 'ok');
-      setTimeout(reload, 500);
-    } else {
-      toast(`❌ ${j.error || 'fail'}`, 'err');
-      btn.disabled = false;
-      btn.innerHTML = orig;
-    }
-  } catch (e) {
-    toast('❌ ' + e.message, 'err');
-    btn.disabled = false;
-    btn.innerHTML = orig;
-  }
-}
-
-// Issue66: 큐 dashboard graceful 제거 — supervisor 에 SIGUSR2 (action=remove)
-async function removeQueueDash(cwd, token, supervisorPid, sid, btn) {
-  if (!confirm(`큐 dashboard (supervisor PID ${supervisorPid}) 를 graceful 회수합니다. 진행 중인 작업은 sentinel 출력 후 종료됩니다. 계속할까요?`)) return;
-  const orig = btn.innerHTML;
-  btn.disabled = true;
-  try {
-    const cwd_enc = encodeURIComponent(cwd);
-    const tok_enc = encodeURIComponent(token);
-    const r = await fetch(`/control?cwd=${cwd_enc}&token=${tok_enc}`, {
-      method: 'POST', headers: {'Content-Type': 'application/json'},
-      body: JSON.stringify({action: 'remove', supervisor_pid: supervisorPid, sid: sid})
-    });
-    const j = await r.json();
-    if (r.ok) {
-      const statusMsg = j.status === 'already_dead' ? t('liveSessions.alreadyDead', {pid: supervisorPid}) : t('liveSessions.removing', {pid: supervisorPid});
-      toast(`✅ ${statusMsg}`, 'ok');
-      setTimeout(reload, 800);
-    } else {
-      toast(`❌ ${j.error || 'fail'}`, 'err');
-      btn.disabled = false;
-      btn.innerHTML = orig;
-    }
-  } catch (e) {
-    toast('❌ ' + e.message, 'err');
-    btn.disabled = false;
-    btn.innerHTML = orig;
-  }
-}
-
-// Issue132: live(claude) 세션 카드 수동 dismiss — 프로세스 kill 아님, 카드(sessions entry)만 제거.
-//   VSCode 가 세션 종료 후에도 claude 프로세스를 살려둬 빈 카드가 잔존할 때 수동 정리용.
-async function dismissSession(cwd, token, sid, btn) {
-  if (!confirm(t('liveSessions.dismissConfirm'))) return;
-  const orig = btn.innerHTML;
-  btn.disabled = true;
-  try {
-    const cwd_enc = encodeURIComponent(cwd);
-    const tok_enc = encodeURIComponent(token);
-    const sid_enc = encodeURIComponent(sid);
-    const r = await fetch(`/session/dismiss?cwd=${cwd_enc}&token=${tok_enc}&sid=${sid_enc}`, {
-      method: 'POST', headers: {'Content-Type': 'application/json'}
-    });
-    const j = await r.json();
-    if (r.ok) {
-      toast(j.pruned ? t('msg.cardHidden') : t('msg.alreadyRemoved'), 'ok');
-      setTimeout(reload, 400);
-    } else {
-      toast(`❌ ${j.error || 'fail'}`, 'err');
-      btn.disabled = false;
-      btn.innerHTML = orig;
-    }
-  } catch (e) {
-    toast('❌ ' + e.message, 'err');
-    btn.disabled = false;
-    btn.innerHTML = orig;
-  }
-}
-
-// Issue66 Phase 7: 큐 dashboard 승인 게이트 — waiting_approval 항목 진행 승인
-async function approveQueueItem(cwd, token, sid, item, btn) {
-  if (!confirm(t('liveSessions.approveConfirm', {item: item}))) return;
-  const orig = btn.innerHTML;
-  btn.disabled = true;
-  try {
-    const cwd_enc = encodeURIComponent(cwd);
-    const tok_enc = encodeURIComponent(token);
-    const r = await fetch(`/control?cwd=${cwd_enc}&token=${tok_enc}`, {
-      method: 'POST', headers: {'Content-Type': 'application/json'},
-      body: JSON.stringify({action: 'approve', item: item, sid: sid})
-    });
-    const j = await r.json();
-    if (r.ok) {
-      toast(t('msg.approved', {item: item}), 'ok');
-      setTimeout(reload, 800);
-    } else {
-      toast(`❌ ${j.error || 'fail'}`, 'err');
-      btn.disabled = false;
-      btn.innerHTML = orig;
-    }
-  } catch (e) {
-    toast('❌ ' + e.message, 'err');
-    btn.disabled = false;
-    btn.innerHTML = orig;
-  }
-}
-
-const toastEl = document.getElementById('toast');
-let toastTimer = null;
-function toast(msg, kind) {
-  toastEl.textContent = msg;
-  toastEl.className = 'toast show ' + (kind || '');
-  if (toastTimer) clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => { toastEl.className = 'toast'; }, 4000);
-}
-
-// 인페이지 확인 모달 — 브라우저 네이티브 confirm() 은 Firefox '추가 대화상자
-// 차단' 체크 시 무조건 false 를 반환해 버튼이 조용히 죽는다. 모달은 차단 불가.
-function confirmModal(msg) {
-  return new Promise(resolve => {
-    const m = document.getElementById('cf-modal');
-    document.getElementById('cf-msg').textContent = msg;
-    let done = false;
-    const ok = document.getElementById('cf-ok');
-    const cancel = document.getElementById('cf-cancel');
-    const x = document.getElementById('cf-x');
-    const finish = (v) => {
-      if (done) return;
-      done = true;
-      m.hidden = true;
-      ok.removeEventListener('click', onOk);
-      cancel.removeEventListener('click', onCancel);
-      x.removeEventListener('click', onCancel);
-      m.removeEventListener('click', onBackdrop);
-      document.removeEventListener('keydown', onKey);
-      resolve(v);
-    };
-    const onOk = () => finish(true);
-    const onCancel = () => finish(false);
-    const onBackdrop = (e) => { if (e.target === m) finish(false); };
-    const onKey = (e) => { if (e.key === 'Escape') finish(false); };
-    ok.addEventListener('click', onOk);
-    cancel.addEventListener('click', onCancel);
-    x.addEventListener('click', onCancel);
-    m.addEventListener('click', onBackdrop);
-    document.addEventListener('keydown', onKey);
-    m.hidden = false;
-    ok.focus();
-  });
-}
-
-// Issue41: clear 는 registry 항목만 제거 — 실제 파일은 보존
-const clearBtn = document.getElementById('btn-clear-done');
-clearBtn.addEventListener('click', async () => {
-  if (!await confirmModal(t('dashboard.clearConfirm'))) return;
-  clearBtn.disabled = true;
-  const origLabel = clearBtn.textContent;
-  clearBtn.textContent = t('common.cleaning');
-  try {
-    const r = await fetch('/clear-done', {method: 'POST'});
-    const j = await r.json();
-    if (!r.ok) throw new Error(j.error || ('HTTP ' + r.status));
-    if (j.removed_count === 0) {
-      toast(t('dashboard.noClearTarget'), 'ok');
-    } else {
-      toast(`✅ ${j.removed_count}개 목록에서 제거 (파일 보존)`, 'ok');
-    }
-    setTimeout(reload, 300);
-  } catch (e) {
-    toast('❌ ' + e.message, 'err');
-  } finally {
-    clearBtn.disabled = false;
-    clearBtn.textContent = origLabel;
-  }
-});
-
-// Issue137: 좀비 킬러 버튼 바인딩 (활성 세션 섹션 헤더)
-const zombieBtn = document.getElementById('btn-zombie');
-if (zombieBtn) zombieBtn.addEventListener('click', () => killEmptyLive(zombieBtn));
-
-// Issue41: 디스크 재스캔 — 등록 누락분 registry 수거 (수동 부트스트랩)
-const rescanBtn = document.getElementById('btn-rescan');
-rescanBtn.addEventListener('click', async () => {
-  rescanBtn.disabled = true;
-  const origLabel = rescanBtn.textContent;
-  rescanBtn.textContent = t('statusbar.scanning');
-  try {
-    const r = await fetch('/hub-rescan', {method: 'POST'});
-    const j = await r.json();
-    if (!r.ok) throw new Error(j.error || ('HTTP ' + r.status));
-    const a = j.added || {};
-    const total = (a.htm || 0) + (a.dash || 0);
-    if (total === 0) {
-      toast(t('statusbar.noRescan'), 'ok');
-    } else {
-      toast(`✅ registry 수거 — hub ${a.htm || 0} / dash ${a.dash || 0}`, 'ok');
-    }
-    setTimeout(reload, 300);
-  } catch (e) {
-    toast('❌ ' + e.message, 'err');
-  } finally {
-    rescanBtn.disabled = false;
-    rescanBtn.textContent = origLabel;
-  }
-});
-
-// htm 문서 목록 정리 — keep=0 전체 제거 / keep=12 최신 12개 보존 (registry 만, 파일 보존)
-async function clearHtmDocs(keep, btn) {
-  const allBtns = [document.getElementById('btn-htm-keep'),
-                   document.getElementById('btn-htm-clear')];
-  const labels = allBtns.map(b => b.textContent);
-  allBtns.forEach(b => b.disabled = true);
-  btn.textContent = t('common.cleaning');
-  try {
-    const r = await fetch('/clear-htm-docs?keep=' + keep, {method: 'POST'});
-    const j = await r.json();
-    if (!r.ok) throw new Error(j.error || ('HTTP ' + r.status));
-    if (j.removed_count === 0) {
-      toast(t('htmDocs.noClearTarget'), 'ok');
-    } else {
-      toast(`✅ hub 문서 ${j.removed_count}개 목록에서 제거 (${j.total}개 중, 파일 보존)`, 'ok');
-    }
-    setTimeout(reload, 300);
-  } catch (e) {
-    toast('❌ ' + e.message, 'err');
-  } finally {
-    allBtns.forEach((b, i) => { b.disabled = false; b.textContent = labels[i]; });
-  }
-}
-htmPrjFilter.addEventListener('change', () => {
-  const v = htmPrjFilter.value;
-  if (!v) return;
-  htmSelectedProjects.add(v);
-  htmPrjFilter.value = '';
-  _htmSaveFilter();
-  _htmFilterOptions();
-  _htmRenderChips();
-  applyHtmFilter();
-});
-document.getElementById('htm-grid').addEventListener('click', e => {
-  if (e.target.closest('.card-close')) return;
-  if (e.target.closest('a')) return;
-  const card = e.target.closest('[data-htmpath]');
-  if (!card) return;
-  card.classList.toggle('expanded');
-});
-document.getElementById('btn-htm-keep').addEventListener('click', async (e) => {
-  const btn = e.currentTarget;
-  if (!await confirmModal(t('htmDocs.keepConfirm'))) return;
-  clearHtmDocs(12, btn);
-});
-document.getElementById('btn-htm-clear').addEventListener('click', async (e) => {
-  const btn = e.currentTarget;
-  if (!await confirmModal(t('htmDocs.clearConfirm'))) return;
-  clearHtmDocs(0, btn);
-});
-
-// Issue49: 카드 '닫기' — 단일 registry 항목 제거 (hub 목록에서만, 실제 파일 보존)
-async function closeCard(type, path, btn) {
-  btn.disabled = true;
-  const orig = btn.textContent;
-  btn.textContent = '⋯';
-  try {
-    const r = await fetch('/unregister-doc?type=' + encodeURIComponent(type)
-      + '&path=' + encodeURIComponent(path), {method: 'POST'});
-    const j = await r.json();
-    if (!r.ok) throw new Error(j.error || ('HTTP ' + r.status));
-    toast(j.removed ? t('htmDocs.removed') : t('htmDocs.alreadyRemoved'), 'ok');
-    setTimeout(reload, 200);
-  } catch (e) {
-    toast('❌ ' + e.message, 'err');
-    btn.disabled = false;
-    btn.textContent = orig;
-  }
-}
-
-// Project List 팝업 — Projects.md 목록 표시 (읽기 전용, 수정 기능 추후 구현)
-const plModal = document.getElementById('pl-modal');
-const plBody = document.getElementById('pl-body');
-
-// Issue590: 헤더 클릭 정렬 — 상태는 localStorage `plSort` 영속(Issue160·529 와 같은 원리).
-//   순환: 다른 키 → asc, 같은 키 asc → desc → 해제(Projects.md 원 순서). 동률은 원 순서 유지.
-const PL_SORT_LS = 'plSort';
-const PL_SORT_KEYS = ['hub', 'id', 'name', 'domain', 'path', 'desc', 'map'];
-function plLoadSort() {
-  try {
-    const v = JSON.parse(localStorage.getItem(PL_SORT_LS) || 'null');
-    if (v && PL_SORT_KEYS.includes(v.key)) return {key: v.key, dir: v.dir === 'desc' ? 'desc' : 'asc'};
-  } catch (e) {}
-  return null;
-}
-function plSaveSort(sort) {
-  try { localStorage.setItem(PL_SORT_LS, JSON.stringify(sort || null)); } catch (e) {}
-}
-function plNextSort(cur, key) {
-  if (!cur || cur.key !== key) return {key: key, dir: 'asc'};
-  return cur.dir === 'asc' ? {key: key, dir: 'desc'} : null;
-}
-function plSortList(list, sort) {
-  if (!sort || !sort.key) return list.slice();
-  // 번호는 `9a` 같은 접미 id 가 있어 numeric collator 로 자연 정렬 (0 < 9 < 9a < 10)
-  const coll = new Intl.Collator('ko', {numeric: true, sensitivity: 'base'});
-  const val = p => sort.key === 'hub' ? (p.htm_off ? 1 : 0)
-    : sort.key === 'map' ? (p.issue_map ? 0 : 1)
-    : String(p[sort.key] == null ? '' : p[sort.key]);
-  const sign = sort.dir === 'desc' ? -1 : 1;
-  return list.map((p, i) => [p, i]).sort((a, b) => {
-    const va = val(a[0]), vb = val(b[0]);
-    const c = typeof va === 'number' ? va - vb : coll.compare(va, vb);
-    return c ? c * sign : a[1] - b[1];
-  }).map(x => x[0]);
-}
-let plSort = plLoadSort();
-let plLastList = [];
-
-function renderProjectList(list) {
-  plLastList = list;
-  if (!list.length) { plBody.innerHTML = '<div class="empty">{T:projectList.empty}</div>'; return; }
-  const sorted = plSortList(list, plSort);
-  const sortAttr = k => ` data-sort="${k}" class="pl-sortable${plSort && plSort.key === k ? ' pl-sort-' + plSort.dir : ''}"`;
-  // Issue368: `Map` 셀 — 판정·툴팁·링크 규약을 카드 🗺️ 와 공유한다(같은 서버 필드, 같은 URL).
-  //   미보유도 아이콘 자리를 비우지 않는다 — 카드는 목록이 아니라 "볼 것이 있을 때만" 뜨는
-  //   자리지만, 표에서는 빈 칸이 "맵 없음"인지 "판정 실패"인지 구분되지 않기 때문이다.
-  //   ⚠️ t() 인자는 리터럴 고정 — test_i18n_parity.py 의 참조 키 스캔이 정규식이다.
-  const mapTitleOk = t('liveSessions.issueMapTitle');
-  const mapTitleStale = t('liveSessions.issueMapStaleTitle');
-  const mapTitleNone = t('projectList.mapNone');
-  const rows = sorted.map(p => {
-    const off = !!p.htm_off;
-    const reason = off ? (p.htm_reason || 'hub off') : t('projectList.reasonOn');
-    const mapCell = p.issue_map
-      ? `<a class="pl-map-ico${p.issue_map_stale ? ' stale' : ''}" href="/issue-map?cwd=${encodeURIComponent(p.path)}" target="_blank" data-title="${escapeHtml(p.name)} — Issue Map" onclick="return fpmOpenInShell(event,this)" title="${escapeHtml(p.issue_map_stale ? mapTitleStale : mapTitleOk)}">🗺️</a>`
-      : `<span class="pl-map-ico none" title="${escapeHtml(mapTitleNone)}" aria-hidden="true">🗺️</span>`;
-    return `<tr data-path="${escapeHtml(p.path)}"${off ? ' class="htm-off"' : ''}${p.color ? ` style="--pl-color:${escapeHtml(p.color)}"` : ''} data-htm-reason="${escapeHtml(reason)}" title="${escapeHtml(t('projectList.rowTitle', {name: p.name}))}">
-    <td class="pl-toggle"><button type="button" class="htm-tgl ${off ? 'off' : 'on'}" data-path="${escapeHtml(p.path)}" role="switch" aria-checked="${off ? 'false' : 'true'}" aria-label="${escapeHtml(t('projectList.toggleAria', {state: off ? 'off' : 'on', name: p.name}))}" title="${escapeHtml(t('projectList.toggleTitle', {reason: reason}))}"><span class="htm-tgl-knob"></span></button></td>
-    <td class="pl-id">${escapeHtml(p.id)}</td>
-    <td class="pl-name">${escapeHtml(p.emoji || '')} ${escapeHtml(p.name)}</td>
-    <td class="pl-dom">${escapeHtml(p.domain)}</td>
-    <td class="pl-path"><code>${escapeHtml(p.path)}</code></td>
-    <td class="pl-desc">${escapeHtml(p.desc)}</td>
-    <td class="pl-map"${p.color ? ` style="background:${escapeHtml(p.color)}"` : ''}>${mapCell}</td>
-  </tr>`;
-  }).join('');
-  // 마스터 상태: 전부 on→on, 전부 off→off, 섞임→mixed
-  const offCnt = list.filter(p => !!p.htm_off).length;
-  const masterCls = offCnt === 0 ? 'on' : (offCnt === list.length ? 'off' : 'mixed');
-  // mixed/off → 클릭 시 전체 on, on → 전체 off
-  const masterTarget = masterCls === 'on' ? 'off' : 'on';
-  const masterTitle = masterCls === 'mixed' ? t('projectList.masterMixed', {off: offCnt, total: list.length, target: masterTarget})
-    : (masterCls === 'on' ? t('projectList.masterAllOn') : t('projectList.masterAllOff'));
-  // Issue590: 열 폭은 colgroup 한 곳 — table-layout:fixed 라 설명 열이 남는 폭을 전부 받는다
-  plBody.innerHTML = `<table class="pl-table"><colgroup><col class="c-tgl"><col class="c-id"><col class="c-name"><col class="c-dom"><col class="c-path"><col class="c-desc"><col class="c-map"></colgroup><thead><tr>
-    <th data-sort="hub" class="pl-toggle pl-sortable${plSort && plSort.key === 'hub' ? ' pl-sort-' + plSort.dir : ''}" title="{T:projectList.toggleColTitle}"><button type="button" id="htm-tgl-all" class="htm-tgl ${masterCls}" data-target="${masterTarget}" role="switch" aria-checked="${masterCls === 'on' ? 'true' : 'false'}" aria-label="{T:projectList.masterAria}" title="${escapeHtml(masterTitle)}"><span class="htm-tgl-knob"></span></button><div class="pl-toggle-lbl">hub</div></th><th${sortAttr('id')}>{T:projectList.col.id}</th><th${sortAttr('name')}>{T:projectList.col.name}</th><th data-sort="domain" class="pl-dom pl-sortable${plSort && plSort.key === 'domain' ? ' pl-sort-' + plSort.dir : ''}" title="Domain">D</th><th${sortAttr('path')}>{T:projectList.col.path}</th><th${sortAttr('desc')}>{T:projectList.col.desc}</th><th data-sort="map" class="pl-map pl-sortable${plSort && plSort.key === 'map' ? ' pl-sort-' + plSort.dir : ''}">{T:projectList.col.map}</th>
-  </tr></thead><tbody>${rows}</tbody></table>`;
-}
-
-async function openProjectList() {
-  plModal.hidden = false;
-  plBody.innerHTML = '<div class="empty">{T:common.loading}</div>';
-  try {
-    const r = await fetch('/projects-list?_=' + Date.now(), {cache: 'no-store'});
-    if (!r.ok) throw new Error('HTTP ' + r.status);
-    const data = await r.json();
-    renderProjectList(data.projects || []);
-  } catch (e) {
-    plBody.innerHTML = '<div class="empty">❌ ' + escapeHtml(e.message) + '</div>';
-  }
-}
-function closeProjectList() { plModal.hidden = true; }
-
-document.getElementById('btn-project-list').addEventListener('click', openProjectList);
-document.getElementById('pl-close').addEventListener('click', closeProjectList);
-plModal.addEventListener('click', (e) => { if (e.target === plModal) closeProjectList(); });
-document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !plModal.hidden) closeProjectList(); });
-
-const plFootStatus = document.getElementById('pl-foot-status');
-const plFootDefault = plFootStatus.textContent;
-let plSelectedPath = null;  // 행 single-click 으로 선택된 프로젝트 경로
-
-// 토글 버튼 → htm on/off 플립 (행 클릭=VSCode 열기와 분리)
-plBody.addEventListener('click', async (e) => {
-  const allTgl = e.target.closest('#htm-tgl-all');
-  if (allTgl) {
-    e.stopPropagation();
-    allTgl.disabled = true;
-    const target = allTgl.dataset.target || 'on';
-    try {
-      const r = await fetch('/htm-toggle-all', {method: 'POST', headers: {'Content-Type': 'application/json'},
-        body: JSON.stringify({state: target})});
-      const j = await r.json();
-      if (!r.ok) throw new Error(j.error || ('HTTP ' + r.status));
-      // 응답으로 모든 행 토글 + 헤더 마스터 재계산. 가장 간단·정확: 재조회 후 재렌더
-      const lr = await fetch('/projects-list?_=' + Date.now(), {cache: 'no-store'});
-      renderProjectList((await lr.json()).projects || []);
-      plFootStatus.textContent = t('projectList.masterResult', {icon: (target === 'off' ? '🚫' : '✅'), target: target, count: j.count});
-    } catch (err) {
-      plFootStatus.textContent = t('projectList.toggleAllFail', {err: err.message});
-      allTgl.disabled = false;
-    }
-    return;
-  }
-  // Issue590: 헤더 클릭 → 정렬 순환 + 영속. 재조회 없이 마지막 목록으로 재렌더
-  const sortTh = e.target.closest('th[data-sort]');
-  if (sortTh) {
-    plSort = plNextSort(plSort, sortTh.dataset.sort);
-    plSaveSort(plSort);
-    renderProjectList(plLastList);
-    if (plSelectedPath) {
-      const sel = [...plBody.querySelectorAll('tr[data-path]')].find(r => r.dataset.path === plSelectedPath);
-      if (sel) sel.classList.add('pl-sel');
-    }
-    return;
-  }
-  const tgl = e.target.closest('.htm-tgl');
-  if (tgl) {
-    e.stopPropagation();
-    tgl.disabled = true;
-    try {
-      const r = await fetch('/htm-toggle', {method: 'POST', headers: {'Content-Type': 'application/json'},
-        body: JSON.stringify({path: tgl.dataset.path})});
-      const j = await r.json();
-      if (!r.ok) throw new Error(j.error || ('HTTP ' + r.status));
-      const off = !!j.htm_off, reason = off ? (j.htm_reason || 'hub off') : t('projectList.reasonOn');
-      tgl.classList.toggle('on', !off); tgl.classList.toggle('off', off);
-      tgl.setAttribute('aria-checked', off ? 'false' : 'true');
-      tgl.title = t('projectList.toggleTitle', {reason: reason});
-      const tr = tgl.closest('tr');
-      tr.classList.toggle('htm-off', off);
-      tr.dataset.htmReason = reason;
-      plFootStatus.textContent = (off ? '🚫 ' : '✅ ') + reason + ' (state=' + j.state + ')';
-    } catch (err) {
-      plFootStatus.textContent = t('projectList.toggleFail', {err: err.message});
-    } finally { tgl.disabled = false; }
-    return;
-  }
-  // Issue368: `Map` 아이콘 링크 클릭은 행 선택으로 새지 않게 한다 — 맵을 여는 동작과
-  //   행 선택은 별개이고, 선택 상태가 바뀌면 footer 안내가 엉뚱하게 갱신된다.
-  if (e.target.closest('a')) return;
-  // 행 single-click → 선택만 (하이라이트). VSCode 열기는 더블클릭/버튼.
-  const tr = e.target.closest('tr[data-path]');
-  if (tr) {
-    plBody.querySelectorAll('tr.pl-sel').forEach(r => r.classList.remove('pl-sel'));
-    tr.classList.add('pl-sel');
-    plSelectedPath = tr.dataset.path;
-    plFootStatus.textContent = t('projectList.selected', {path: plSelectedPath});
-  }
-});
-
-// Issue101/Issue131: 활성 세션 카드 클릭 동작.
-//   - 세션 행(.live-item[data-sid]) 클릭 → 해당 Claude Code 세션 탭 포커스 (우선)
-//   - 그 외 카드 영역(헤드 등) 클릭 → 해당 프로젝트 VSCode 폴더 열기 (기존 cdfv 효과)
-//   버튼/링크·"외 N개 더"(data-sid 없음)는 제외.
-document.getElementById('live-grid').addEventListener('click', (e) => {
-  if (e.target.closest('button, a')) return;
-  // Issue104: "외 N개 더"(또는 "접기") 클릭 → 해당 카드 확장/축소 토글. session/openProject 분기보다 우선.
-  const moreRow = e.target.closest('.live-item.live-more');
-  if (moreRow) {
-    const card = moreRow.closest('.card.live[data-cwd]');
-    if (card && card.dataset.cwd) {
-      const cwd = card.dataset.cwd;
-      const expanded = card.classList.toggle('expanded');
-      if (expanded) expandedCards.add(cwd); else expandedCards.delete(cwd);
-      const topic = moreRow.querySelector('.live-topic');
-      if (topic) topic.textContent = expanded ? t('liveSessions.collapse') : t('liveSessions.moreCount', {n: (moreRow.dataset.more || '')});
-    }
-    return;
-  }
-  const row = e.target.closest('.live-item[data-sid]');
-  if (row && row.dataset.sid) {
-    // Issue177: 터미널(CLI) 세션은 VSCode 로 포커스 불가 → openSession(vscode URI) 호출 안 함.
-    //   기존엔 출처 무관하게 openSession 을 호출해 iTerm 세션도 VSCode 가 잘못 열렸음.
-    // Issue219: 터미널 세션은 포커스 대신 JSONL transcript 뷰어(/s/{h}/{sid})로 대화 내용 표시.
-    if (row.dataset.origin === 'terminal') {
-      const topicEl = row.querySelector('.live-topic');
-      openSessionViewer(row.dataset.url, topicEl ? topicEl.textContent : '세션');
-      return;
-    }
-    openSession(row.dataset.cwd, row.dataset.sid);
-    return;
-  }
-  const card = e.target.closest('.card.live[data-cwd]');
-  if (card && card.dataset.cwd) openProject(card.dataset.cwd);
-});
-
-// 행 더블클릭 → cdfv 효과: 해당 프로젝트를 VSCode 로 열기
-plBody.addEventListener('dblclick', (e) => {
-  if (e.target.closest('.htm-tgl, #htm-tgl-all')) return;
-  const tr = e.target.closest('tr[data-path]');
-  if (tr) openProject(tr.dataset.path);
-});
-
-// 행/토글 hover·focus → 푸터 status bar 에 htm 상태 사유 표시
-function plShowReason(el) {
-  const tr = el.closest('tr[data-path]'); if (!tr) return;
-  const off = tr.classList.contains('htm-off');
-  plFootStatus.textContent = (off ? '🚫 ' : '✅ ') + (tr.dataset.htmReason || '');
-}
-plBody.addEventListener('mouseover', (e) => plShowReason(e.target));
-plBody.addEventListener('mouseout', (e) => { if (e.target.closest('tr[data-path]')) plFootStatus.textContent = plFootDefault; });
-plBody.addEventListener('focusin', (e) => plShowReason(e.target));
-plBody.addEventListener('focusout', () => { plFootStatus.textContent = plFootDefault; });
-
-// 'VSCode로 열기' — 선택된 프로젝트를 VSCode 로 열기 (더블클릭과 동일)
-document.getElementById('pl-edit').addEventListener('click', () => {
-  if (!plSelectedPath) { toast(t('projectList.selectFirst'), 'err'); return; }
-  openProject(plSelectedPath);
-});
-
-// Issue168: 설정 모달 (3탭) — ⚙️ 클릭 시 GET /api/settings → 폼 렌더 → 변경 diff 저장
-const setModal = document.getElementById('set-modal');
-let setSchema = [], setInitial = {}, setValues = {}, setDefaults = {}, setMtime = 0;
-// 모달 뷰 언어 (기본=서버 language). 저장값 미변경 — 다국어 "보기" 전용.
-let setLang = (window.__lang === 'ko' || window.__lang === 'en') ? window.__lang : 'en';
-// 모달 텍스트 번역: 주입된 양쪽 카탈로그(window.__i18n_all)에서 setLang 조회, fb 폴백.
-function ttf(key, fb) {
-  const c = (window.__i18n_all && window.__i18n_all[setLang]) || window.__i18n || {};
-  return (c[key] != null) ? c[key] : (fb != null ? fb : key);
-}
-
-function setEsc(html) {
-  return String(html).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-}
-function setBadge(apply) {
-  const m = {auto: ['b-auto', ttf('settings.applyBadge.auto')], hook: ['b-hook', ttf('settings.applyBadge.hook')], restart: ['b-restart', ttf('settings.applyBadge.restart')]}[apply] || ['',''];
-  const tipMap = {auto: 'settings.apply.auto', hook: 'settings.apply.hook', restart: 'settings.apply.restart'};
-  const tip = (apply && tipMap[apply]) ? ttf(tipMap[apply]) : '';
-  return `<span class="set-badge ${m[0]}" data-tip="${setEsc(tip)}">${m[1]}</span>`;
-}
-function setReadKey(key) {
-  const s = setSchema.find(x => x.key === key); if (!s) return undefined;
-  const el = document.getElementById('setf-' + key); if (!el) return undefined;
-  if (s.widget === 'toggle') return el.classList.contains('on');
-  if (s.widget === 'number') return parseInt(el.value, 10) || 0;
-  if (s.widget === 'select') {
-    if (el.value === '__custom__') { const c = document.getElementById('setf-' + key + '-c'); return c ? c.value.trim() : ''; }
-    return el.value;
-  }
-  return el.value.trim();
-}
-// 연필(✏️ 기본값 대비 변경) 라이브 갱신
-function setRefreshPencil(key) {
-  const el = document.getElementById('setf-' + key); if (!el) return;
-  const row = el.closest('.set-row'); if (!row) return;
-  const lab = row.querySelector('.set-key'); if (!lab) return;
-  const changed = JSON.stringify(setReadKey(key)) !== JSON.stringify(setDefaults[key]);
-  const p = lab.querySelector('.set-pencil');
-  if (changed && !p) lab.insertAdjacentHTML('beforeend', ` <span class="set-pencil" title="${setEsc(ttf('settings.changedFromDefault', setLang === 'ko' ? '기본값에서 변경됨' : 'Changed from default'))}">✏️</span>`);
-  else if (!changed && p) p.remove();
-}
-function setRenderField(s, val) {
-  const id = 'setf-' + s.key;
-  if (s.widget === 'toggle') {
-    const on = val === true;
-    return `<button type="button" class="set-sw ${on?'on':''}" id="${id}" data-key="${s.key}" data-type="toggle" role="switch" aria-checked="${on}"><span class="set-sw-knob"></span></button>`;
-  }
-  if (s.widget === 'select') {
-    const opts = s.options.slice();
-    const isCustom = s.allow_custom && val && !opts.includes(val);
-    let html = `<select id="${id}" data-key="${s.key}" data-type="select">`;
-    for (const o of opts) html += `<option value="${setEsc(o)}" ${o===val?'selected':''}>${setEsc(o)}</option>`;
-    if (s.allow_custom) html += `<option value="__custom__" ${isCustom?'selected':''}>${ttf('settings.customApp')}</option>`;
-    html += '</select>';
-    if (s.allow_custom) html += ` <input type="text" id="${id}-c" data-key="${s.key}" data-type="custom" value="${isCustom?setEsc(val):''}" placeholder="/Applications/X.app" style="${isCustom?'':'display:none'};width:13em">`;
-    return html;
-  }
-  if (s.widget === 'number') {
-    return `<input type="number" id="${id}" data-key="${s.key}" data-type="number" min="${s.min||0}" value="${setEsc(val)}">`;
-  }
-  return `<input type="text" id="${id}" data-key="${s.key}" data-type="text" value="${setEsc(val)}" placeholder="${s.optional?ttf('settings.optional'):''}">`;
-}
-function setRenderForm() {
-  for (const tab of ['basic','session','advanced']) {
-    const pane = document.getElementById('set-pane-' + tab);
-    // advanced 탭은 경고 배너 보존 → 배너 이후만 재구성
-    const warn = pane.querySelector('.set-warn');
-    pane.innerHTML = '';
-    if (warn) pane.appendChild(warn);
-    for (const s of setSchema.filter(x => x.tab === tab)) {
-      const row = document.createElement('div');
-      row.className = 'set-row' + (s.deprecated ? ' set-deprecated' : '');
-      if (s.deprecated) row.style.opacity = '0.55';
-      const changed = JSON.stringify(setValues[s.key]) !== JSON.stringify(setDefaults[s.key]);
-      const pencil = changed ? ` <span class="set-pencil" title="${setEsc(ttf('settings.changedFromDefault', setLang === 'ko' ? '기본값에서 변경됨' : 'Changed from default'))}">✏️</span>` : '';
-      // 라벨: ko 카탈로그에 settings.label.<key> 있으면 한국어 표시, 없으면(=en 뷰·미번역) 원본 키
-      //   (원본 키는 `_` 숨김 + 복붙 시 실제 키 보존 — Issue208)
-      const koLbl = ttf('settings.label.' + s.key, '');
-      const keyHtml = koLbl ? setEsc(koLbl) : setEsc(s.key).replaceAll('_','<span class="set-us">_</span>');
-      row.innerHTML = `<label class="set-key" for="setf-${s.key}" title="${setEsc(s.key + ' — ' + (s.comment||''))}">${keyHtml}${pencil}${s.deprecated?' <span style="font-size:0.75em;color:#c60">(deprecated)</span>':''}</label>`
-        + `<span class="set-input">${setRenderField(s, setValues[s.key])}</span>`
-        + `<span class="set-desc" data-tip="${setEsc(s.comment||'')}">?</span>`
-        + setBadge(s.apply);
-      pane.appendChild(row);
-    }
-  }
-  // 토글 스위치 클릭
-  setModal.querySelectorAll('.set-sw').forEach(b => b.addEventListener('click', () => {
-    // Issue272: browser_tab_reuse 는 Chrome/Edge/Safari 전용 — 미지원 브라우저면 토글 차단 + 팝업 안내
-    if (b.dataset.key === 'browser_tab_reuse' && !setTabReuseSupported()) {
-      toast(setTabReuseGateMsg(), 'err');
-      return;
-    }
-    const on = !b.classList.contains('on');
-    b.classList.toggle('on', on); b.setAttribute('aria-checked', on);
-    setRefreshPencil(b.dataset.key);
-  }));
-  // 사용자 지정 select → 텍스트 토글
-  setModal.querySelectorAll('select[data-type="select"]').forEach(sel => sel.addEventListener('change', () => {
-    const c = document.getElementById('setf-' + sel.dataset.key + '-c');
-    if (c) c.style.display = sel.value === '__custom__' ? '' : 'none';
-  }));
-  // 연필(기본값 대비) 라이브 갱신 — 토글 외 입력/선택/커스텀
-  setModal.querySelectorAll('#set-modal [data-key]').forEach(el => {
-    const k = el.dataset.key;
-    el.addEventListener('input', () => setRefreshPencil(k));
-    el.addEventListener('change', () => setRefreshPencil(k));
-    // Issue272: default_browser 변경 시 browser_tab_reuse 게이트 라이브 재판정
-    if (k === 'default_browser') {
-      el.addEventListener('input', setGateTabReuse);
-      el.addEventListener('change', setGateTabReuse);
-    }
-  });
-  setGateTabReuse();
-  // Issue153: advanced 경고 배너는 위험 조합일 때만 표시 (정적 상시노출 → 조건부)
-  ['bind_host', 'advertise_host'].forEach(k => {
-    const el = document.getElementById('setf-' + k);
-    if (el) el.addEventListener('input', setUpdateWarn);
-  });
-  setUpdateWarn();
-}
-// Issue272: browser_tab_reuse 게이팅 — AppleScript 탭 제어는 Chrome/Edge/Safari 만 지원
-//   (Firefox·커스텀 .app 은 탭 제어 사전 부재 → helper 가 open 폴백 = 재사용 무의미).
-//   미지원 브라우저 선택 시 토글을 시각적 비활성(dim) + 클릭 시 toast 팝업 안내.
-function setTabReuseSupported() {
-  const v = String(setReadKey('default_browser') || '').toLowerCase();
-  return v === 'chrome' || v === 'edge' || v === 'safari';
-}
-function setTabReuseGateMsg() {
-  return ttf('settings.tabReuseGate', setLang === 'ko'
-    ? 'browser_tab_reuse 는 Chrome/Edge/Safari 에서만 활성화됩니다 — 현재 브라우저는 탭 제어(AppleScript) 미지원'
-    : 'browser_tab_reuse is only available for Chrome/Edge/Safari — current browser has no tab-control scripting');
-}
-function setGateTabReuse() {
-  const sw = document.getElementById('setf-browser_tab_reuse');
-  if (!sw) return;
-  const ok = setTabReuseSupported();
-  sw.style.opacity = ok ? '' : '0.35';
-  sw.style.cursor = ok ? '' : 'not-allowed';
-  sw.title = ok ? '' : setTabReuseGateMsg();
-}
-// Issue153: bind_host 에 0.0.0.0 포함 + advertise_host 빈값일 때만 경고 표시.
-function setUpdateWarn() {
-  const warn = document.querySelector('#set-pane-advanced .set-warn');
-  if (!warn) return;
-  const bh = (document.getElementById('setf-bind_host') || {}).value || '';
-  const ah = ((document.getElementById('setf-advertise_host') || {}).value || '').trim();
-  // bind_host 는 "0.0.0.0" 또는 "[127.0.0.1, 0.0.0.0]" 형태 — 구분자 정규화 후 토큰 일치
-  const bhNorm = ' ' + bh.split('[').join(' ').split(']').join(' ').split(',').join(' ') + ' ';
-  const hasAny = bhNorm.indexOf(' 0.0.0.0 ') >= 0;
-  warn.style.display = (hasAny && !ah) ? '' : 'none';
-}
-function setReadForm() {
-  // 현재 폼 값 수집 → {key: value}
-  const cur = {};
-  for (const s of setSchema) {
-    const el = document.getElementById('setf-' + s.key);
-    if (!el) continue;
-    if (s.widget === 'toggle') cur[s.key] = el.classList.contains('on');
-    else if (s.widget === 'number') cur[s.key] = parseInt(el.value, 10) || 0;
-    else if (s.widget === 'select') {
-      if (el.value === '__custom__') { const c = document.getElementById('setf-' + s.key + '-c'); cur[s.key] = c ? c.value.trim() : ''; }
-      else cur[s.key] = el.value;
-    } else cur[s.key] = el.value.trim();
-  }
-  return cur;
-}
-function setApplyLangButtons() {
-  document.querySelectorAll('#set-lang button').forEach(b => b.classList.toggle('active', b.dataset.lang === setLang));
-}
-async function openSettings() {
-  try {
-    const r = await fetch('/api/settings?lang=' + encodeURIComponent(setLang));
-    const j = await r.json();
-    if (!r.ok) throw new Error(j.error || ('HTTP ' + r.status));
-    setSchema = j.schema; setInitial = j.values; setValues = Object.assign({}, j.values);
-    setDefaults = j.defaults || {}; setMtime = j.mtime;
-    setApplyLangButtons();
-    setRenderForm();
-    setModal.hidden = false;
-  } catch (e) { toast(t('settings.loadFail', {err: e.message}), 'err'); }
-}
-// KO/EN 뷰 토글 — 저장값 미변경. 현재 편집값 보존한 채 언어별 comment 재-fetch + 정적 chrome 재번역.
-async function switchLang(l) {
-  if (l === setLang || (l !== 'ko' && l !== 'en')) return;
-  const cur = setModal.hidden ? {} : setReadForm();
-  setLang = l; setApplyLangButtons();
-  setModal.querySelectorAll('[data-i18n]').forEach(el => { const k = el.getAttribute('data-i18n'); const v = ttf(k); if (v != null) el.textContent = v; });
-  try {
-    const r = await fetch('/api/settings?lang=' + encodeURIComponent(l));
-    const j = await r.json();
-    if (r.ok) { setSchema = j.schema; setDefaults = j.defaults || setDefaults; setValues = Object.assign({}, j.values, cur); setRenderForm(); }
-  } catch (e) { /* 폼 재-fetch 실패 시 정적 chrome 번역만 반영 */ }
-}
-function closeSettings() { setModal.hidden = true; }
-async function saveSettings() {
-  const cur = setReadForm();
-  const diff = {};
-  for (const k in cur) if (JSON.stringify(cur[k]) !== JSON.stringify(setInitial[k])) diff[k] = cur[k];
-  if (Object.keys(diff).length === 0) { toast(t('settings.noChange'), 'ok'); closeSettings(); return; }
-  try {
-    const r = await fetch('/api/settings', {method: 'POST', headers: {'Content-Type': 'application/json'},
-      body: JSON.stringify({values: diff, mtime: setMtime})});
-    const j = await r.json();
-    if (!r.ok) throw new Error(j.error || ('HTTP ' + r.status));
-    toast(t('settings.saved'), 'ok');
-    if (j.restart_required && j.restart_required.length)
-      toast(t('settings.restartNeeded', {keys: j.restart_required.join(', ')}), 'err');
-    closeSettings();
-  } catch (e) { toast(t('settings.saveFail', {err: e.message}), 'err'); }
-}
-// Issue168: 배지 hover → 즉시 풍선 도움말 (배지 위쪽, modal-body overflow 비절단)
-const setTip = document.getElementById('set-tip');
-function setTipShow(badge) {
-  const tip = badge.getAttribute('data-tip'); if (!tip) return;
-  setTip.textContent = tip; setTip.hidden = false;
-  const br = badge.getBoundingClientRect();
-  const tw = setTip.offsetWidth, th = setTip.offsetHeight, gap = 9;
-  let left = br.left + br.width/2 - tw/2;
-  left = Math.max(8, Math.min(left, window.innerWidth - tw - 8));
-  let top = br.top - th - gap;            // 기본: 배지 위쪽
-  if (top < 8) top = br.bottom + gap;     // 위 공간 부족 시에만 아래로
-  setTip.style.left = left + 'px';
-  setTip.style.top = top + 'px';
-  setTip.style.setProperty('--tip-arrow', (br.left + br.width/2 - left) + 'px');
-}
-function setTipHide() { setTip.hidden = true; }
-setModal.addEventListener('mouseover', e => { const b = e.target.closest('.set-badge, .set-desc'); if (b) setTipShow(b); });
-setModal.addEventListener('mouseout', e => { if (e.target.closest('.set-badge, .set-desc')) setTipHide(); });
-// Issue281: 활성 세션 카드의 🆚/모델 배지 툴팁 — .card{overflow:hidden}에 안 잘리게 body 직속 #live-tip 사용
-const liveTip = document.getElementById('live-tip');
-function liveTipShow(badge) {
-  // Issue384: 세션 작업 메뉴가 열려 있는 동안은 툴팁을 띄우지 않는다. 5초 reload 가 행을 다시 그리면
-  //   커서 아래 요소가 교체돼 mouseover 가 재발화하고, sidMenuOpen 이 꺼 둔 툴팁이 메뉴 위로 되살아난다(실측).
-  if (!sidMenu.hidden) return;
-  const tip = badge.getAttribute('data-tip'); if (!tip) return;
-  liveTip.textContent = tip;
-  // Issue369: data-tip-sid 가 있으면 세션 ID 를 둘째 줄에 붙인다(모노스페이스·디밍).
-  //   textContent + DOM 조립만 사용 — innerHTML 금지(topic 은 임의 문자열이다).
-  const sid = badge.getAttribute('data-tip-sid');
-  if (sid) { const el = document.createElement('span'); el.className = 'tip-sid'; el.textContent = sid; liveTip.appendChild(el); }
-  liveTip.hidden = false;
-  const br = badge.getBoundingClientRect();
-  const tw = liveTip.offsetWidth, th = liveTip.offsetHeight, gap = 7;
-  let left = br.left + br.width/2 - tw/2;
-  left = Math.max(8, Math.min(left, window.innerWidth - tw - 8));
-  let top = br.top - th - gap;            // 기본: 배지 위쪽
-  if (top < 8) top = br.bottom + gap;     // 위 공간 부족 시에만 아래로
-  liveTip.style.left = left + 'px';
-  liveTip.style.top = top + 'px';
-}
-function liveTipHide() { liveTip.hidden = true; }
-// Issue369: .live-item 편입 — 행 네이티브 title 이 남아 있으면 버튼 위에서도 커서 옆에 떠 가림이 재발한다
-// Issue384: .copy-sid 는 목록에서 뺐다 — 그 버튼은 이제 툴팁이 아니라 hover 메뉴를 띄운다(둘은 같은 자리를 다툰다)
-const LIVE_TIP_SEL = '.live-origin[data-tip], .live-model[data-tip], .live-badge[data-tip], '
-  + '.card-close[data-tip], .approve-btn[data-tip], .live-item[data-tip]';
-document.addEventListener('mouseover', e => { const b = e.target.closest(LIVE_TIP_SEL); if (b) liveTipShow(b); });
-document.addEventListener('mouseout', e => { if (e.target.closest(LIVE_TIP_SEL)) liveTipHide(); });
-document.getElementById('btn-settings').addEventListener('click', openSettings);
-document.getElementById('set-lang').addEventListener('click', e => {
-  const b = e.target.closest('button[data-lang]'); if (b) switchLang(b.dataset.lang);
-});
-document.getElementById('set-close').addEventListener('click', () => { setTipHide(); closeSettings(); });
-document.getElementById('set-cancel').addEventListener('click', closeSettings);
-document.getElementById('set-save').addEventListener('click', saveSettings);
-setModal.addEventListener('click', e => { if (e.target === setModal) closeSettings(); });
-document.addEventListener('keydown', e => { if (e.key === 'Escape' && !setModal.hidden) closeSettings(); });
-document.getElementById('set-tabs').addEventListener('click', e => {
-  const t = e.target.closest('.set-tab'); if (!t) return;
-  setModal.querySelectorAll('.set-tab').forEach(x => x.classList.toggle('active', x === t));
-  setModal.querySelectorAll('.set-pane').forEach(p => p.classList.toggle('active', p.dataset.pane === t.dataset.tab));
-});
-document.getElementById('set-open-file').addEventListener('click', async () => {
-  try {
-    const r = await fetch('/open-settings-yml', {method: 'POST'});
-    const j = await r.json();
-    if (!r.ok) throw new Error(j.error || ('HTTP ' + r.status));
-    toast(t('settings.fileOpened'), 'ok');
-    closeSettings();
-  } catch (e) { toast('❌ ' + e.message, 'err'); }
-});
-
-// Issue115: dashboard 데이터 파일 자동 리프레쉬 폴링
-(async () => {
-  let lastMtimes = {};
-  const params = new URLSearchParams(window.location.search);
-  const cwd = params.get('cwd') || '';
-  if (!cwd) return; // dashboard 진입 시 cwd가 필요함
-
-  setInterval(async () => {
-    try {
-      const r = await fetch(`/api/file-stat?cwd=${encodeURIComponent(cwd)}`);
-      if (!r.ok) return;
-      const data = await r.json();
-      let changed = false;
-
-      for (const [fname, fstat] of Object.entries(data.files || {})) {
-        if (lastMtimes[fname] !== undefined && lastMtimes[fname] !== fstat.mtime_ts) {
-          changed = true;
-          break;
-        }
-        lastMtimes[fname] = fstat.mtime_ts;
-      }
-
-      if (changed) {
-        location.reload();
-      }
-    } catch (e) {
-      // 폴링 실패 무시
-    }
-  }, 5000);
-})();
-
-// Issue160: 섹션 접기/펼치기 — 활성 세션/dashboard/hub 문서 3개 섹션을 헤더만 남기고 접음.
-// 상태는 localStorage 영속. reload() 재렌더는 grid innerHTML 만 교체하므로
-// <section> 의 sec-collapsed 클래스는 유지됨 (Issue104 expandedCards 와 동일 원리).
-const SEC_COLLAPSE_KEY = 'hubSecCollapsed';
-function secCollapseState() {
-  try { return JSON.parse(localStorage.getItem(SEC_COLLAPSE_KEY) || '{}'); } catch (e) { return {}; }
-}
-function applySecCollapse() {
-  const st = secCollapseState();
-  document.querySelectorAll('.sec-toggle').forEach(btn => {
-    const sec = document.getElementById(btn.dataset.sec);
-    if (!sec) return;
-    const on = !!st[btn.dataset.sec];
-    sec.classList.toggle('sec-collapsed', on);
-    btn.textContent = on ? '▸' : '▾';
-    btn.title = on ? t('common.expandSection') : t('common.collapseSection');
-  });
-}
-document.querySelectorAll('.sec-toggle').forEach(btn => {
-  btn.addEventListener('click', e => {
-    e.stopPropagation();
-    const st = secCollapseState();
-    st[btn.dataset.sec] = !st[btn.dataset.sec];
-    try { localStorage.setItem(SEC_COLLAPSE_KEY, JSON.stringify(st)); } catch (e2) {}
-    applySecCollapse();
-  });
-});
-applySecCollapse();
-
-reload();
-setInterval(reload, 5000);
-</script>
-</body>
-</html>
-"""
-
-
-# Issue17 Phase 1: SPA shell — Mode A (response) 컴포넌트만. Mode B/C는 Phase 2~3 확장
-SESSION_SHELL_HTML = """<!doctype html>
-<html lang="ko">
-<head>
-<meta charset="utf-8">
-<link rel="icon" href="/fpm-icon.png">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>{TITLE}</title>
-<style>
-/* Issue28: 흰색 배경 고정. @media prefers-color-scheme dark override 제거 (다중 탭 일관성). */
-:root { --fg:#111; --bg:#fff; --muted:#666; --border:#ddd; --code-bg:#f5f5f5; --card:#fafafa; --accent:#2a8; --danger:#c33; }
-* { box-sizing: border-box; }
-body { font-family: -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", "Noto Sans KR", sans-serif;
-  background: var(--bg); color: var(--fg); margin: 0; padding: 0; line-height: 1.7; }
-/* Issue28: peacock.color (파스텔) → 어두운 글자 기본. 진한 헤더가 필요한 프로젝트는 Projects.md 컬러 조정으로 처리 */
-header.sess { background: {COLOR}; color: #1a1a1a; padding: 0.8rem 1.5rem; display: flex; justify-content: space-between; align-items: center; }
-header.sess h1 { margin: 0; font-size: 1rem; }
-header.sess h1 code { color: var(--fg); background: rgba(255,255,255,0.92); padding: 0.05rem 0.35rem; border-radius: 3px; }
-header.sess .meta { font-size: 0.8em; opacity: 0.9; }
-/* Issue280: 세션 GC 버튼 (헤더+푸터 공용) */
-.gc-btn { background: #c33; color: #fff; border: 1px solid #a22; border-radius: 6px; padding: 0.25rem 0.7rem; cursor: pointer; font-size: 0.85rem; white-space: nowrap; }
-.gc-btn:hover { background: #a22; }
-.gc-btn:disabled { opacity: 0.5; cursor: not-allowed; }
-header.sess .hdr-right { display: flex; align-items: center; gap: 0.6rem; }
-footer.sess-foot { padding: 0.8rem 1.5rem 1.4rem; display: flex; justify-content: flex-end; }
-.status { padding: 0.3rem 1.5rem; font-size: 0.8em; color: var(--muted); border-bottom: 1px solid var(--border); }
-.status.connected { color: var(--accent); }
-.status.polling { color: #d80; }
-.status.error { color: var(--danger); }
-main#content { padding: 1.5rem; max-width: 980px; margin: 0 auto; }
-main#content pre { background: var(--code-bg); padding: 1rem; border-radius: 4px; overflow-x: auto; }
-main#content code { background: var(--code-bg); padding: 0.1rem 0.3rem; border-radius: 3px; }
-main#content table { border-collapse: collapse; width: 100%; }
-main#content th, main#content td { border: 1px solid var(--border); padding: 0.4rem 0.6rem; }
-main#content th { background: var(--code-bg); }
-/* prj3#Issue737: 종료 세션 배너 */
-.session-ended-banner { background: #fdecea; color: #7a1f1a; border: 1px solid #e8a9a3; border-radius: 8px; padding: 0.7rem 1rem; margin: 0 0 1rem; font-size: 0.92rem; }
-/* Issue219: 터미널 세션 JSONL transcript */
-.transcript .ts-note { color: var(--muted); font-size: 0.85rem; font-style: italic; margin: 0 0 1rem; }
-.ts-turn { margin: 0 0 1rem; padding: 0.6rem 0.9rem; border-radius: 8px; border: 1px solid var(--border); }
-.ts-turn.ts-user { background: rgba(120,120,180,0.08); }
-.ts-turn.ts-asst { background: rgba(120,180,120,0.06); }
-.ts-role { font-weight: 600; font-size: 0.85rem; margin-bottom: 0.4rem; opacity: 0.8; }
-.ts-text { white-space: pre-wrap; word-break: break-word; background: transparent !important; padding: 0 !important; margin: 0.3rem 0; font-family: inherit; }
-.ts-think { margin: 0.3rem 0; font-size: 0.85rem; color: var(--muted); }
-.ts-think summary { cursor: pointer; }
-.ts-think pre { white-space: pre-wrap; word-break: break-word; }
-.ts-tool { font-family: ui-monospace, monospace; font-size: 0.82rem; color: var(--muted); margin: 0.15rem 0; }
-/* Issue18 Phase 2: form */
-.q-card { background: var(--card); border: 1px solid var(--border); border-radius: 8px; padding: 1rem 1.2rem; margin-bottom: 1rem; }
-.q-card .q-head { display: flex; align-items: center; gap: 0.5rem; margin-bottom: 0.6rem; }
-.q-card .q-header { font-size: 0.75em; padding: 0.15rem 0.5rem; border-radius: 12px; background: var(--code-bg); color: var(--muted); }
-.q-card .q-title { font-weight: 600; font-size: 1rem; }
-.q-opt { display: flex; align-items: flex-start; gap: 0.6rem; padding: 0.6rem 0.7rem; border: 1px solid var(--border); border-radius: 6px; margin-bottom: 0.4rem; cursor: pointer; transition: background 0.1s; }
-.q-opt:hover { background: var(--code-bg); }
-.q-opt input { margin-top: 0.25rem; transform: scale(1.2); cursor: pointer; }
-.q-opt-body .q-opt-label { font-weight: 500; }
-.q-opt-body .q-opt-desc { font-size: 0.85em; color: var(--muted); margin-top: 0.15rem; }
-.form-actions { display: flex; gap: 0.6rem; align-items: center; margin-top: 1rem; }
-.btn-submit { background: var(--accent); color: white; border: none; padding: 0.6rem 1.4rem; border-radius: 6px; font-size: 0.95rem; cursor: pointer; }
-.btn-submit:hover { filter: brightness(1.1); }
-.btn-submit:disabled { background: var(--muted); cursor: not-allowed; }
-.form-msg { font-size: 0.85em; color: var(--muted); }
-.form-msg.ok { color: var(--accent); }
-.form-msg.err { color: var(--danger); }
-/* Issue26: answer paste-back placeholder */
-.answer-placeholder { border: 1px solid var(--border); border-radius: 8px; padding: 1rem 1.2rem; background: var(--card); }
-.answer-placeholder p { margin: 0.3rem 0; }
-.answer-actions { display: flex; gap: 0.6rem; align-items: center; margin: 0.7rem 0; }
-.copy-btn { background: var(--accent); color: white; border: none; padding: 0.45rem 0.9rem; border-radius: 5px; font-size: 0.9rem; cursor: pointer; }
-.copy-btn:hover { filter: brightness(1.1); }
-.copy-btn:disabled { background: var(--muted); cursor: not-allowed; }
-.copy-msg { font-size: 0.85em; color: var(--muted); }
-.copy-msg.ok { color: var(--accent); }
-.copy-msg.err { color: var(--danger); }
-.answer-json { background: var(--code-bg); padding: 0.7rem 1rem; border-radius: 6px; font-size: 0.85em; max-height: 320px; overflow: auto; white-space: pre-wrap; word-break: break-all; }
-/* Issue: field type 확장 (text/textarea/number/slider/date) */
-.q-field { display: flex; flex-direction: column; gap: 0.35rem; }
-.q-field input[type=text], .q-field input[type=number], .q-field input[type=date], .q-field textarea {
-  width: 100%; padding: 0.55rem 0.7rem; border: 1px solid var(--border); border-radius: 6px;
-  background: var(--bg); color: var(--fg); font-size: 0.95rem; font-family: inherit;
-}
-.q-field textarea { min-height: 5rem; resize: vertical; }
-.q-field input[type=range] { width: 100%; }
-.q-field .q-slider-row { display: flex; align-items: center; gap: 0.7rem; }
-.q-field .q-slider-val { min-width: 3rem; text-align: right; font-variant-numeric: tabular-nums; color: var(--accent); font-weight: 600; }
-.q-field .q-hint { font-size: 0.8em; color: var(--muted); }
-.q-required-mark { color: var(--danger); margin-left: 0.2rem; }
-/* Issue19 Phase 3: dashboard widgets */
-.dash-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 1rem; grid-auto-flow: row dense; align-items: start; }
-/* Issue77 (글로벌 .claude#Issue91 짝): width:full 위젯 — 그리드 전폭 1컬럼 행 점유 */
-.dash-grid > .w-full { grid-column: 1 / -1; }
-.widget { background: var(--card); border: 1px solid var(--border); border-radius: 8px; padding: 1rem 1.2rem; }
-.widget .w-title { font-weight: 600; font-size: 0.95rem; margin-bottom: 0.6rem; }
-.widget.progress .bar { background: var(--border); height: 8px; border-radius: 4px; overflow: hidden; margin: 0.4rem 0; }
-.widget.progress .bar-fill { background: var(--accent); height: 100%; transition: width 0.3s; }
-.widget.progress .pct { font-size: 0.85em; color: var(--muted); }
-.widget.table table { border-collapse: collapse; width: 100%; font-size: 0.9em; }
-.widget.table th, .widget.table td { border: 1px solid var(--border); padding: 0.35rem 0.55rem; text-align: left; }
-.widget.table th { background: var(--code-bg); }
-.widget.checklist ul { list-style: none; padding: 0; margin: 0; }
-.widget.checklist li { padding: 0.25rem 0; }
-.widget.checklist li.done { color: var(--muted); text-decoration: line-through; }
-.widget.text pre { background: var(--code-bg); padding: 0.6rem; border-radius: 4px; overflow-x: auto; margin: 0; }
-.widget.unknown { color: var(--danger); font-style: italic; }
-/* Issue24 Phase 1: chart/log/diff/timer/badge widgets */
-.widget.chart svg { width: 100%; height: 60px; display: block; }
-.widget.chart .chart-bar { fill: var(--accent); }
-.widget.chart .chart-line { fill: none; stroke: var(--accent); stroke-width: 2; }
-.widget.chart .chart-dot { fill: var(--accent); }
-.widget.chart .chart-label { font-size: 0.85em; color: var(--muted); margin-top: 0.3rem; }
-.widget.log .log-box { background: var(--code-bg); padding: 0.5rem; border-radius: 4px; font-family: monospace; font-size: 0.85em; max-height: 200px; overflow-y: auto; white-space: pre-wrap; }
-.widget.log .log-line { padding: 0.1rem 0; border-bottom: 1px solid var(--border); }
-.widget.log .log-line:last-child { border-bottom: none; }
-.widget.diff .diff-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 0.6rem; }
-.widget.diff .diff-col { background: var(--code-bg); padding: 0.5rem; border-radius: 4px; font-family: monospace; font-size: 0.85em; white-space: pre-wrap; overflow-x: auto; }
-.widget.diff .diff-col.before { border-left: 3px solid #c33; }
-.widget.diff .diff-col.after { border-left: 3px solid #2a2; }
-.widget.diff .diff-label { font-size: 0.75em; color: var(--muted); margin-bottom: 0.3rem; }
-.widget.timer .timer-value { font-size: 1.8em; font-weight: 600; font-variant-numeric: tabular-nums; color: var(--accent); }
-.widget.timer .timer-mode { font-size: 0.8em; color: var(--muted); }
-.widget.badge { display: flex; align-items: center; gap: 0.6rem; }
-.widget.badge .badge-dot { width: 14px; height: 14px; border-radius: 50%; flex-shrink: 0; background: var(--muted); }
-.widget.badge .badge-icon { width: 18px; height: 18px; border-radius: 50%; flex-shrink: 0; }  /* prj3#Issue438: icon 필드 렌더 */
-.widget.badge .badge-label { font-weight: 500; }
-.widget.badge.ok .badge-dot { background: #2a2; }
-.widget.badge.warn .badge-dot { background: #d80; }
-.widget.badge.err .badge-dot { background: #c33; }
-.widget.badge.info .badge-dot { background: #29c; }
-/* Issue24 Phase 3: actionable widget wrapper */
-.widget-actionable { cursor: pointer; position: relative; transition: transform 0.1s, box-shadow 0.1s; }
-.widget-actionable:hover { transform: translateY(-2px); box-shadow: 0 4px 8px rgba(0,0,0,0.2); }
-.widget-actionable:hover::after { content: '↗'; position: absolute; top: 0.4rem; right: 0.6rem; color: var(--accent); font-size: 0.9em; opacity: 0.7; }
-.widget-actionable.action-ok > .widget { outline: 2px solid #2a2; }
-.widget-actionable.action-err > .widget { outline: 2px solid #c33; }
-/* Issue50: dashboard 종료 컨트롤 버튼 */
-.dash-controls { display: flex; gap: 0.6rem; margin: 0.5rem 0 1rem; flex-wrap: wrap; }
-.dash-ctrl { padding: 0.4rem 0.8rem; border-radius: 4px; cursor: pointer; font-size: 0.85em; border: 1px solid; }
-.dash-ctrl.stop { background: #c33; color: white; border-color: #c33; }
-.dash-ctrl.stop:hover { background: #a22; }
-.dash-ctrl.kill { background: #555; color: white; border-color: #555; }
-.dash-ctrl.kill:hover { background: #333; }
-.dash-ctrl.refresh { background: #2a6; color: white; border-color: #2a6; }
-.dash-ctrl.refresh:hover { background: #185; }
-.dash-ctrl:disabled { opacity: 0.5; cursor: not-allowed; }
-/* Issue63: dashboard status 배지 + 메타 칩 — runner 생존 가시화 */
-.dash-head { display: flex; align-items: center; gap: 0.8rem; flex-wrap: wrap; margin: 0 0 0.5rem; }
-.dash-head h2 { margin: 0; }
-.dash-status { font-size: 0.82em; font-weight: 600; padding: 0.25rem 0.75rem; border-radius: 999px; border: 1px solid; white-space: nowrap; }
-.dash-status.st-running { background: rgba(42,138,42,0.13); color: #2a8a2a; border-color: #2a8a2a; }
-.dash-status.st-stopped { background: rgba(204,51,51,0.13); color: #cc3333; border-color: #cc3333; }
-.dash-status.st-done    { background: rgba(41,108,221,0.13); color: #296cdd; border-color: #296cdd; }
-.dash-status.st-unknown { background: var(--code-bg); color: var(--muted); border-color: var(--border); }
-.dash-status .st-deadnote { margin-left: 0.45rem; font-weight: 700; }
-.dash-meta { display: flex; gap: 0.4rem; flex-wrap: wrap; margin: 0 0 0.95rem; }
-.dash-meta .chip { font-size: 0.74em; color: var(--muted); background: var(--code-bg); border: 1px solid var(--border); border-radius: 4px; padding: 0.16rem 0.5rem; font-family: monospace; }
-</style>
-</head>
-<body>
-<header class="sess"><h1>📁 {NAME} — session <code>{SID}</code></h1><span class="hdr-right"><span class="meta">mode <span id="mode-tag">?</span></span><button class="gc-btn" data-gc title="세션 GC — 세션·터미널 pane 강제 종료">🗑 세션 GC</button></span></header>
-<div class="status" id="status">초기 로드 중...</div>
-<main id="content"><em>대기 중...</em></main>
-<footer class="sess-foot"><button class="gc-btn" data-gc title="세션 GC — 세션·터미널 pane 강제 종료">🗑 세션 GC</button></footer>
-<script>
-const CWD_HASH = "{CWD_HASH}";
-const SID = "{SID}";
-const TOKEN = "{TOKEN}";
-const CWD_Q = "{CWD_Q}";
-const NAME_LABEL = (document.querySelector('header.sess h1') || {}).textContent || 'session';
-// Issue29 Phase 6: PREVIEW mode (ephemeral, no SSE, no broadcast)
-const PREVIEW = "{PREVIEW}" === "1";
-// Issue28 fix: string concat (Python .replace 가 ${CWD_HASH} 의 {CWD_HASH} 도 치환하여 $ea6aeb24 되는 버그 회피)
-const ROOT_PREFIX = PREVIEW ? '/preview/' : '/s/';
-const DATA_URL = ROOT_PREFIX + CWD_HASH + '/' + SID + '/data?token=' + encodeURIComponent(TOKEN);
-const ANSWER_URL = '/s/' + CWD_HASH + '/' + SID + '/answer?token=' + encodeURIComponent(TOKEN);
-const ACTION_URL = '/s/' + CWD_HASH + '/' + SID + '/action?token=' + encodeURIComponent(TOKEN);
-const SSE_URL = '/events?cwd=' + CWD_Q + '&token=' + encodeURIComponent(TOKEN) + '&sid=' + encodeURIComponent(SID);
-const statusEl = document.getElementById('status');
-const contentEl = document.getElementById('content');
-const modeEl = document.getElementById('mode-tag');
-
-function esc(s) {
-  return String(s == null ? '' : s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-}
-
-function parseJSON(s) {
-  if (typeof s !== 'string') return s;
-  try { return JSON.parse(s); } catch (e) { return null; }
-}
-
-""" + FORM_JS + WIDGET_JS + DASHBOARD_JS + r"""
-
-let lastSig = null;
-// ___pm Issue82: reload() 가 status 를 갱신할 때 SSE 연결 상태를 존중.
-// 종전엔 reload() 성공 시 무조건 'status connected' 로 덮어써, polling fallback 이
-// 3초마다 reload() 를 돌리면 SSE 끊김 배지(🟡/🔴)가 즉시 사라졌다.
-let connState = 'sse';  // 'sse' | 'polling' | 'error' — setStatus() 가 동기 갱신
-// prj3#Issue737: /data 가 ended=true 를 내면(종료 세션 transcript 폴백) 상태줄을 고정한다 —
-//   SSE 배지·갱신 시각이 «세션 종료됨» 을 덮어쓰면 사용자는 다시 응답을 기다리게 된다.
-let sessionEnded = false;
-let sessionEndedAt = '';
-function showRefreshed(prefix) {
-  const t = new Date().toLocaleTimeString();
-  if (sessionEnded) {
-    statusEl.textContent = '☠️ 세션 종료됨 · transcript 보기' + (sessionEndedAt ? ' · 마지막 기록 ' + sessionEndedAt : '');
-    statusEl.className = 'status error';
-    return;
-  }
-  if (connState === 'polling') {
-    statusEl.textContent = '🟡 SSE 끊김 · polling · ' + prefix + ' ' + t;
-    statusEl.className = 'status polling';
-  } else if (connState === 'error') {
-    statusEl.textContent = '🔴 SSE 끊김 · ' + prefix + ' ' + t;
-    statusEl.className = 'status error';
-  } else {
-    statusEl.textContent = '🟢 ' + prefix + ' ' + t;
-    statusEl.className = 'status connected';
-  }
-}
-async function reload(force) {
-  try {
-    const r = await fetch(DATA_URL + '&_=' + Date.now(), {cache: 'no-store'});
-    if (!r.ok) throw new Error('HTTP ' + r.status);
-    const d = await r.json();
-    const sig = (d.mode || '?') + '|' + (d.content || '');
-    if (!force && sig === lastSig) {
-      showRefreshed('확인');
-      return;
-    }
-    lastSig = sig;
-    // prj3#Issue737: 종료 세션(transcript 폴백) — 상태 문구를 고정하고 GC 를 끈다
-    sessionEnded = !!d.ended;
-    if (sessionEnded && d.ended_at) sessionEndedAt = new Date(d.ended_at * 1000).toLocaleString();
-    // Issue280: GC 대상 정보(live_pid/gc_meta) 없는 구세션은 버튼 비활성
-    if (typeof d.can_gc !== 'undefined') setGcEnabled(!!d.can_gc);
-    modeEl.textContent = d.mode || '?';
-    if (d.mode === 'A') {
-      contentEl.innerHTML = d.content || '<em>(빈 응답)</em>';
-    } else if (d.mode === 'B') {
-      contentEl.innerHTML = renderForm(d.content);
-      const btn = document.getElementById('qa-submit');
-      if (btn) btn.addEventListener('click', submitForm);
-    } else if (d.mode === 'C') {
-      contentEl.innerHTML = renderDashboard(d.content);
-      // Issue29 Phase 6: progress 임계치 알림 (hysteresis)
-      try { maybeNotifyProgress(parseJSON(d.content)); } catch (e) {}
-      // 디스크 전용 대시보드(runner 가 파일만 갱신, sessions 미push)는 SSE reload 이벤트가
-      // 발생하지 않아 SSE 정상 시 동결된다. dash interval 주기로 /data 를 자체 폴링해 라이브 유지.
-      try { ensureDashPoll((parseJSON(d.content) || {}).interval); } catch (e) {}
-    } else {
-      contentEl.innerHTML = `<em>unknown mode: ${esc(d.mode)}</em>`;
-    }
-    showRefreshed('갱신');
-  } catch (e) {
-    statusEl.textContent = '❌ ' + e.message;
-    statusEl.className = 'status error';
-  }
-}
-
-reload();
-// Issue24 Phase 4: SSE-only + es.onerror polling fallback (status 표시 🟢🟡🔴)
-let pollingId = null;
-// 디스크 전용 대시보드 전용 주기 폴링 — SSE 연결 여부와 무관하게 dash interval 마다
-// /data 재fetch. reload() 의 sig 디듑으로 변화 없으면 재렌더 생략(저비용).
-let dashPollId = null;
-function ensureDashPoll(sec) {
-  if (PREVIEW || dashPollId) return;
-  const ms = Math.max(5, Number(sec) || 10) * 1000;
-  dashPollId = setInterval(() => reload(), ms);
-}
-function setStatus(state, text) {
-  statusEl.classList.remove('connected', 'polling', 'error');
-  let icon = '🔴';
-  if (state === 'connected') { icon = '🟢'; statusEl.classList.add('connected'); connState = 'sse'; }
-  else if (state === 'polling') { icon = '🟡'; statusEl.classList.add('polling'); connState = 'polling'; }
-  else { icon = '🔴'; statusEl.classList.add('error'); connState = 'error'; }
-  statusEl.textContent = icon + ' ' + text;
-}
-function startPolling() {
-  if (pollingId) return;
-  setStatus('polling', 'SSE 끊김 — polling 3s fallback');
-  pollingId = setInterval(() => reload(), 3000);
-}
-function stopPolling() {
-  if (pollingId) { clearInterval(pollingId); pollingId = null; }
-}
-// Issue258: Page Visibility 게이팅 — 백그라운드 탭은 SSE 연결을 반납한다.
-//   Chrome HTTP/1.1 호스트당 6연결 상한 → hub 탭 여러 개면 SSE 포화 → 렌더러 크래시.
-//   hidden = 연결 close(반납), visible 복귀 = 재연결 + reload(백그라운드 누락분 수거).
-//   "여러 탭" 대부분은 hidden → 활성 SSE ≈ hub-shell(1)+가시 doc(≈1) → 상한 도달 불가.
-let es = null;
-function openSSE() {
-  if (PREVIEW || es) return;
-  try {
-    es = new EventSource(SSE_URL);
-    es.addEventListener('reload', () => reload(true));
-    es.addEventListener('session_update', () => reload(true));
-    // Issue280: 다른 탭/hub 에서 이 세션이 GC 되면 즉시 terminated 표시
-    es.addEventListener('session_terminated', ev => {
-      let m = '';
-      try { m = (JSON.parse(ev.data) || {}).method || ''; } catch (e) {}
-      markTerminated(m);
-    });
-    es.onopen = () => { setStatus('connected', 'SSE 연결됨'); stopPolling(); };
-    es.onerror = () => { setStatus('error', 'SSE error — reconnect 대기'); startPolling(); };
-  } catch (e) {
-    console.warn('SSE failed, polling only:', e);
-    startPolling();
-  }
-}
-function closeSSE() {
-  if (es) { try { es.close(); } catch (_) {} es = null; }
-}
-if (PREVIEW) {
-  setStatus('connected', 'PREVIEW (정적 · TTL ' + 60 + 's)');
-} else {
-  document.addEventListener('visibilitychange', () => {
-    if (document.visibilityState === 'hidden') { closeSSE(); stopPolling(); }
-    else { openSSE(); reload(true); }
-  });
-  // Issue258(재수정): iframe 재네비/탭 닫기로 이 doc 이 폐기되기 직전 SSE·polling 을 명시적
-  //   반납. 노드 swap 과 함께 detached document 누수를 확정 차단(렌더러 CHECK abort 방지).
-  window.addEventListener('pagehide', () => { closeSSE(); stopPolling(); });
-  if (document.visibilityState !== 'hidden') { openSSE(); }
-}
-// Issue29 Phase 6: Notification API — progress widget 임계치(50/80/100%) hysteresis 알림
-const NOTIFY_THRESHOLDS = [50, 80, 100];
-let progressNotified = {};  // widget_index -> highest threshold already notified
-if (!PREVIEW && typeof Notification !== 'undefined' && Notification.permission === 'default') {
-  try { Notification.requestPermission().catch(() => {}); } catch (e) {}
-}
-function maybeNotifyProgress(data) {
-  if (PREVIEW) return;
-  if (!data || !Array.isArray(data.widgets)) return;
-  if (typeof Notification === 'undefined' || Notification.permission !== 'granted') return;
-  data.widgets.forEach((w, i) => {
-    if (!w || w.type !== 'progress') return;
-    const v = typeof w.value === 'number' ? w.value : 0;
-    const key = String(i);
-    const lastTh = progressNotified[key] || 0;
-    for (const th of NOTIFY_THRESHOLDS) {
-      if (v >= th && lastTh < th) {
-        progressNotified[key] = th;
-        const title = (data.title || NAME_LABEL) + ' — ' + th + '%';
-        const body = (w.title || ('widget#' + i)) + ': ' + Math.round(v) + '%';
-        try { new Notification(title, {body: body, tag: CWD_HASH + ':' + SID + ':' + key + ':' + th}); }
-        catch (e) {}
-      }
-    }
-  });
-}
-// Issue24 Phase 1: timer 위젯 live tick
-function tickTimers() {
-  const now = Date.now() / 1000;
-  document.querySelectorAll('.widget.timer').forEach(el => {
-    const startTs = parseFloat(el.dataset.startTs) || 0;
-    const mode = el.dataset.mode || 'up';
-    const target = parseFloat(el.dataset.target) || 0;
-    let sec;
-    if (mode === 'down' && target) sec = Math.max(0, target - now);
-    else sec = now - startTs;
-    const h = Math.floor(sec / 3600);
-    const m = Math.floor((sec % 3600) / 60);
-    const s = Math.floor(sec % 60);
-    const valEl = el.querySelector('.timer-value');
-    if (valEl) valEl.textContent = (h > 0 ? h + ':' : '') + String(m).padStart(2, '0') + ':' + String(s).padStart(2, '0');
-  });
-}
-setInterval(tickTimers, 1000);
-// Issue280: 세션 GC 버튼 — action_type=terminate POST. GC 주목적(가비지 세션·pane 정리),
-//   memo 는 실전달 없이 서버 레코드(session-gc.jsonl·inbox)로만 저장(향후 분석용).
-let gcDone = false;
-function setGcEnabled(on) {
-  if (gcDone) return;
-  document.querySelectorAll('[data-gc]').forEach(b => {
-    b.disabled = !on;
-    b.title = on ? '세션 GC — 세션·터미널 pane 강제 종료'
-                 : 'GC 대상 정보 없음 (live_pid/gc_meta 미등록 구세션)';
-  });
-}
-function resetGcButtons() {
-  document.querySelectorAll('[data-gc]').forEach(b => { b.disabled = false; b.textContent = '🗑 세션 GC'; });
-}
-function markTerminated(method) {
-  gcDone = true;
-  document.querySelectorAll('[data-gc]').forEach(b => { b.disabled = true; b.textContent = '☠️ terminated'; });
-  setStatus('error', '☠️ 세션 종료됨' + (method ? ' (' + method + ')' : ''));
-  closeSSE(); stopPolling();
-}
-function gcSession() {
-  if (gcDone) return;
-  if (!window.confirm('이 세션과 터미널 pane 을 강제 종료(GC)할까요?\n' + NAME_LABEL)) return;
-  const memo = window.prompt('종료 메모 (선택 — 분석용 기록)', '') || '';
-  document.querySelectorAll('[data-gc]').forEach(b => { b.disabled = true; b.textContent = '⏳ GC 중...'; });
-  fetch(ACTION_URL, {
-    method: 'POST', headers: {'Content-Type': 'application/json'},
-    body: JSON.stringify({action_type: 'terminate', message: memo})
-  }).then(r => r.json().then(j => ({httpOk: r.ok, j})))
-    .then(({httpOk, j}) => {
-      if (httpOk && j.ok) { markTerminated(j.method); }
-      else { alert('GC 실패: ' + (j.error || JSON.stringify(j))); resetGcButtons(); }
-    })
-    .catch(e => { alert('GC 요청 실패: ' + e); resetGcButtons(); });
-}
-if (PREVIEW) {
-  document.querySelectorAll('[data-gc]').forEach(b => { b.style.display = 'none'; });
-} else {
-  document.querySelectorAll('[data-gc]').forEach(b => b.addEventListener('click', gcSession));
-}
-</script>
-</body>
-</html>
-"""
+# SESSION_SHELL_HTML → hub_page_shell.py (Issue696 U0-a — 상수 모듈로 이동, 아래 import 로 재노출)
 
 
 def cleanup(*_):
@@ -22572,6 +14543,7 @@ def main():
                 continue  # 호스트명 — resolve 필요, 백그라운드에서 처리
             _bind_ips.add(_h)
         ALLOWED_IPS.update(_bind_ips)
+        SELF_IPS.update(_bind_ips)  # Issue721
         # inline allow_list (IP/CIDR) — yml 파싱만, resolve 불요.
         _inline = _load_hub_setting().get("allow_list") or []
         _added_ips, _added_nets = [], []
@@ -22598,6 +14570,7 @@ def main():
         if _open_mode and not _allow_server_list:
             _self_ips = _resolve_self_ips()
             ALLOWED_IPS.update(_self_ips)
+            SELF_IPS.update(_self_ips)  # Issue721
             log(f"[allowlist] bind_host 전용 — bind={BIND_HOSTS}, allow_server_list=false → "
                 f"self 허용 {sorted(_self_ips)} (+루프백), 외부 source IP 전부 차단")
             sys.stderr.write(
@@ -22613,6 +14586,7 @@ def main():
             # 자기 자신은 항상 허용 — bind IP + 로컬 인터페이스 IP 자동 추가.
             _self_ips = _resolve_self_ips()
             ALLOWED_IPS.update(_self_ips)
+            SELF_IPS.update(_self_ips)  # Issue721
             log(f"[allowlist] self 자동 허용 — {sorted(_self_ips)}")
             log(f"[allowlist] 개방 모드 — bind={BIND_HOSTS}, 허용 IP {len(ALLOWED_IPS)}개: "
                 f"{sorted(ALLOWED_IPS)}, CIDR {len(ALLOWED_NETS)}개: "

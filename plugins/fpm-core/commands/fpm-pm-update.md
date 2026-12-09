@@ -43,8 +43,8 @@ skill: "pm" (action: update)
 | 3-1 | `.gitignore`            | 템플릿과 비교하여 누락 항목만 추가 (기존 항목 유지)                    |
 | 3-2 | `Issue.md`              | 섹션 구조만 비교. **기존 이슈 데이터는 절대 수정 불가**                |
 | 3-3 | `noteForHuman.md`       | 없으면 생성. 있으면 컨펌 후 업데이트                                   |
-| 3-4 | `PROMPTS.md`            | 없으면 생성. 있으면 컨펌 후 업데이트                                   |
-| 3-5 | `Harness.md`            | global layer를 최신 SCAR 목록과 비교하여 누락분 추가. 기존 내용 유지   |
+| 3-4 | (폐지)                  | PROMPTS.md 는 만들지도 갱신하지도 않는다 — noteForHuman.md 의 «자주쓰는 프롬프트 모음» 절로 통합 (2026-10-27) |
+| 3-5 | (폐지)                  | Harness.md 는 만들지도 갱신하지도 않는다 — 로컬 SCAR 는 noteForHuman.md 절 (prj3#Issue1208) |
 | 3-6 | `.vscode/settings.json` | peacock.color 등 기존 설정 유지. 누락 키만 추가                        |
 | 3-7 | `CLAUDE.md`             | 있으면 **스킵** (프로젝트 고유 문서이므로 자동 업데이트 안 함)         |
 
@@ -59,8 +59,8 @@ skill: "pm" (action: update)
 
 | #    | 항목                   | 동작                                                               |
 | :--- | :--------------------- | :----------------------------------------------------------------- |
-| 3-10 | 프로젝트 `Harness.md` | global SCAR 목록을 최신화 (동일 타입 프로젝트에서 수집)            |
-| 3-11 | `___pm/Harness.md`    | 해당 프로젝트 엔트리가 없으면 추가. 있으면 diff 후 컨펌            |
+| 3-10 | (폐지)                | 프로젝트 `Harness.md` 최신화 없음 — 글로벌 SCAR 설명은 글로벌 카탈로그가 소유 (prj3#Issue1208) |
+| 3-11 | (폐지)                | `___pm/Harness.md` 에 프로젝트 엔트리를 추가하지 않는다            |
 | 3-12 | `Projects.md` 검증    | 누락 컬럼이나 불일치 있으면 보고 (자동 수정은 컨펌 후)             |
 
 ## 4. 결과 리포트
@@ -106,7 +106,7 @@ Usage: /pm-update <프로젝트번호> [대상]
 
 # Opus 4.8 실행 제약
 
-공통 제약은 [`~/.claude/rules/opus-4-8-execution-rules.md`](../rules/opus-4-8-execution-rules.md) 참조.
+공통 제약은 [`~/.claude/rules/execution-rules.md`](../rules/execution-rules.md) 참조.
 
 요지:
 * 단계별 종료 조건을 명시, 무한 루프 금지

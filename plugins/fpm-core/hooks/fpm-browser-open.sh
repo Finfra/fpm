@@ -92,6 +92,23 @@ if [[ -z "$match" ]]; then
   match=$(printf '%s' "$url" | sed -E 's#^([a-z]+://[^/]+).*#\1#')
 fi
 
+# Issue758: Orca 세션이면 외부 브라우저 대신 그 프로젝트(worktree)의 Orca 브라우저 칸에 탭으로 연다.
+#   Issue762_4: 탭 계획·orca CLI 호출은 Orca 어댑터(hooks/lib/orca-adapter.sh `orca_open_doc`)로 옮겼다 — 동작 같음
+#     (같은 URL 탭 → tab switch · 브라우저 탭 있음 → tab create · 없음 → tab create --split right).
+#   진입 신호는 아직 ORCA_WORKTREE_ID 다 — 이 helper 는 세션 id 를 받지 않고, 판정기(host-detect.sh)는 tmux 안을
+#     terminal 로 본다(prj3#Issue1372_1). Orca 터미널 안 tmux 에서도 Orca 탭으로 열던 Issue758 동작을 지키려고
+#     판정기 호출로 바꾸지 않았다 — 판정 순서가 정해지면 host_cached 로 옮긴다(Issue762_4 결과 기록).
+#   orca·python3 부재나 명령 실패는 아래 종전 경로로 폴백(fail-open). 우회: FPM_OPEN_NO_ORCA=1(어댑터가 지킨다)
+#   /live-route 판정(Issue532) 뒤에 두어 라이브 뷰 skip 규칙을 그대로 따른다.
+if [[ -n "${ORCA_WORKTREE_ID:-}" && "${FPM_OPEN_NO_ORCA:-0}" != "1" ]]; then
+  _ad="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/lib/orca-adapter.sh"
+  if [[ -f "$_ad" ]] && . "$_ad" 2>/dev/null && orca_open_doc "$url"; then
+    _prev_front=""   # Orca 안에서 열었으므로 앱 포커스 복원 불필요
+    exit 0
+  fi
+  echo "fpm-browser-open: Orca 탭 열기 실패 — 외부 브라우저로 폴백 (Issue758${ORCA_ADAPTER_REASON:+ · $ORCA_ADAPTER_REASON})" >&2
+fi
+
 # Issue272: AppleScript 전면 복구 (prj3#Issue166 오판 정정 — Issue258 3차 분석).
 #   Issue166 은 크래시(AX MIG EXC_BREAKPOINT)를 AppleScript 구동 탓으로 보고 제거했으나,
 #   제거(6-26, 3919e84) 이후에도 크래시 재발(7-11 덤프) — 진짜 원인 = 외부 AX 클라이언트

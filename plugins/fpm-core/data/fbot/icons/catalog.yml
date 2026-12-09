@@ -1,5 +1,7 @@
 # fbot 아이콘 카탈로그 — 사람 편집 가능.
-# 형식: {role}: shape=<도형> base=<#hex> label=<한글> tags=<t1|t2> [origin=<출처>] [origin_seen=<epoch>] [kind=tool] [status=archived] [manager=true] [nonexec=true] [checker=true] [engine=<엔진>] [permission_mode=floor|bypass]
+# 형식: {role}: shape=<도형> base=<#hex> label=<한글> tags=<t1|t2> [origin=<출처>] [origin_seen=<epoch>] [kind=tool] [status=archived] [manager=true] [nonexec=true] [checker=true] [engine=<엔진>] [permission_mode=floor|bypass] [tools=<a|b>]
+# tools (prj3#Issue1245): 인사 외부 엔진 배정 — 그 직능 배분의 출근 컨텍스트에 «먼저 맡길» codex·agy agent·skill 이름. 판정 단일 지점
+#   fbot-hr-gate.py outer_assignment · 기입은 fbot-scout.py set-tools(정의 없는 이름 거부). 배분·채용 판정에는 쓰지 않는다.
 # checker·engine·permission_mode (prj3#Issue859_1 — _doc_arch/fbot-org.md §선언 확장): checker=true = 검증 직능(검증선 checked_by 대상 ·
 #   향후 선택 판정 agent.checker 후보 — selection-arch.md). engine = 그 직능이 판정을 맡기는 모델, 열거값 claude|codex|agy 만
 #   ('|' 다값, 부재 = claude — origin 은 출처라 엔진 파생에 쓰지 않는다). permission_mode = 직능 권한 기본값(부재 = bypass,
@@ -16,25 +18,58 @@
 chief: shape=star base=#B8860B label=총괄핀봇 tags=보고|승인 manager=true nonexec=true origin=native
 hr: shape=shield base=#2E6E4E label=인사핀봇 tags=채용|게이트 manager=true origin=native
 lead: shape=hexagon base=#3A5FA0 label=팀장핀봇 tags=배분|모니터링 manager=true nonexec=true origin=native
-architect: shape=triangle base=#7A4FA0 label=설계핀봇 tags=설계|점검 origin=native
-planner: shape=grid base=#A0623A label=기획핀봇 tags=plan|task origin=native
-qa: shape=check base=#3A8A8A label=QA핀봇 tags=검증|판정 origin=native checker=true permission_mode=floor
-research: shape=magnifier base=#6E6E3A label=조사핀봇 tags=조사|선례 origin=native
+architect: shape=triangle base=#7A4FA0 label=설계핀봇 tags=설계|점검 origin=native tools=codex-arch-checker|codex-plan-checker agentdef=true
+planner: shape=grid base=#A0623A label=기획핀봇 tags=plan|task origin=native tools=codex-plan-checker agentdef=true
+qa: shape=check base=#3A8A8A label=QA핀봇 tags=검증|판정 origin=native checker=true permission_mode=floor agentdef=true tools=codex-test-auditor|codex-diff-reviewer|agy-visual-qa|agy-claude-worker
+research: shape=magnifier base=#6E6E3A label=조사핀봇 tags=조사|선례 origin=native agentdef=true tools=agy-file-processor|agy-scrapper|agy-image-describer|agy-claude-worker
 scout: shape=magnet base=#8A3A5F label=발굴핀봇 tags=직능|발굴 origin=native
-graphic: shape=frame base=#5F8A3A label=도해핀봇 tags=변환|개선 origin=agent:ig-maker|skill:ig-maker kind=tool origin_seen=3c4afda45666cbf2
-consult: shape=speech base=#3A6E8A label=자문핀봇 tags=선례|큐레이션 origin=agent:consultant-m origin_seen=d9c95c18540ebfe2
-crosscheck: shape=venn base=#A03A3A label=교차검증핀봇 tags=2차의견|외부LLM origin=skill:agy-diff-reviewer|skill:agy-file-processor|skill:agy-image-describer|skill:agy-scrapper kind=tool checker=true engine=agy permission_mode=floor origin_seen=ace1df49179a4181
-release: shape=tag base=#8A5A2B label=배포핀봇 tags=배포|릴리즈 origin=native
-advisor: shape=compass base=#3A3A8A label=외부자문핀봇 tags=외부검토|codex origin=skill:codex-arch-reviewer|agent:codex-diff-reviewer|agent:codex-arch-checker|agent:codex-plan-checker|agent:codex-test-auditor|agent:codex-completion-auditor|agent:agy-visual-qa checker=true engine=codex|agy permission_mode=floor origin_seen=fd1e920ece7f4252
-contractor: shape=wrench base=#5A3A2A label=외부컨설턴트핀봇 tags=외부작업|patch origin=skill:codex-worker|agent:codex-patcher|agent:codex-migrator engine=codex origin_seen=17bdd42ec8cc215d
-fileops: shape=broom base=#7A5A6E label=파일작업핀봇 tags=정리|삭제 origin=skill:claude-project-retension|skill:doc-work-archive|skill:proj-refactor origin_seen=34544484ffb9b8a3
-developer: shape=brackets base=#2A3A3A label=개발핀봇 tags=구현|fix origin=skill:dev-g|skill:tdd-workflow origin_seen=d1f96b3757d254bb
+graphic: shape=frame base=#5F8A3A label=도해핀봇 tags=변환|개선 origin=agent:ig-maker|skill:ig-maker kind=tool origin_seen=e0e1830723be366b
+consult: shape=speech base=#3A6E8A label=자문핀봇 tags=선례|큐레이션 origin=agent:consultant-m origin_seen=d4ce9cffde30f3f1
+crosscheck: shape=venn base=#A03A3A label=교차검증핀봇 tags=2차의견|외부LLM kind=tool checker=true engine=agy permission_mode=floor origin=skill:agy-diff-reviewer|skill:agy-file-processor|skill:agy-image-describer|skill:agy-scrapper|skill:agy-transcript-summary
+release: shape=tag base=#8A5A2B label=배포핀봇 tags=배포|릴리즈 origin=native tools=codex-completion-auditor|codex-diff-reviewer agentdef=true
+advisor: shape=compass base=#3A3A8A label=외부자문핀봇 tags=외부검토|codex origin=skill:codex-arch-reviewer|agent:codex-diff-reviewer|agent:codex-arch-checker|agent:codex-plan-checker|agent:codex-test-auditor|agent:codex-completion-auditor|agent:agy-visual-qa checker=true engine=codex|agy permission_mode=floor kind=tool origin_seen=5daedb929d9eaaf0
+contractor: shape=wrench base=#5A3A2A label=외부컨설턴트핀봇 tags=외부작업|patch engine=codex kind=tool origin=skill:codex-worker|agent:codex-patcher|agent:codex-migrator|agent:agy-patcher
+fileops: shape=broom base=#7A5A6E label=파일작업핀봇 tags=정리|삭제 origin=skill:claude-project-retension|skill:doc-work-archive|skill:proj-refactor origin_seen=400c9c70782b3487 tools=codex-migrator agentdef=true
+developer: shape=brackets base=#2A3A3A label=개발핀봇 tags=구현|fix origin=skill:dev-g|skill:tdd-workflow origin_seen=d4c96f58cbf7fcb9 agentdef=true tools=codex-patcher|codex-migrator|agy-file-processor|agy-claude-worker
 manual: shape=book base=#3D2B4F label=매뉴얼핀봇 tags=매뉴얼|개정 origin=native
-deck-review: shape=grid base=#8A5A3A label=덱검수핀봇 tags=검수|보완 home=42 origin=skill:ppt-check|skill:slide-compare|agent:agy-visual-qa|agent:slide-tuner|agent:m2slide2ppt origin_seen=2ad400dc6b0848c6
-ftyping-art: shape=tag base=#40795E label=아트·UI팀핀봇 tags=로컬agent|ftyping home=9t origin=agent:9t/team-art origin_seen=1d02570cc4f6486f origin_mode=delegate
-ftyping-audio: shape=speech base=#944E9C label=사운드팀핀봇 tags=로컬agent|ftyping home=9t origin=agent:9t/team-audio origin_seen=3dc274c5dac4c6f3 origin_mode=delegate
-ftyping-design: shape=wrench base=#6E3A9E label=기획팀핀봇 tags=로컬agent|ftyping home=9t origin=agent:9t/team-design origin_seen=a7d84d8cd09532d3 origin_mode=delegate
-ftyping-direction: shape=wrench base=#373056 label=디렉션팀핀봇 tags=로컬agent|ftyping home=9t origin=agent:9t/team-direction origin_seen=e339b185b0af5c25 origin_mode=delegate
-ftyping-narrative: shape=tag base=#3C6D79 label=시나리오팀핀봇 tags=로컬agent|ftyping home=9t origin=agent:9t/team-narrative origin_seen=eaa023125b0164cf origin_mode=delegate
-ftyping-publishing: shape=compass base=#6B8667 label=퍼블리싱팀핀봇 tags=로컬agent|ftyping home=9t origin=agent:9t/team-publishing origin_seen=d945ca074573507a origin_mode=delegate
-ftyping-ui: shape=wrench base=#794D70 label=UI팀핀봇 tags=로컬agent|ftyping home=9t origin=agent:9t/team-ui origin_seen=fae8f896e4c7cae2 origin_mode=delegate
+deck-review: shape=grid base=#8A5A3A label=덱검수핀봇 tags=검수|보완 home=42 origin=skill:ppt-check|skill:slide-compare|agent:agy-visual-qa|agent:slide-tuner|agent:m2slide2ppt tools=agy-visual-qa|agy-image-describer origin_seen=6cd2d99f34654d17
+ftyping-art: shape=tag base=#40795E label=아트·UI팀핀봇 tags=로컬agent|ftyping home=9t origin=agent:9t/team-art origin_mode=delegate origin_seen=cd455aeb8d89335a tools=agy-visual-qa|agy-image-describer
+ftyping-audio: shape=speech base=#944E9C label=사운드팀핀봇 tags=로컬agent|ftyping home=9t origin=agent:9t/team-audio origin_mode=delegate origin_seen=8d3b6bb1329d437a
+ftyping-design: shape=wrench base=#6E3A9E label=기획팀핀봇 tags=로컬agent|ftyping home=9t origin=agent:9t/team-design origin_mode=delegate origin_seen=df0c0ecc3a6653af
+ftyping-direction: shape=wrench base=#373056 label=디렉션팀핀봇 tags=로컬agent|ftyping home=9t origin=agent:9t/team-direction origin_mode=delegate origin_seen=ca368d83baaa9ac2
+ftyping-narrative: shape=tag base=#3C6D79 label=시나리오팀핀봇 tags=로컬agent|ftyping home=9t origin=agent:9t/team-narrative origin_mode=delegate origin_seen=5cd693a8f324b1bf
+ftyping-publishing: shape=compass base=#6B8667 label=퍼블리싱팀핀봇 tags=로컬agent|ftyping home=9t origin=agent:9t/team-publishing origin_mode=delegate origin_seen=35650135a97bf9b6
+ftyping-ui: shape=wrench base=#794D70 label=UI팀핀봇 tags=로컬agent|ftyping home=9t origin=agent:9t/team-ui origin_mode=delegate origin_seen=792399cf24a23f70 tools=agy-visual-qa|agy-image-describer
+nowage-agy-visual-qa: shape=grid base=#444F42 label=agy-visual-qa핀봇 tags=로컬agent|nowage home=0 origin=agent:0/agy-visual-qa origin_seen=6d3e84e921184413 origin_mode=delegate
+nowage-cloud-tunnel-setup: shape=broom base=#6F7F56 label=cloud-tunnel-setup핀봇 tags=로컬agent|nowage home=0 origin=agent:0/cloud-tunnel-setup origin_seen=bd50649cb1246ff1 origin_mode=delegate
+nowage-code-explorer: shape=check base=#793A86 label=code-explorer핀봇 tags=로컬agent|nowage home=0 origin=agent:0/code-explorer origin_seen=c81b5c12d1dffa57 origin_mode=delegate
+nowage-code-reviewer: shape=compass base=#8C5496 label=code-reviewer핀봇 tags=로컬agent|nowage home=0 origin=agent:0/code-reviewer origin_seen=a8592f242e4917ac origin_mode=delegate
+nowage-codex-arch-checker: shape=broom base=#7A447C label=codex-arch-checker핀봇 tags=로컬agent|nowage home=0 origin=agent:0/codex-arch-checker origin_seen=fccbb0a275e5ff4a origin_mode=delegate
+nowage-codex-completion-auditor: shape=magnifier base=#30403A label=codex-completion-auditor핀봇 tags=로컬agent|nowage home=0 origin=agent:0/codex-completion-auditor origin_seen=220d5c8d52400a09 origin_mode=delegate
+nowage-codex-diff-reviewer: shape=magnifier base=#323150 label=codex-diff-reviewer핀봇 tags=로컬agent|nowage home=0 origin=agent:0/codex-diff-reviewer origin_seen=23231025e4495cdd origin_mode=delegate
+nowage-codex-migrator: shape=broom base=#903796 label=codex-migrator핀봇 tags=로컬agent|nowage home=0 origin=agent:0/codex-migrator origin_seen=e025cea6a9485a3b origin_mode=delegate
+nowage-codex-patcher: shape=compass base=#34697F label=codex-patcher핀봇 tags=로컬agent|nowage home=0 origin=agent:0/codex-patcher origin_seen=db719dba2789eb7c origin_mode=delegate
+nowage-codex-plan-checker: shape=wrench base=#9A4E31 label=codex-plan-checker핀봇 tags=로컬agent|nowage home=0 origin=agent:0/codex-plan-checker origin_mode=delegate origin_seen=372e79df978c45b8
+nowage-codex-test-auditor: shape=venn base=#6D799F label=codex-test-auditor핀봇 tags=로컬agent|nowage home=0 origin=agent:0/codex-test-auditor origin_mode=delegate origin_seen=f9a305cc7e9eee21
+nowage-collab-session: shape=compass base=#486E3F label=collab-session핀봇 tags=로컬agent|nowage home=0 origin=agent:0/collab-session origin_seen=41f578622a00bd45 origin_mode=delegate
+nowage-consultant-m: shape=frame base=#673F88 label=consultant-m핀봇 tags=로컬agent|nowage home=0 origin=agent:0/consultant-m origin_seen=d4ce9cffde30f3f1 origin_mode=delegate
+nowage-ds-worker: shape=compass base=#6B4470 label=ds-worker핀봇 tags=로컬agent|nowage home=0 origin=agent:0/ds-worker origin_seen=e8f0bd51e450c01c origin_mode=delegate
+nowage-folder-icon-mgr: shape=speech base=#7E8D57 label=folder-icon-mgr핀봇 tags=로컬agent|nowage home=0 origin=agent:0/folder-icon-mgr origin_seen=660045cd0f1b0207 origin_mode=delegate
+nowage-fpm-board: shape=magnifier base=#698F33 label=fpm-board핀봇 tags=로컬agent|nowage home=0 origin=agent:0/fpm-board origin_mode=delegate origin_seen=1590b56574539a1d
+nowage-ig-maker: shape=compass base=#4A5E98 label=ig-maker핀봇 tags=로컬agent|nowage home=0 origin=agent:0/ig-maker origin_seen=621406c1d843854b origin_mode=delegate
+nowage-ig-mermaid: shape=frame base=#7B306B label=ig-mermaid핀봇 tags=로컬agent|nowage home=0 origin=agent:0/ig-mermaid origin_seen=bbc9cc09dde55aa4 origin_mode=delegate
+nowage-im-mgr: shape=tag base=#776E4C label=im-mgr핀봇 tags=로컬agent|nowage home=0 origin=agent:0/im-mgr origin_seen=56f952bcecc7128f origin_mode=delegate
+nowage-img-add-codex: shape=tag base=#4B937F label=img-add-codex핀봇 tags=로컬agent|nowage home=0 origin=agent:0/img-add-codex origin_seen=9e67a341d20e3311 origin_mode=delegate
+nowage-img-naming: shape=check base=#4F3E57 label=img-naming핀봇 tags=로컬agent|nowage home=0 origin=agent:0/img-naming origin_seen=ab568411a6d18410 origin_mode=delegate
+nowage-ob-add: shape=magnifier base=#8C7E95 label=ob-add핀봇 tags=로컬agent|nowage home=0 origin=agent:0/ob-add origin_seen=cd290b3ee0260284 origin_mode=delegate
+nowage-openclaw-admin: shape=broom base=#4C6991 label=openclaw-admin핀봇 tags=로컬agent|nowage home=0 origin=agent:0/openclaw-admin origin_seen=4d089af40fe6e04a origin_mode=delegate
+nowage-project-fanout-parallel: shape=speech base=#5B8E92 label=project-fanout-parallel핀봇 tags=로컬agent|nowage home=0 origin=agent:0/project-fanout-parallel origin_seen=4813d62e7c6112f8 origin_mode=delegate
+nowage-project-fanout-serial: shape=tag base=#339444 label=project-fanout-serial핀봇 tags=로컬agent|nowage home=0 origin=agent:0/project-fanout-serial origin_seen=d35440d06b52ebdb origin_mode=delegate
+nowage-scrap: shape=magnifier base=#464179 label=scrap핀봇 tags=로컬agent|nowage home=0 origin=agent:0/scrap origin_seen=2b46385089e65584 origin_mode=delegate
+nowage-sg1: shape=speech base=#9F6B35 label=sg1핀봇 tags=로컬agent|nowage home=0 origin=agent:0/sg1 origin_seen=8ef6fd019a83c11c origin_mode=delegate
+nowage-silent-failure-hunter: shape=wrench base=#379763 label=silent-failure-hunter핀봇 tags=로컬agent|nowage home=0 origin=agent:0/silent-failure-hunter origin_seen=572e5f6a8f7a2ab2 origin_mode=delegate
+nowage-sma: shape=check base=#4B8B49 label=sma핀봇 tags=로컬agent|nowage home=0 origin=agent:0/sma origin_seen=c81c67d80cbbff75 origin_mode=delegate
+nowage-tdd-runner: shape=tag base=#3E998C label=tdd-runner핀봇 tags=로컬agent|nowage home=0 origin=agent:0/tdd-runner origin_seen=07364d09d06d51d1 origin_mode=delegate
+social-aoa-promotion-mgr: shape=grid base=#463E3D label=aoa-promotion-mgr핀봇 tags=로컬agent|social home=4 origin=agent:4/aoa-promotion-mgr origin_seen=396b2939b9642655 origin_mode=delegate
+social-promo: shape=magnifier base=#537175 label=promo핀봇 tags=로컬agent|social home=4 origin=agent:4/team-promo origin_seen=e5aa39080c2eb167 origin_mode=delegate
+nowage-agy-youtube: shape=triangle base=#B23A3A label=agy-youtube핀봇 tags=로컬agent|nowage origin=agent:0/agy-youtube|skill:agy-youtube-summary home=0 origin_mode=delegate

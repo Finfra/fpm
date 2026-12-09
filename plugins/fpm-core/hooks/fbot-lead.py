@@ -24,7 +24,7 @@ CLI
         진행 감시: 배분 기록 vs bot.state·lease_expires 대조 → 적체 2종 판정
         (A: 미배분 startable 적체 — --cwd 지정 시만, issue-map 필요 /
          B: 배분 후 진행 신호 없음 — bot 부재·퇴근·lease 만료)
-        → 재시도 카운트(상한 RETRY_LIMIT — opus 룰 §2) → 초과 시 에스컬레이션:
+        → 재시도 카운트(상한 RETRY_LIMIT — 공통 실행 제약 2 «같은 설정 재시도») → 초과 시 에스컬레이션:
         aoa-mq enqueue helper `--alert` 호출(직접 큐 파일 Write 금지).
         진입 시 `sweep`(완료 감지)을 **선행**한다.
     sweep    [--dry-run]
@@ -50,6 +50,7 @@ CLI
 
 import argparse
 import glob
+import importlib.util
 import json
 import os
 import re
@@ -61,6 +62,13 @@ import sys
 import time
 import unicodedata
 import uuid
+
+# prj3#Issue1196 — 안내 문구 속 hooks 경로 해석 단일 지점(lib/hooks-dir.py). `~/.claude/hooks` 하드코딩은 플러그인 전용 설치에서 깨진다
+import importlib.util as _ilh
+_hdsp = _ilh.spec_from_file_location("hooks_dir", os.path.join(os.path.dirname(os.path.abspath(__file__)), "lib", "hooks-dir.py"))
+_hdmod = _ilh.module_from_spec(_hdsp)
+_hdsp.loader.exec_module(_hdmod)
+HOOKS_GUIDE = _hdmod.guide_dir()
 
 # prj3#Issue1061 — prj id 판정 단일 지점(숫자 int · 접미 `9t` str). 지연 적재 — lib 이 없어도 fbot-lead 적재는 산다
 #   (prj3#Issue944 `lib/issue-completion.py` 와 같은 계약: 판정을 안 쓰는 서브커맨드는 lib 부재에 죽지 않는다)
@@ -82,8 +90,7 @@ def _prj_arg(v):
     """argparse `type=` — 판정은 lib/fbot-prj.py `prj_arg`."""
     return _prj().prj_arg(v)
 
-# 경로 계약 (Issue450) — env 가 정식 설정. 미설정 시 제품 중립 기본(prj5 미클론 머신 대응).
-DEFAULT_AOA_DIR = os.path.join(os.path.expanduser("~"), ".claude", "data", "aoa")
+# 경로 계약 (Issue450) — env 가 정식 설정. 미설정 시 제품 중립 기본(prj5 미클론 머신 대응) — 판정은 lib/fbot-aoa-dir.py (Issue1187).
 
 # issue-map 이미터 (s3 확장 ① — 파서 재사용, htm 스크레이핑 금지)
 ISSUE_MAP_PY = os.path.join(
@@ -99,10 +106,21 @@ PM_BASE_FILE = os.path.join(os.path.expanduser("~"), ".info", "__pmBasePath.txt"
 TASKMGR_ID = "fbot-lead"
 HR_GATE_PY = os.path.join(os.path.dirname(os.path.abspath(__file__)), "fbot-hr-gate.py")
 
-# aoa-mq 등록 helper (직접 큐 파일 Write 금지 — helper 경유만)
-MQ_ENQUEUE_SH = os.path.join(
-    os.path.expanduser("~"), ".claude", "mcp", "aoa-mq", "aoa-mq-enqueue.sh"
-)
+# 봇 신호 발행구 — mq alert 직접 적재 대신 토픽 발행(prj3#Issue1322_4). 발행 명령 주입구는 AOA_SIGNAL_CMD(테스트 전용)
+#   ⚠️ 지연 적재 — 발행구 파일이 없어도 이 모듈의 적재는 산다(신호를 안 내는 서브커맨드·격리 사본 테스트)
+_SIGNAL_MOD = None
+
+
+def _signal():
+    global _SIGNAL_MOD
+    if _SIGNAL_MOD is None:
+        sp = importlib.util.spec_from_file_location("aoa_signal", os.path.join(os.path.dirname(os.path.abspath(__file__)), "lib", "aoa-signal.py"))
+        m = importlib.util.module_from_spec(sp)
+        sp.loader.exec_module(m)
+        _SIGNAL_MOD = m
+    return _SIGNAL_MOD
+
+
 # prj3#Issue947 — mq helper 호출 상한(초). 넘으면 프로세스 그룹째 끊고 실패로 올린다(tick 을 붙잡지 않게).
 #   «완료 미확인» 포기 표지의 고착 창 하한(UNCONF_GIVEUP_STALE_MIN_S)보다 충분히 짧아야 한다 — 진행 중인 경보를 다른 sweep 이
 #   고착으로 오인해 이중 경보하지 않게. 정상 enqueue 는 1초 안쪽
@@ -206,8 +224,9 @@ SESSION_JOB_KIND = "fbot_session"  # 퇴근 훅(fbot-checkout.sh)이 남기는 �
 NOTIFY_NS = "fbot:notify"
 NOTIFY_SESSION_KEY = "session_watermark"
 
-# 재시도 상한 — opus-4-8-execution-rules §2 (2회 연속 실패 시 보고·대기). 정책 수치가
-# 아니라 실행 규칙 상수라 policy.yml 에 넣지 않는다.
+# 재시도 상한 — «같은 설정» 재시도 2회 연속 실패 시 보고·대기(공통 실행 제약 2 — 정본
+# _doc_arch/rules-ondemand/opus-execution-detail.md «1~4», Issue1350_5 이관). 정책 수치가 아니라 실행 규칙 상수라
+# policy.yml 에 넣지 않는다. «설정을 바꾼 재시도» 는 model-tier.yml `escalation` 사다리 몫이다(Issue1350_6 · Issue1350_8 부터 enforce).
 RETRY_LIMIT = 2
 
 # 워크플로우 어댑터 허용값 (계약 §워크플로우 어댑터 — 표준 2종)
@@ -249,15 +268,27 @@ class PlacementReject(Reject):
 
 # ── 경로·정책·어댑터 ────────────────────────────────────────────────────────
 
+def _aoa_dir_mod():
+    """원장 디렉토리 판정 단일 지점(hooks/lib/fbot-aoa-dir.py, prj3#Issue1187) — 스텁·env 누락을 조용히 읽지 않는다."""
+    import importlib.util as _il
+    _sp = _il.spec_from_file_location(
+        "fbot_aoa_dir", os.path.join(os.path.dirname(os.path.abspath(__file__)), "lib", "fbot-aoa-dir.py"))
+    _m = _il.module_from_spec(_sp); _sp.loader.exec_module(_m)
+    return _m
+
+
 def aoa_dir() -> str:
-    return os.environ.get("AOA_MEMORY_DIR") or DEFAULT_AOA_DIR
+    """원장 폴더 후보 — `AOA_MEMORY_DIR` → 기본 위치. **검증 없음**(policy.yml 처럼 같은 폴더의 다른 파일을 찾는 자리용)."""
+    return _aoa_dir_mod().candidate_dir()
 
 
 def registry_path() -> str:
-    p = os.path.join(aoa_dir(), "registry.db")
-    if not os.path.exists(p):
-        raise FbotError(f"레지스트리 DB 없음: {p} (AOA_MEMORY_DIR 확인)")
-    return p
+    """원장 DB 경로 — 진짜 원장이 아니면(스텁·부재·env 누락 후 빈 기본 위치) FbotError (Issue1187)."""
+    m = _aoa_dir_mod()
+    try:
+        return m.resolve_registry_path()
+    except m.AoaDirError as e:
+        raise FbotError(str(e))
 
 
 def load_policy() -> dict:
@@ -391,6 +422,29 @@ def load_issue_map(cwd: str) -> dict:
     return data
 
 
+def graph_marks(cwd: str, ident: str) -> dict:
+    """`dispatch --from-graph` — issue-map startable 을 입력으로 쓴 배분의 **실행 그래프 구동 표지** (prj3#Issue1236, prj1 P3-d).
+
+    판정은 issue-map 소유(`startable`·`edge_ids` — 엣지 id 의 단일 정의 지점)이고 여기서는 소비만 한다(재판정 금지).
+    그래프가 «착수 불가» 라 한 이슈를 그래프 구동으로 표지하면 거짓 기록이므로 거부한다(Reject — 원장·채용 부작용 전).
+      graph_source  `issue-map` (그래프가 입력이었다는 표지 — 이게 있으면 그래프 구동 배분)
+      graph_preds   선행 이슈 목록(depends 그대로) · 선행이 없으면 키 없음
+      graph_edges   들어오는 엣지 id(`<선행>-><후행>`) · 종결 알림 이벤트 `corr`(`build_issue_map.py --unlock`)와 같은 키"""
+    data = load_issue_map(cwd)    # 부재·실패는 fail-loud(FbotError) — 빈 그래프로 오독 금지
+    item = next((it for it in data["issues"] if it.get("id") == ident), None)
+    if item is None:
+        raise Reject(1, f"--from-graph: {ident} 가 issue-map 에 없다 — 그래프 입력이 아닌 배분은 --from-graph 없이 보낸다")
+    if not item.get("startable"):
+        raise Reject(1, f"--from-graph: {ident} 는 착수 불가(state={item.get('state')}, blocked_by={item.get('blocked_by') or '-'}) — "
+                        "그래프를 거스른 배분을 그래프 구동으로 표지하지 않는다")
+    marks = {"graph_source": "issue-map"}
+    edges = item.get("edge_ids") or []
+    if edges:
+        marks["graph_edges"] = list(edges)
+        marks["graph_preds"] = list(item.get("depends") or [])
+    return marks
+
+
 TERMINAL_RE = re.compile(r"완료|취소")  # 종결 섹션은 펜딩 뷰에서 제외 (뷰 필터일 뿐 판정 아님)
 
 
@@ -406,13 +460,23 @@ def classify(issues: list) -> tuple[list, list]:
 
 # ── DB ──────────────────────────────────────────────────────────────────────
 
+_DB_MOD = None
+
+
+def _db():
+    """원장 접속·삼킴 기록 단일 지점(hooks/lib/fbot-db.py, prj3#Issue1188) — 처음 쓸 때 적재한다."""
+    global _DB_MOD
+    if _DB_MOD is None:
+        import importlib.util as _ild
+        _dsp = _ild.spec_from_file_location(
+            "fbot_db", os.path.join(os.path.dirname(os.path.abspath(__file__)), "lib/fbot-db.py"))
+        _DB_MOD = _ild.module_from_spec(_dsp)
+        _dsp.loader.exec_module(_DB_MOD)
+    return _DB_MOD
+
+
 def connect() -> sqlite3.Connection:
-    con = sqlite3.connect(registry_path(), timeout=10, isolation_level=None)
-    con.row_factory = sqlite3.Row
-    con.execute("PRAGMA journal_mode=WAL")
-    con.execute("PRAGMA busy_timeout=5000")
-    con.execute("PRAGMA foreign_keys=ON")
-    return con
+    return _db().connect(registry_path())
 
 
 def month_key(now: float | None = None) -> str:
@@ -549,16 +613,110 @@ def _report_statuses():
     return _state_required("보고 status 어휘(REPORT_STATUSES)").REPORT_STATUSES
 
 
-def _canon_issue(text):
-    """이슈 식별자 기록 형식 — fbot-state `canon_issue` 단일 지점 재사용(prj3#Issue761: 맨 숫자 `727` → `Issue` 접두).
-    모듈은 한 번만 적재한다(sweep 이 배분마다 부른다). 적재 실패는 원문 그대로 — 종전 동작."""
-    global _STATE_MOD
-    if _STATE_MOD is None:
-        _STATE_MOD = _state_mod() or False
+_ISSUE_KEY = None
+
+
+def _issue_key():
+    """이슈 키 표기 정규화 lib(`lib/fbot-issue-key.py`, prj3#Issue1204) — 한 번만 적재한다(sweep 이 배분마다 부른다).
+    적재 실패는 fail-loud — 사본 폴백을 두면 표기별 판정이 다시 갈라진다(이 이슈의 원인)."""
+    global _ISSUE_KEY
+    if _ISSUE_KEY is None:
+        import importlib.util as _il
+        _sp = _il.spec_from_file_location(
+            "fbot_issue_key", os.path.join(os.path.dirname(os.path.abspath(__file__)), "lib", "fbot-issue-key.py"))
+        _ISSUE_KEY = _il.module_from_spec(_sp)
+        _sp.loader.exec_module(_ISSUE_KEY)
+    return _ISSUE_KEY
+
+
+_ISOLATION = None
+
+
+def _isolation():
+    """배분 worktree 격리 lib(`lib/fbot-isolation.py`, prj3#Issue1191) — 한 번만 적재한다. 적재 실패는 fail-loud."""
+    global _ISOLATION
+    if _ISOLATION is None:
+        import importlib.util as _il
+        _sp = _il.spec_from_file_location(
+            "fbot_isolation", os.path.join(os.path.dirname(os.path.abspath(__file__)), "lib", "fbot-isolation.py"))
+        _ISOLATION = _il.module_from_spec(_sp)
+        _sp.loader.exec_module(_ISOLATION)
+    return _ISOLATION
+
+
+def _isolate_engine(prj) -> str:
+    """격리 배분의 네이티브 엔진 — 기동 형태(`_spawn_commands` 의 run)와 같은 규칙 한 곳 (prj3#Issue1191 ⓑ).
+
+    prj 가 있으면 fpm-do 몸체(`claude --worktree` → `claude-w`), 없으면 Agent 몸체(`isolation:'worktree'` → `agent`).
+    claude-w 는 worktree 이름을 배분이 정하고(`iso-<배분 id>`), agent 는 하네스가 정한다(`agent-<agentId>`)."""
+    return "claude-w" if prj is not None else "agent"
+
+
+def _git_top(path):
+    """`path` 의 git toplevel(realpath) — git repo 가 아니면 None."""
     try:
-        return _STATE_MOD.canon_issue(text) if _STATE_MOD else (text or "")
-    except Exception:
-        return text or ""
+        r = subprocess.run(["git", "-C", path, "rev-parse", "--show-toplevel"], capture_output=True, text=True, timeout=10)
+    except (OSError, subprocess.TimeoutExpired):
+        return None
+    return os.path.realpath(r.stdout.strip()) if r.returncode == 0 and r.stdout.strip() else None
+
+
+def _isolate_gate(cwd, prj) -> None:
+    """`dispatch --isolate` 격리 가능 판정 단일 지점 (prj3#Issue1222 · Req77) — 불가면 Reject(2), 원장 기록 전에 부른다.
+
+    engine=agent(prj 미등록 cwd)의 `Agent(isolation='worktree')` 는 `--cwd` 가 아니라 **배분자 세션 repo** 에 worktree 를 만든다.
+    회수(`isolation collect`)는 `payload.cwd` repo 를 보므로 두 repo 가 다르면 회수·승인이 성립하지 않는다 — 배분자(이 CLI 의
+    프로세스 cwd)와 `--cwd` 의 toplevel 이 같을 때만 허가한다. engine=claude-w 는 fpm-do 가 prj 경로에서 기동하므로 해당 없음."""
+    if _isolate_engine(prj) != "agent":
+        return
+    alt = "등록 prj 경로를 --cwd 로 주거나(fpm-do 몸체 `claude --worktree`), 대상 repo 에서 배분하거나, --isolate 없이 배분한다"
+    top = _git_top(cwd)
+    if top is None:
+        raise Reject(2, f"--isolate 격리 불가 — --cwd({cwd})가 git repo 가 아니다(worktree 를 만들 수 없음). {alt}")
+    base = _git_top(os.getcwd())
+    if base != top:
+        raise Reject(2, f"--isolate 격리 불가 — prj 미등록 cwd 는 Agent(isolation='worktree') 몸체라 worktree 가 --cwd repo({top})가 아니라 "
+                        f"배분자 세션 repo({base or '없음 — git 밖'})에 생긴다(회수는 --cwd repo 를 본다). {alt}")
+
+
+_REVIEW_EXPORT = None
+
+
+def _review_export():
+    """격리 결과 → `fbot-review/1` 직렬화 lib(`lib/fbot-review-export.py`, prj3#Issue1191 ②) — 한 번만 적재한다. 적재 실패는 fail-loud."""
+    global _REVIEW_EXPORT
+    if _REVIEW_EXPORT is None:
+        import importlib.util as _il
+        _sp = _il.spec_from_file_location(
+            "fbot_review_export", os.path.join(os.path.dirname(os.path.abspath(__file__)), "lib", "fbot-review-export.py"))
+        _REVIEW_EXPORT = _il.module_from_spec(_sp)
+        _sp.loader.exec_module(_REVIEW_EXPORT)
+    return _REVIEW_EXPORT
+
+
+_DIFF_AUTH = None
+
+
+def _diff_authority():
+    """diff 리뷰 authority 판정 lib(`lib/fbot-diff-authority.py`, prj3#Issue1191 D-R6) — 한 번만 적재한다. 적재 실패는 fail-loud."""
+    global _DIFF_AUTH
+    if _DIFF_AUTH is None:
+        import importlib.util as _il
+        _sp = _il.spec_from_file_location(
+            "fbot_diff_authority", os.path.join(os.path.dirname(os.path.abspath(__file__)), "lib", "fbot-diff-authority.py"))
+        _DIFF_AUTH = _il.module_from_spec(_sp)
+        _sp.loader.exec_module(_DIFF_AUTH)
+    return _DIFF_AUTH
+
+
+def _canon_issue(text):
+    """이슈 식별자 기록 형식 — lib `canon_issue` 단일 지점(prj3#Issue761: 맨 숫자 `727` → `Issue` 접두)."""
+    return _issue_key().canon_issue(text)
+
+
+def _hit_issue(payload, issue):
+    """`--issue` 지목이 이 배분 행인가 — lib `row_matches` 단일 지점(prj3#Issue1204: `prj3#Issue1196` ↔ `Issue1196` 같은 키)."""
+    return bool(issue) and _issue_key().row_matches(payload, issue)
 
 
 def _ev(con, bot, etype, detail="", ref=""):
@@ -566,8 +724,8 @@ def _ev(con, bot, etype, detail="", ref=""):
     if m:
         try:
             m.record_event(con, bot, etype, detail, ref)
-        except Exception:
-            pass
+        except Exception as e:   # 이벤트 원장 기록 실패가 본 작업을 막지는 않되, 사라진 사실을 남긴다(prj3#Issue1188)
+            _db().swallowed("lead._ev.record_event:" + str(etype), e)
 
 
 def _ev_notify(bot, etype, ref=""):
@@ -575,8 +733,8 @@ def _ev_notify(bot, etype, ref=""):
     if m:
         try:
             m.notify_hub_event(bot, etype, ref)
-        except Exception:
-            pass
+        except Exception as e:   # hub 알림은 best-effort(내부에서도 삼킨다) — 여기까지 올라온 예외는 기록한다(prj3#Issue1188)
+            _db().swallowed("lead._ev_notify:" + str(etype), e)
 
 
 def emit(obj) -> None:
@@ -597,6 +755,10 @@ def work_key(prj, ident, role) -> tuple:
       서로 다른 일이다 — 종전 설계가 «Issue415 7회 루프» 로 읽은 것이 실측상 이것이었다.
     식별자는 NFKC·소문자·공백/구두점 접기로 정규화한다 — 표기만 다른 재배분을 새 일로 오판하지 않는다.
     """
+    # prj3#Issue1204 — 이슈 표기(`Issue1198`·`prj3#Issue1198`·맨 숫자)는 lib 가 (유효 prj, 정규 식별자) 로 접는다. 주제 문장만 아래 접기
+    wi = _issue_key().work_ident(ident, prj)
+    if wi is not None:
+        return (wi[0], wi[1], role or "")
     s = unicodedata.normalize("NFKC", ident or "").lower()
     return (prj, re.sub(r"[\W_]+", " ", s).strip(), role or "")
 
@@ -646,6 +808,31 @@ def request_refs(ident, request=None) -> list:
             if x not in out:
                 out.append(x)
     return out
+
+
+def _worker_body_alive(con, bot_id) -> bool:
+    """워커 봇의 몸체가 지금 존재하는가 — fbot-state `row_presence` 단일 지점(prj3#Issue1169). 판정 불가(unknown)·봇 부재·적재 실패는 False.
+
+    «생존» 만 면제 사유다 — 모르는 것을 살아 있다고 지어내면 진짜 사망을 브레이커가 못 센다."""
+    if not bot_id:
+        return False
+    try:
+        row = con.execute("SELECT * FROM bot WHERE bot_id = ?", (bot_id,)).fetchone()
+        return row is not None and _state_required("몸체 생존 판정(row_presence)").row_presence(row) == "present"
+    except (FbotError, sqlite3.Error):
+        return False
+
+
+def _body_dead(bot, now) -> bool:
+    """워커 봇 몸체가 **죽었다고 판정**되는가 — fbot-state `body_liveness` 단일 지점 (prj3#Issue1188).
+
+    lease 만료만으로 적체 B 로 올리지 않는다 — 감시 대기 중인 살아 있는 몸체는 lease 를 못 올린다(prj3#Issue1169).
+    판정 모듈을 못 적재하면 종전 판정(lease 만료 = 문제)으로 떨어지되 사실을 기록한다."""
+    try:
+        return _state_required("몸체 생존 판정(body_liveness)").body_liveness(bot, now)[0] == "dead"
+    except FbotError as e:
+        _db().swallowed("lead.watch.body_liveness", e)
+        return True
 
 
 def _verify_breaker_ack(con, ack_id: str, counted: list) -> str:
@@ -803,6 +990,14 @@ def judge_demand_guard(con, pol, actor: str = "", ident: str = "", prj=None, rol
                     and (r["payload"].get("worker_died") or {}).get("by") == "reap")
             if not died and r["status"] not in FAIL_STATUSES + ("done",):
                 continue
+            # prj3#Issue1349 — 호스트 비정상 재부팅 사건(`blocked(host_reboot)` 는 위 died 가 아니라 이미 빠진다 · topic·완료 판정으로 reaped 된
+            #   건은 result.cause)은 스폰·lease 결함의 신호가 아니다 — 몸체 일괄 사망 3건이 «연속 3실패» 로 배분자를 막지 않게 세지도 끊지도 않는다
+            if r["status"] in FAIL_STATUSES and r["result"].get("cause") == "host_reboot":
+                continue
+            # prj3#Issue1169 — 몸체가 지금 살아 있는 워커의 reap 발 worker_died 는 lease 만료 오판이다(Monitor 대기 등 툴 호출 없는
+            #   구간엔 heartbeat 가 lease 를 못 올린다). 스폰·lease 결함의 신호가 아니므로 세지도 끊지도 않는다
+            if died and _worker_body_alive(con, r["payload"].get("worker_bot_id")):
+                continue
             if r["status"] == "cancelled" and r["result"].get("cancelled_by") in RECLAIM_CALLERS:
                 continue
             # prj3#Issue952 — 정상 게이트 차단 취소(gate_failed)는 스폰·lease 결함 신호가 아니다
@@ -823,8 +1018,9 @@ def judge_demand_guard(con, pol, actor: str = "", ident: str = "", prj=None, rol
                     raise Reject(2, f"--breaker-ack 거부 — {why}")
                 ack_used = breaker_ack
             else:
-                raise Reject(1, f"연속 실패 서킷브레이커 — {actor} 의 최근 배분 {streak}건이 연달아 "
-                                f"reaped/cancelled 다(상한 {f_limit}). 스폰·lease 결함부터 확인한다. "
+                raise Reject(1, f"연속 실패 서킷브레이커 — 셈 주체(--by) {actor} 의 최근 배분 {streak}건이 연달아 "
+                                f"reaped/cancelled 다(상한 {f_limit}). 내 배분이 아니라면 --by 가 내 신원인지 확인한다"
+                                f"(생략 시 결속 신원, 신원 없으면 전역 팀장). 스폰·lease 결함부터 확인한다. "
                                 f"{win_h}시간 창을 벗어나거나 done 이 생기면 자동 해제. 원인 조사가 끝났다면 "
                                 f"그 조사 배분(done)을 `dispatch --breaker-ack <job_id>` 로 연결해 푼다")
 
@@ -842,38 +1038,21 @@ def judge_demand_guard(con, pol, actor: str = "", ident: str = "", prj=None, rol
 
 # ── mq alert 발신 (helper 경유 — 제안까지만, 사람 응답 대기) ────────────────
 
-def mq_alert(message: str) -> str:
-    """aoa-mq 에 alert 등록. 직접 큐 파일 Write 금지 — helper 경유만.
+def mq_alert(message: str, topic: str = "fbot.dispatch.stuck", key: str = None) -> str:
+    """봇 신호 발신 — **토픽 발행**이다(prj3#Issue1322_4). 종전엔 `aoa-mq-enqueue.sh --alert` 로 사람 큐에 직접 적재해
+    사람이 할 일이 없는 신호(적체·쿼터 사망·월 배분 도달)가 큐를 채웠다. 받는 곳·등급은 호출자가 아니라 토픽 등록부가 정한다 —
+    `fbot.dispatch.stuck`(notify → session:prj3)·`fbot.cost.guard`(log → digest «봇 신호»). 함수 이름은 호출자·테스트 호환으로 유지.
 
-    사람 판단이 필요한 **이벤트**(watch 적체 에스컬레이션·쿼터 차단·월 배분 기준 도달·
-    «완료 미확인» 통지 포기 — prj3#Issue947)의 발신구다. 완료(sweep)는 로그라 여기로 오지 않는다(prj3#Issue750). 여기서 끝이다 —
-    등록된 건의 후속 처리(`[컨펌]` ACK 포함)는 사람 몫이다(계약 §호출 경계).
-    ⚠️ 호출측은 **건당 1회가 아니라 묶음 1회**로 부른다 (Issue399 규약: 통지 1회·묶음).
+    사람 판단이 필요한 **이벤트**(watch 적체 에스컬레이션·쿼터 차단·월 배분 기준 도달·«완료 미확인» 통지 포기 — prj3#Issue947)의 발신구다.
+    완료(sweep)는 로그라 여기로 오지 않는다(prj3#Issue750). 반환은 발행 id — 호출자가 `notify_alert_id` 로 저장한다.
+    ⚠️ 호출측은 **건당 1회가 아니라 묶음 1회**로 부른다 (Issue399 규약: 통지 1회·묶음). key 를 생략하면 본문 해시라 같은 본문은 1회다.
+    prj3#Issue947 — 상한 MQ_ALERT_TIMEOUT_S: 발행 프로세스를 새 세션(프로세스 그룹)으로 띄워 넘으면 그룹째 끊는다(aoa-signal.publish).
     """
-    if not os.path.exists(MQ_ENQUEUE_SH):
-        raise FbotError(f"aoa-mq enqueue helper 없음: {MQ_ENQUEUE_SH}")
-    # prj3#Issue947 — 상한 MQ_ALERT_TIMEOUT_S. helper 를 새 세션(프로세스 그룹)으로 띄워 넘으면 그룹째 끊는다 —
-    #   `run(timeout=)` 만으로는 helper 의 자식이 출력 파이프를 쥔 채 남아 회수 대기가 끝나지 않는다
-    proc = subprocess.Popen(
-        # from_bot 전용 필드 사용 (s4 표준 — source 는 helper 기본값 유지, 봇 귀속은 from_bot)
-        [MQ_ENQUEUE_SH, "--message", message, "--alert", "--source", BOT_ID, "--from-bot", BOT_ID],
-        stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, start_new_session=True,
-    )
+    sig = _signal()
     try:
-        out, err = proc.communicate(timeout=MQ_ALERT_TIMEOUT_S)
-    except subprocess.TimeoutExpired:
-        try:
-            os.killpg(proc.pid, signal.SIGKILL)
-        except OSError:
-            proc.kill()
-        proc.communicate()
-        raise FbotError(f"에스컬레이션 enqueue 시간 초과({MQ_ALERT_TIMEOUT_S}초) — helper 를 끊었다")
-    if proc.returncode != 0:
-        raise FbotError(
-            f"에스컬레이션 enqueue 실패(exit {proc.returncode}): "
-            f"{(err or out).strip()}"
-        )
-    return out.strip()
+        return sig.publish(topic, message, key=key, source=BOT_ID, timeout=MQ_ALERT_TIMEOUT_S)
+    except sig.SignalError as e:
+        raise FbotError(f"에스컬레이션 발행 실패: {e}")
 
 
 # ── 완료 감지·통지 (Issue438 ④ — 상태 전이 시점 통지) ──────────────────────
@@ -900,6 +1079,183 @@ def _issue_completion():
 
 def issue_completed_in(cwd, issue):
     return _issue_completion().issue_completed_in(cwd, issue)
+
+
+def _is_req_ident(pl) -> bool:
+    """topic 배분이 업무 접수 `Req<N>` 을 지목하는가 (prj3#Issue1173 ⓒ).
+    🔧 prj3#Issue1284 — 맨 식별자(`Req42`)뿐 아니라 맨 앞 지목(`Req42 처리 — …`)도 Req 배분이다. 판정은 lib `req_ref` 한 곳."""
+    return pl.get("ident_kind") == "topic" and _req_ref(pl.get("issue")) is not None
+
+
+def _is_req_bare(pl) -> bool:
+    """topic 이 맨 Req 식별자(`Req42`)인가 — 종전(prj3#Issue1173 ⓒ) 판정. 세션 0 상향 생략은 이것만 받는다(자유 문장 후속 배분이
+    이미 완료된 부모 Req 때문에 «몸체 미기동» 상향을 잃지 않게 — prj3#Issue1284 2차 리뷰)."""
+    return pl.get("ident_kind") == "topic" and _ledger_file((pl.get("issue") or "").strip()) == "Request.md"
+
+
+def _req_ledger_ok(con, job, since) -> bool:
+    """Request.md 완료 소속을 topic 배분의 증거로 써도 되는가 — 워커의 **명시 거부**가 없을 때만 (prj3#Issue1284 2차 리뷰).
+
+    `topic_evidence` 의 ⓐ(마지막 명시 status ≠ done)·ⓑ(`--expect` 계약)는 워커 본인의 말·배분 계약이라 장부가 덮지 못한다.
+    덮으면 이미 완료된 부모 Req 의 후속·하위 배분(`Req42 후속 보완`)이 미완 회신·산출 부재인 채 닫힌다."""
+    pl = job.get("payload") or {}
+    if any(isinstance(p, str) and p for p in (pl.get("expect") or [])):
+        return False
+    stated = [r for r in worker_reports(con, job, since) if r["status"] in _report_statuses()]
+    return not stated or stated[-1]["status"] == "done"
+
+
+def _req_parent(req):
+    """서브 항목(`Req43_2`) → 부모(`Req43`) — 이동 단위는 `## Req<N>` 블록이다(`issue-tx move` 는 `###` 단독 이동 불가)."""
+    return req.split("_", 1)[0] if req else req
+
+
+def _req_ref(text):
+    """맨 앞에서 지목한 Req 의 장부 키(`Req42`, prj 접두 제거) — 없으면 None. 판정은 lib 한 곳 (prj3#Issue1284)."""
+    return _issue_completion().req_ref(text or "")
+
+
+def _req_of(pl):
+    """배분 payload 가 다루는 Req 장부 키 — topic 지목 또는 `--issue Req<N>`. Req 가 아니면 None (prj3#Issue1284)."""
+    kind = (pl or {}).get("ident_kind")
+    if kind == "topic":
+        return _req_ref(pl.get("issue"))
+    if kind == "issue" and _ledger_file((pl.get("issue") or "").strip()) == "Request.md":
+        return _req_ref(pl.get("issue"))
+    return None
+
+
+def request_from_req_header(con, cwd, ident, dispatcher):
+    """배분이 처리하는 **인박스 요청**을 `Request.md` 의 Req 헤더에서 건진다 — 연결 판정 단일 지점 (prj3#Issue1387 ⓐ).
+
+    팀장이 요청을 자기 `Request.md` 의 Req 로 접수하고 `--issue Req37_1` 식으로만 배분하면 원장에 배분↔요청 연결(`payload.request_id`)이 없어
+    하위가 전부 done 이어도 `close_fulfilled` 가 요청을 못 닫는다(2026-11-23 `fbotreq-1795405157-75abee09`, `dispatches: []`). 헤더의
+    `요청: fbotreq-…` 가 그 연결의 사람 쪽 기록이므로 **후보가 정확히 1건**일 때만 잇는다 — 0건·2건 이상은 추정하지 않고(None) 명시 `--request` 를 기다린다.
+    그 1건도 `request_link_error` 를 통과해야 한다(자기 앞 열린 요청·질문 아님) — 남의 요청·닫힌 요청은 잇지 않는다. 어떤 실패도 None."""
+    try:
+        req = _req_ref(ident)
+        if not req:
+            return None
+        ids = _issue_completion().req_header_requests(cwd, _req_parent(req))
+        if len(ids) != 1:
+            return None
+        return None if _inbox_mod().request_link_error(con, ids[0], dispatcher) else ids[0]
+    except Exception:
+        return None
+
+
+def topic_req_warning(topic):
+    """`dispatch --topic` 이 Req 번호로 시작하는 **자유 문장**이면 경고 1줄 — 아니면 None (prj3#Issue1284 ②).
+
+    실측 2026-11-03 prj7 — `--topic "Req42 처리 — …"` 는 Req 장부 대조 없이 topic 증적만으로 닫혀 Req 가 접수에 남았다.
+    자동 승격(`--issue Req<N>`)은 하지 않는다 — 한 Req 를 나눈 하위 배분(Req43 26 job)이 멱등 판정(같은 식별자·직능)에
+    합쳐져 첫 배분만 남는다. 단건이면 배분자가 `--issue` 로 고쳐 내고, 분할이면 마지막 하위 뒤 이동 대기가 brief 에 뜬다."""
+    t = (topic or "").strip()
+    req = _req_ref(t)
+    if not req:
+        return None
+    if _ledger_file(t) == "Request.md":   # 맨 식별자 — topic 배분은 워커 done 보고만으로도 닫혀 장부 대조가 강제되지 않는다
+        return (f"`--topic {req}` 대신 `--issue {req}` 로 배분한다 — issue 배분은 Request.md 에서 {req} 가 ✅ 완료로 옮겨져야 "
+                f"sweep 이 닫는다(워커가 종결 때 옮긴다). 지시 본문은 `--note` (prj3#Issue1284)")
+    return (f"topic 이 {req} 로 시작하는 자유 문장이다 — 단건 처리면 `--issue {req} --note '<본문>'` 으로 배분한다"
+            f"(sweep 이 Request.md 완료를 대조하고, 워커가 종결 때 {req} 를 ✅ 완료로 옮긴다). 한 Req 를 나눈 하위 배분이면 그대로 두되 "
+            f"마지막 하위가 끝나면 배분자가 {req} 를 옮긴다 — brief «Req 완료 이동 대기» (prj3#Issue1284)")
+
+
+# prj3#Issue1284 — «Req 완료 이동 대기» 를 찾는 종결 배분 창(일). 그보다 오래된 종결은 원장 정리 대상이라 보지 않는다
+REQ_STRANDED_DAYS = 14
+
+
+def _req_move_cmd(cwd, req) -> str:
+    return (f"① {req} 헤더 끝에 (완료: YYYY.MM.DD, commit: <hash>|없음 — 사유) ✅ ② cd {cwd} && "
+            f"python3 ~/.claude/sh/issue-tx.py --file Request.md move {req} --to '✅ 완료'")
+
+
+def _req_key(pl):
+    """이동 대기 묶음 키의 Req — 서브 지목은 부모로 접는다 (prj3#Issue1284 2차 리뷰)."""
+    return _req_parent(_req_of(pl))
+
+
+def req_stranded(con, owner=None, keys=None, days=REQ_STRANDED_DAYS, acts=None) -> list:
+    """«Req 완료 이동 대기» — 그 Req 를 다룬 배분이 **전부 종결**(done)됐는데 Request.md 에서 아직 접수·처리중인 Req (prj3#Issue1284).
+
+    종결 주체: 단건 `--issue Req<N>` 은 워커가 종결 때 옮긴다(`/issue-closer-g` Req 절 — 안 옮기면 sweep 이 닫지 않는다).
+    topic 배분(하위 분할 포함)은 마지막 하위가 끝난 뒤 **배분자**가 옮긴다 — 이 목록이 그 압박이다(brief 절·sweep `req_followup`).
+    파생 뷰다(표지 없음) — 옮기면 다음 조회에서 빠진다. 판정 불가(Request.md 부재·항목 없음)는 넣지 않는다.
+    서브 지목(`Req43_2 …`)은 부모 `Req43` 으로 묶는다 — 형제 하위가 살아 있으면 대기 아님, 이동 명령도 부모 블록.
+    완료 섹션으로 옮겼으나 완료 표기가 없는 Req 도 넣는다(`why`) — sweep 이 영원히 미완료로 읽는 자리다(Issue944 와 같은 사각).
+    `keys` = 볼 (cwd, req) 집합(없으면 전부) · `owner` = 배분자 필터 · `acts` = 호출자가 이미 읽은 active_dispatches.
+    반환 `[{req, cwd, prj, owners, last_job, why, cmd}]`."""
+    since = int(time.time()) - days * 86400
+    groups, live = {}, set()
+    for d in (acts if acts is not None else active_dispatches(con)):
+        r = _req_key(d.get("payload") or {})
+        if r:
+            live.add((os.path.abspath(os.path.expanduser((d["payload"] or {}).get("cwd") or "")), r))
+    for row in con.execute("SELECT id, owner, payload, created_at FROM job WHERE kind = ? AND status = 'done'"
+                           " AND created_at >= ? AND payload LIKE '%Req%' ORDER BY created_at", (JOB_KIND, since)).fetchall():
+        pl = _json_or_empty(row["payload"])
+        r = _req_key(pl)
+        if not r or not pl.get("cwd"):
+            continue
+        key = (os.path.abspath(os.path.expanduser(pl["cwd"])), r)
+        if keys is not None and key not in keys:
+            continue
+        g = groups.setdefault(key, {"owners": set(), "last_job": None, "prj": pl.get("prj")})
+        if row["owner"]:
+            g["owners"].add(row["owner"])
+        g["last_job"] = row["id"]
+    ic, ledgers, out = _issue_completion(), {}, []
+    for (cwd, r), g in groups.items():
+        if (cwd, r) in live:
+            continue   # 같은 Req 의 하위 배분이 살아 있다 — 마지막 하위가 끝난 뒤 본다
+        if owner and owner not in g["owners"]:
+            continue
+        if cwd not in ledgers:   # Request.md 는 cwd 당 1회 읽는다
+            try:
+                with open(os.path.join(cwd, "Request.md"), encoding="utf-8") as f:
+                    ledgers[cwd] = f.read().split("\n")
+            except OSError:
+                ledgers[cwd] = None
+        lines = ledgers[cwd]
+        if not lines:
+            continue   # 판정 불가
+        sec = ic.section_of(lines, r)
+        if sec is None:
+            continue
+        if any(w in sec for w in ic._REQ_WAIT_SECTIONS):
+            why = "접수·처리중 잔류"
+        elif ic.is_done_section(sec) and ic.done_unmarked(lines, r):
+            why = "완료 섹션이나 완료 표기 누락 — 헤더 끝 (완료: …) ✅"
+        else:
+            continue   # 이미 옮겼다(완료·보류·반려)
+        out.append({"req": r, "cwd": cwd, "prj": g["prj"], "owners": sorted(g["owners"]),
+                    "last_job": g["last_job"], "why": why, "cmd": _req_move_cmd(cwd, r)})
+    return out
+
+
+def _req_followups(con, done) -> list:
+    """이번 sweep 에서 닫힌 배분이 «Req 완료 이동 대기» 를 만들었으면 completed 항목에 `req_followup` 을 단다 (prj3#Issue1284 ③)."""
+    keys, by_job = set(), {}
+    for c in done:
+        row = con.execute("SELECT payload FROM job WHERE id = ?", (c.get("job_id"),)).fetchone()
+        pl = _json_or_empty(row["payload"]) if row else {}
+        r = _req_key(pl)
+        if r and pl.get("cwd"):
+            k = (os.path.abspath(os.path.expanduser(pl["cwd"])), r)
+            keys.add(k)
+            by_job[c.get("job_id")] = k
+    if not keys:
+        return []
+    hit = {(x["cwd"], x["req"]): x for x in req_stranded(con, keys=keys)}
+    out = []
+    for c in done:
+        x = hit.get(by_job.get(c.get("job_id")))
+        if x:
+            c["req_followup"] = {"req": x["req"], "cwd": x["cwd"], "prj": x["prj"], "cmd": x["cmd"]}
+            if x not in out:
+                out.append(x)
+    return out
 
 
 def _ledger_file(issue) -> str:
@@ -1072,6 +1428,30 @@ def _commit_time(cwd: str, h: str):
         return None, f"출력 해석 불가: {r.stdout.strip()[:60]!r}"
 
 
+# prj3#Issue1226 — topic 배분이 이슈를 지목하면(`Issue<N> 해결 …`) 완료 증적은 **그 이슈의 산출**이어야 한다.
+TOPIC_TARGET_RE = re.compile(r"^\s*(?:prj\d+#)?Issue(\d+(?:_\d+)?)(?![\w])")
+
+
+def _topic_target_issue(topic):
+    """topic 문구가 맨 앞에서 지목한 이슈 번호(`1224`·`1224_2`) — 지목이 없으면 None.
+    맨 앞 토큰만 본다: 본문 중간에 스친 번호(선례·부수 작업)는 배분 대상이 아니다."""
+    mo = TOPIC_TARGET_RE.match(topic or "")
+    return mo.group(1) if mo else None
+
+
+def _commit_names_issue(cwd, h, num):
+    """커밋 `h` 의 메시지가 이슈 `num` 을 가리키는가 — 반환 `(True|False, 조회 실패 사유 | None)`.
+    번호 뒤에 숫자가 이어지면(`…99210` ↔ `9921`) 다른 이슈다. 서브 이슈 표기(`…9921_2`)는 부모(`9921`) 지목에 귀속된다."""
+    try:
+        r = subprocess.run(["git", "-C", os.path.expanduser(cwd), "show", "-s", "--format=%B", h + "^{commit}", "--"],
+                           capture_output=True, text=True, timeout=GIT_PROBE_SECS, env=_git_env())
+    except (OSError, subprocess.SubprocessError) as e:
+        return False, _git_fail(e)
+    if r.returncode != 0:
+        return False, None
+    return re.search(r"Issue" + re.escape(num) + r"(?!\d)", r.stdout) is not None, None
+
+
 def _fresh_path(path: str, cwd: str, since: int) -> bool:
     """선언 산출이 실재하고 배분(재개·reopen) 이후 갱신됐는가 — 전부터 있던 파일은 이번 산출이 아니다."""
     p = os.path.expanduser(path)
@@ -1095,7 +1475,7 @@ def _fresh_path(path: str, cwd: str, since: int) -> bool:
                 lg = _git("log", "-1", "--format=%ct", "--", name)
                 if lg.returncode == 0 and lg.stdout.strip():
                     return int(lg.stdout.strip().splitlines()[-1]) >= since
-    except (OSError, subprocess.SubprocessError, ValueError):
+    except (OSError, subprocess.SubprocessError, ValueError):   # swallow-ok: git 증거 조회 실패 = 증거 없음(비-git 디렉토리·git 부재는 정상 경로)
         pass
     return mtime >= since
 
@@ -1132,6 +1512,9 @@ def topic_evidence(con: sqlite3.Connection, job: dict, since: int, closing=froze
          자식이 남아 있으면 애초에 보류된다(Issue781). 자식이 같은 회차에 닫히면 DB 는 아직 open 이라 `closing` 이 그것을 센다
          반려가 풀리지 않은 하위가 하나라도 있으면 증적 아님(prj3#Issue1002 ②)
     ⚠️ 본문에 적힌 **경로**는 증적이 아니다 — 실측 «미완» 보고도 `.md.draft` 를 언급했다. 산출 경로는 `--expect` 로 선언한다.
+    🔧 prj3#Issue1226 — topic 이 이슈를 맨 앞에서 지목하면(`Issue<N> 해결 …`) ⓒ·ⓓ 는 **귀속**도 본다: 보고 해시의 커밋 메시지가
+      그 번호를 담거나(`_commit_names_issue`) 대상 repo 완료 섹션에 그 이슈가 있어야 한다. 다른 이슈의 done 보고로 닫히던 사고 대응.
+      지목이 없는 topic·ⓑ(`--expect` 계약)는 종전 그대로. 이슈 배분(`--issue`)은 애초에 완료 섹션 대조라 대상 아님.
     ⚠️ `EVIDENCE_HASH_RE` 는 fbot id 의 hex 꼬리(`fbotreq-…-c59ad182`)도 잡는다 — repo 대조가 그것을 거른다.
     사유는 «git 조회 실패»(비repo·safe.directory·시간 초과)·«repo 에 없거나 배분 전 커밋»·«해시 없음» 을 가른다(검토 ⑤).
     """
@@ -1147,8 +1530,6 @@ def topic_evidence(con: sqlite3.Connection, job: dict, since: int, closing=froze
         if missing:
             return None, "선언 산출 부재·배분 뒤 갱신 없음: " + ", ".join(missing[:3])
         return {"kind": "expect", "paths": expect}, ""
-    if last:
-        return {"kind": "report", "request_id": last["id"]}, ""
     cwd = pl.get("cwd")
     hashes, seen = [], set()   # 최근 보고부터 — (해시, 보고 id)
     for r in reversed(reps):
@@ -1157,8 +1538,13 @@ def topic_evidence(con: sqlite3.Connection, job: dict, since: int, closing=froze
                 continue
             seen.add(h.lower())
             hashes.append((h, r["id"]))
-    git_err = None
-    if cwd and hashes:
+    # prj3#Issue1226 — 이슈를 지목한 topic 은 증적(보고 status·해시)이 **그 이슈의 산출**이어야 한다. 종전 ⓒ 는 명시 status=done 만 보고
+    #   닫았다(실측 `fbotdisp-1793376023-fd0ecbbc`: «<이슈> 해결» 배분이 다른 이슈 이야기의 done 보고로 closed). 귀속 확인 두 길:
+    #   보고 해시의 커밋 메시지가 지목 이슈 번호를 담거나 · 대상 repo 장부에서 지목 이슈가 완료 섹션에 있다. 지목이 없으면 종전 그대로
+    target = _topic_target_issue(pl.get("issue"))
+    git_err, mismatch = None, []
+    commit_hit = None
+    if cwd and hashes and (target or not last):
         ok, git_err = _git_probe(cwd)
         if ok:
             for h, rid in hashes:
@@ -1166,8 +1552,29 @@ def topic_evidence(con: sqlite3.Connection, job: dict, since: int, closing=froze
                 if err:
                     git_err = err   # 판정 불가 — «없다» 로 단정하지 않는다. 같은 원인이 반복될 것이라 더 묻지 않는다
                     break
-                if ct is not None and ct >= since:
-                    return {"kind": "commit", "hash": h, "request_id": rid}, ""
+                if ct is None or ct < since:
+                    continue
+                if target:
+                    named, err = _commit_names_issue(cwd, h, target)
+                    if err:
+                        git_err = err
+                        break
+                    if not named:
+                        mismatch.append(h[:8])   # 배분 뒤 커밋이나 다른 이슈의 산출이다
+                        continue
+                commit_hit = {"kind": "commit", "hash": h, "request_id": rid}
+                break
+
+    def _ledger_has_target():
+        return bool(target) and issue_completed_in(cwd, f"Issue{target}") is True
+
+    if last:
+        if target and not commit_hit and not _ledger_has_target():
+            return None, (f"워커 회신 status=done 이나 배분 이슈 Issue{target} 의 산출이 아니다 — 보고 해시가 그 이슈를 가리키지 않고"
+                          f"{'(다른 이슈 해시 ' + ', '.join(mismatch[:3]) + ')' if mismatch else ' 해시 없음'}, 완료 섹션에도 없다")
+        return {"kind": "report", "request_id": last["id"], **({"hash": commit_hit["hash"]} if commit_hit else {})}, ""
+    if commit_hit:
+        return commit_hit, ""
     if _is_nonexec(pl.get("role")):
         rows = con.execute(
             "SELECT id, status, payload, result FROM job WHERE kind = ?"
@@ -1186,7 +1593,12 @@ def topic_evidence(con: sqlite3.Connection, job: dict, since: int, closing=froze
             return {"kind": "children", "dispatches": kids[:10]}, ""
     if not reps:
         return None, "워커 보고 없음"
+    if target and _ledger_has_target():
+        return {"kind": "issue", "issue": f"Issue{target}"}, ""   # 해시는 못 맞췄어도 장부가 지목 이슈의 완료를 말한다
     if hashes:
+        if mismatch and not git_err:
+            return None, (f"보고의 커밋 해시 {', '.join(mismatch[:3])} 는 배분 이슈 Issue{target} 를 가리키지 않는다"
+                          " — 다른 이슈의 산출이다")
         if not cwd:
             return None, "배분 cwd 없음 — 보고의 커밋 해시를 대조할 repo 를 모른다"
         if git_err:
@@ -1207,7 +1619,7 @@ def _dispatch_since(job: dict) -> int:
     pl = job.get("payload") or {}
     res = _json_or_empty(job.get("result")) if not isinstance(job.get("result"), dict) else job["result"]
     reopened = int(res.get("reopened_at") or 0) if pl.get("ident_kind") == "topic" else 0
-    return max([job["created_at"], reopened]
+    return max([job["created_at"], reopened, int((pl.get("host_reboot_prev") or {}).get("resumed_at") or 0)]   # prj3#Issue1349 — 재부팅 재배분 이후
                + [h.get("resumed_at") or 0 for h in pl.get("defer_history") or []])
 
 
@@ -1332,6 +1744,10 @@ def _detect_pass(con, active, claimed, holding, handled, closing, found, unconf_
             if con.execute("SELECT 1 FROM job WHERE kind = ? AND owner = ? AND created_at >= ? LIMIT 1",
                            (SESSION_JOB_KIND, wid, since)).fetchone():
                 continue   # 몸체는 떴다(done 아닌 세션 — 쿼터·API 오류 종료 등). watch quota·재시도 경로 몫(prj3#Issue743)
+            # prj3#Issue1173 ⓑ — 몸체가 늦게 떴을 뿐이다: 배분 뒤 기동 단계(`launch-perm`)까지 갔으면 «미기동» 이 아니다.
+            #   창 셸 준비 전 send-keys 로 launch 줄이 늦게 실행돼 정상 배분 7건이 유예 뒤 상향됐다. 진짜 미출근은 watch no_checkin 몫
+            if _launched_since(con, wid, since):
+                continue
             why = "증거 세션 없음 — 배분 뒤 몸체 미기동"
             if kind == "issue":
                 canon = _canon_issue(pl.get("issue") or "")
@@ -1339,6 +1755,8 @@ def _detect_pass(con, active, claimed, holding, handled, closing, found, unconf_
                     continue   # 이슈 완료가 독립 증거 — 종전대로
                 if issue_done_unmarked(pl.get("cwd"), canon) is True:
                     why = "완료 섹션이나 완료 표기 누락 — Issue944"   # ① 우선(더 구체적)
+            elif _is_req_bare(pl) and issue_completed_in(pl.get("cwd"), _req_ref(pl.get("issue"))) is True:
+                continue   # prj3#Issue1173 ⓒ — Request.md 완료 소속이 독립 증거(이슈 배분의 완료 대조와 같은 자리)
             _unconf(job, pl, wid, None, why)
             continue
         # 🔴 배분 단위 확인 (prj3#Issue644 ⑥ — 2026-09-19 거짓 완료 실발생 대응)
@@ -1365,6 +1783,11 @@ def _detect_pass(con, active, claimed, holding, handled, closing, found, unconf_
             evidence = {"kind": "issue", "issue": canon}
         elif pl.get("ident_kind") == "topic":
             evidence, why = topic_evidence(con, job, since, closing)
+            if evidence is None and _is_req_ident(pl) and _req_ledger_ok(con, job, since):
+                # prj3#Issue1173 ⓒ — Req 배분은 대상 repo Request.md 완료 소속이 독립 증거다(보고·해시 없이 닫혀도 장부가 말한다)
+                canon = _req_ref(pl.get("issue"))   # prj3#Issue1284 — `Req42 처리 — …` 도 장부 키 Req42 로 대조
+                if issue_completed_in(pl.get("cwd"), canon) is True:
+                    evidence = {"kind": "issue", "issue": canon}
             if evidence is None:
                 _unconf(job, pl, wid, row, why)   # 이미 미확인이면 증적이 올 때까지 둔다(멱등)
                 continue
@@ -1399,10 +1822,14 @@ def ambiguous_parent_candidates(child: dict, dispatches: list) -> list:
     pl = child.get("payload") or {}
     if pl.get("parent_dispatch_id") or not pl.get("parent_ambiguous"):
         return []
+    # 값싼 비교(id·워커·시각)를 먼저, 카탈로그 조회(`_is_nonexec`)는 마지막에 — 모두 AND 라 결과는 같고, 배분 수천 건 × 모호 자식에서
+    #   조회가 47만 번 불리던 것이 status 50초+ 의 주범이었다(prj3#Issue1160)
+    owner = child.get("owner")
     return [p for p in dispatches
-            if p["id"] != child["id"] and _is_nonexec((p.get("payload") or {}).get("role"))
-            and (p.get("payload") or {}).get("worker_bot_id") == child.get("owner")
-            and p["created_at"] <= child["created_at"]]
+            if p["id"] != child["id"]
+            and (p.get("payload") or {}).get("worker_bot_id") == owner
+            and p["created_at"] <= child["created_at"]
+            and _is_nonexec((p.get("payload") or {}).get("role"))]
 
 
 def parents_with_live_children(active: list, closing: set = frozenset()) -> set:
@@ -1471,6 +1898,20 @@ def last_session_end(con: sqlite3.Connection, wid: str, since: int):
             "limit_type": pl.get("limit_type"), "error": pl.get("error")}
 
 
+_HUMAN_RESIDUE = re.compile(r"\[(사람|승인)\]")
+
+
+def _human_residue(con: sqlite3.Connection, job: dict, since: int):
+    """배분 `job` 워커의 **마지막** 상향 보고에 사람 몫 잔여 태그([사람]·[승인] — 남은 일 보고 규약 prj3#Issue1008)가 있나 (prj3#Issue1397).
+
+    반환 `{id, tags}` 또는 None. 마지막 보고만 본다 — 앞 보고의 잔여를 뒤 보고가 해소했을 수 있다. `[세션]` 은 워커 자신의 몫이라 아니다."""
+    reps = worker_reports(con, job, since)
+    if not reps:
+        return None
+    tags = sorted({f"[{t}]" for t in _HUMAN_RESIDUE.findall(reps[-1]["body"])})
+    return {"id": reps[-1]["id"], "tags": "·".join(tags)} if tags else None
+
+
 def quota_since(job: dict) -> int:
     """쿼터 종료 판정의 세션 하한 — 배분 생성·몸체 기동·자동 재개 중 **가장 늦은** 시각 (prj3#Issue1013).
 
@@ -1524,7 +1965,7 @@ def quota_entry(job: dict, wid: str, quota: dict) -> dict:
     pl = job["payload"]
     spawn = _spawn_commands(wid, pl.get("issue") or pl.get("topic") or "", pl.get("cwd") or "",
                             pl.get("prj"), role=pl.get("role"), disp_id=job["id"],
-                            model=pl.get("model_override"))
+                            model=pl.get("model_override"), isolate=pl.get("isolate"))
     return {"job_id": job["id"], "issue": pl.get("issue") or pl.get("topic"), "worker_bot_id": wid, **quota,
             "respawn": spawn.get(spawn.get("run", "agent"))}
 
@@ -1637,6 +2078,58 @@ def resume_quota_blocked(now=None, dry_run: bool = False, batch=None, pol=None) 
     return {"resumed": applied, "deferred_count": rest, "mode": "apply"}
 
 
+def resume_host_reboot(now=None, dry_run: bool = False, batch=None, pol=None) -> dict:
+    """호스트 비정상 재부팅으로 `blocked(host_reboot)` 가 된 배분을 `open` + `spawn_pending` 으로 **1회** 되돌린다 (prj3#Issue1349 ③).
+
+    reap 이 부팅 시각 > 마지막 heartbeat 인 몸체를 lease 만료 대기 없이 `blocked(host_reboot)` 로 접는다(fbot-state `cmd_reap`).
+    이 함수는 tick 의 sweep 이 부팅 직후 첫 회차에 부르는 자동 재배분이다 — 사람·팀장이 몸체 일괄 사망을 손으로 잇지 않는다.
+    기동은 호출자(`cmd_sweep`)가 `spawn_pending(only=…)` 로 잇는다 — 배치(wake)·동시 상한·**미커밋 작업물 이어받기 지시**는
+    `spawn_dispatch` 한 곳(`host_reboot_prev` 표지를 보고 resume 형태로 띄운다).
+    ⚠️ 새 배분이 아니다 — 월 예산·수요측 가드를 다시 태우지 않는다(`resume_quota_blocked` 와 같은 셈). 회차당 `batch` 건(쿼터 재개 상한 공유).
+    **1회성**: `payload.host_reboot` 를 `host_reboot_prev`(+`resumed_at`)로 옮기고 blocked 표지를 걷는다 — 같은 호출 재실행은 대상 없음.
+    `worker_died`(부팅 증거 없는 사망) 건은 대상이 아니다 — 종전 경로(사람·팀장 판단). 반환 `{resumed: [{job_id, issue, role, worker_bot_id,
+    boottime}], deferred_count, mode}` (dry-run 은 재개 예정분, 원장 무변경).
+    """
+    pol = pol if pol is not None else load_policy()
+    now = int(now if now is not None else time.time())
+    limit = int(batch or pol.get(QUOTA_RESUME_BATCH_KEY) or QUOTA_RESUME_BATCH_DEFAULT)
+    con = connect()
+    try:
+        ready = []
+        for j in active_dispatches(con):
+            hr = (j["payload"] or {}).get("host_reboot")
+            if j["status"] != "blocked" or (j["payload"] or {}).get("blocked_by") != "host_reboot" or not isinstance(hr, dict):
+                continue
+            ready.append((int(hr.get("at") or 0), j["created_at"], j))
+        ready.sort(key=lambda x: (x[0], x[1]))
+        picked = [x[2] for x in ready[:limit]]
+        rows = [{"job_id": j["id"], "issue": j["payload"].get("issue"), "role": j["payload"].get("role"),
+                 "worker_bot_id": j["payload"].get("worker_bot_id"),
+                 "boottime": (j["payload"].get("host_reboot") or {}).get("boottime")} for j in picked]
+        rest = max(0, len(ready) - len(picked))
+        if dry_run or not picked:
+            return {"resumed": rows, "deferred_count": rest, "mode": "dry-run" if dry_run else "apply"}
+        con.execute("BEGIN IMMEDIATE")
+        applied = []
+        for j, r in zip(picked, rows):
+            pl = dict(j["payload"])
+            pl["host_reboot_prev"] = dict(pl.pop("host_reboot"), resumed_at=now)
+            pl.pop("blocked_by", None)
+            for k in ("spawned_at", "spawn_placed_at", "spawn_attempts", "spawn_error", "spawn_gave_up"):
+                pl.pop(k, None)       # 새 몸체로 다시 배치·기동 — 낡은 기동 기록이 spawn_pending 의 «이미 기동됨» 가드를 켜지 않게
+            pl["spawn_pending"] = True
+            _ev(con, BOT_ID, "resume", f"{j['id']}: 호스트 재부팅 뒤 자동 재배분"[:120], j["id"])
+            cur = con.execute(
+                "UPDATE job SET status = 'open', blocked_since = NULL, payload = ?"
+                " WHERE id = ? AND status = 'blocked'", (json.dumps(pl, ensure_ascii=False), j["id"]))
+            if cur.rowcount == 1:
+                applied.append(r)
+        con.execute("COMMIT")
+    finally:
+        con.close()
+    return {"resumed": applied, "deferred_count": rest, "mode": "apply"}
+
+
 def _hhmm(epoch) -> str:
     return time.strftime("%H:%M", time.localtime(epoch)) if epoch else "미상"
 
@@ -1652,8 +2145,8 @@ def session_watermark(con: sqlite3.Connection) -> int:
     if row is not None:
         try:
             return int(row["value"])
-        except (TypeError, ValueError):
-            pass
+        except (TypeError, ValueError) as e:   # kv 값이 정수가 아니다 — 기본값으로 가되 오염 사실을 남긴다(prj3#Issue1188)
+            _db().swallowed("lead.notify-session-kv", e)
     return int(time.mktime(time.strptime(time.strftime("%Y-%m-%d"), "%Y-%m-%d")))
 
 
@@ -1866,6 +2359,10 @@ def run_sweep(dry_run: bool = False, exclude=()) -> dict:
                     "resumed": resumed, "held": held, "quota_blocked": quota_blocked,
                     "watermark": wm, "enqueued": None,
                     "mode": "dry-run" if dry_run else "apply"}
+        for c in done:   # prj3#Issue1270 — 팀장 수령 시 외부 엔진 상태 한 줄(비차단 표시)
+            _o = outer_status(con, c)
+            if _o:
+                c["outer"] = _o
         con.execute("BEGIN IMMEDIATE")
         for c in done:
             _ev(con, c.get("worker_bot_id") or BOT_ID, "done", f"완료 판정: {(c.get('issue') or '')[:80]}", c.get("job_id") or "")   # prj3#Issue575
@@ -1878,6 +2375,7 @@ def run_sweep(dry_run: bool = False, exclude=()) -> dict:
                              "session_job_id": c["session_job_id"],
                              "evidence": c.get("evidence"),               # prj3#Issue929 — 무엇이 완료를 보증했나
                              "claude_tokens": c.get("claude_tokens"),     # prj3#Issue699_2
+                             **({"outer": c["outer"]} if c.get("outer") else {}),   # prj3#Issue1270
                              "from_status": c["from_status"], "swept_at": now},
                             ensure_ascii=False), c["job_id"]),
             )
@@ -1918,6 +2416,11 @@ def run_sweep(dry_run: bool = False, exclude=()) -> dict:
         alert_quota_streak(quota_blocked)
         held = []
         resumed = promote_deferred(con, held_out=held)   # prj3#Issue861 — 이번 회차 done 을 반영한 뒤 미룬 배분 승격
+        try:   # prj3#Issue1284 ③ — 닫힌 배분이 Req 의 마지막이었는데 Req 가 접수·처리중이면 이동 대기. 표시용이라 실패가 종결을 막지 않는다
+            req_wait = _req_followups(con, done)
+        except Exception as _e:
+            _db().swallowed("lead.run_sweep.req_followups", _e)
+            req_wait = []
     finally:
         con.close()
 
@@ -1946,6 +2449,7 @@ def run_sweep(dry_run: bool = False, exclude=()) -> dict:
         parts.append("배분 완료 {}건 — {}".format(len(done), " · ".join(
             f"{c['issue'] or '?'}({c['role'] or '?'}/{c['worker_bot_id']})"
             + ("[에스컬레이션 해소]" if c["from_status"] == "blocked" else "")
+            + (f"[{c['outer']}]" if c.get("outer") else "")   # prj3#Issue1270
             for c in done)))
     if unconf:
         parts.append("완료 미확인 {}건 — {}".format(len(unconf), " · ".join(
@@ -1962,6 +2466,9 @@ def run_sweep(dry_run: bool = False, exclude=()) -> dict:
         parts.append("봇 작업 완료 {}건 — {}".format(len(sessions), " · ".join(
             f"{x['title']}" + (f": {x['task'][:40]}" if x["task"] else "")
             for x in sessions)))
+    if req_wait:   # prj3#Issue1284 ③
+        parts.append("Req 완료 이동 대기 {}건 — {}".format(len(req_wait), " · ".join(
+            f"{x['req']}(prj{x['prj']})" if x.get("prj") else x["req"] for x in req_wait)))
     if resumed:
         parts.append("미룬 배분 승격 {}건 — {}".format(len(resumed), " · ".join(
             f"{x['issue'] or '?'}({x['role'] or '?'}) ← {x['until_job']}" for x in resumed)))
@@ -2126,10 +2633,7 @@ def _give_up_unconfirmed(limit: int, skip=(), base_s=None) -> list:
                     claimed.append(c)
             con.execute("COMMIT")
     except Exception as e:
-        try:
-            con.execute("ROLLBACK")
-        except sqlite3.Error:
-            pass
+        _db().rollback(con, "lead.rollback#1")
         print(f"[fbot-lead] 미확인 통지 포기 표지 실패(다음 sweep 재시도): {e}", file=sys.stderr)
         return []
     finally:
@@ -2145,7 +2649,7 @@ def _give_up_unconfirmed(limit: int, skip=(), base_s=None) -> list:
                      f" · 미확인 사유: {c.get('reason') or '?'}"
                      + (f" [경보 재시도 — 앞선 경보 {c.get('alert_attempts') or '?'}회 실패]" if c.get("notify_state") == "alert_retry"
                         else tag.get(c.get("notify_state"), "")))
-    lines.append("정리: python3 ~/.claude/hooks/fbot-lead.py close --job-id <id> --evidence \"<커밋 해시·산출 경로>\""
+    lines.append(f"정리: python3 {HOOKS_GUIDE}/fbot-lead.py close --job-id <id> --evidence \"<커밋 해시·산출 경로>\""
                  " | cancel --job-id <id> --reason \"<사유>\" (다시 시킬 일이면 cancel 뒤 dispatch)")
     try:
         alert_id, err = mq_alert("\n".join(lines)), None
@@ -2208,10 +2712,7 @@ def _record_notices(items: list) -> None:
                             (str(n.get("error") or "?")[:200], now, c["job_id"], JOB_KIND, uc))
         con.execute("COMMIT")
     except Exception as e:
-        try:
-            con.execute("ROLLBACK")
-        except sqlite3.Error:
-            pass
+        _db().rollback(con, "lead.rollback#2")
         print(f"[fbot-lead] 통지 기록 실패: {e}", file=sys.stderr)
     finally:
         con.close()
@@ -2229,10 +2730,10 @@ def _notify_unconfirmed(c: dict) -> dict:
     jid, wid = c["job_id"], c.get("worker_bot_id") or "?"
     body = (f"[완료 미확인] 배분 {jid} ({c.get('issue') or '?'} · {c.get('role') or '?'}/{wid}) — 워커는 퇴근했으나 "
             f"산출 증적이 없다: {c.get('reason') or '?'}. 원장은 blocked(unconfirmed) 로 두었다(완료로 세지 않음).\n"
-            f"- 산출을 확인했으면: python3 ~/.claude/hooks/fbot-lead.py close --job-id {jid} --evidence \"<커밋 해시·산출 경로>\"\n"
-            f"- 무의미해졌으면: python3 ~/.claude/hooks/fbot-lead.py cancel --job-id {jid} --reason \"<사유>\"\n"
+            f"- 산출을 확인했으면: python3 {HOOKS_GUIDE}/fbot-lead.py close --job-id {jid} --evidence \"<커밋 해시·산출 경로>\"\n"
+            f"- 무의미해졌으면: python3 {HOOKS_GUIDE}/fbot-lead.py cancel --job-id {jid} --reason \"<사유>\"\n"
             f"- 다시 시킬 일이면: cancel 뒤 dispatch --topic … (산출을 --expect PATH 로 선언)\n"
-            f"- 결정·확인을 기다리며 미룰 일이면: python3 ~/.claude/hooks/fbot-lead.py defer --job-id {jid} --reason \"<사유>\" "
+            f"- 결정·확인을 기다리며 미룰 일이면: python3 {HOOKS_GUIDE}/fbot-lead.py defer --job-id {jid} --reason \"<사유>\" "
             f"(close 는 선행 완료로 오인돼 종속 배분을 승격시킨다)")
     extra = {"dispatch_id": jid, "worker_bot_id": wid, "session_job_id": c.get("session_job_id")}
     try:
@@ -2261,6 +2762,69 @@ def cmd_session_end(args) -> int:
     return 0
 
 
+RESUME_GRACE_SECS = 180      # 답 직후 재기동 몸체가 출근하기까지 «재기동 중» 으로 보는 상한(초) — 넘으면 미완료 종료로 판정한다
+
+
+def worker_end_verdict(con: sqlite3.Connection, wid, since: int, job_id=None, now=None) -> dict:
+    """격리 배분 워커의 «몸체가 끝났는데 완료 마커가 없을 때» 판정 **단일 지점** (prj3#Issue1279) — fpm-do 대기가 이 출력만 읽는다.
+
+    fpm-do(저장소 밖)는 격리 worktree 의 완료 마커만 보고(prj3#Issue1263 ①) 워커 세션이 마커 없이 normal 종료한 것을 몰라 PM_DO_TIMEOUT 1800초를
+    채웠다(워커가 착수 대신 질문으로 끝난 실측). 마커가 없는 경우의 갈래만 여기서 가른다 — 마커가 있으면 fpm-do 가 먼저 완료로 본다.
+
+    verdict:
+      · `running`        — 세션 기록이 아직 없거나(몸체 실행 중) 종료 뒤 새 몸체가 출근했다(재기동된 몸체가 일하는 중) → 계속 기다린다
+      · `other`          — normal 이 아닌 종료(quota·api_error·interrupted·구 기록) — 쿼터는 fpm-do 기존 경로(rc 6), 나머지는 종전 대기
+      · `waiting_answer` — normal 종료 + 이 워커·배분 앞으로 열린 요청(질문/defer, 팀장 답 미도착) → 답과 재기동을 기다린다
+      · `resuming`       — 답이 방금 왔고(`resumed_at` ≥ 종료, 유예 안) 재기동 몸체 출근 전 → 기다린다
+      · `unfinished`     — normal 종료 + 열린 요청 없음 + 재기동 징후 없음 → **미완료 종료**: 기다려도 마커는 오지 않는다 → fpm-do 가 즉시 rc≠0
+    판정은 원장 읽기만 한다(재판정 없음 — 종료 사유는 퇴근 훅이 적은 것)."""
+    now = int(now or time.time())
+    if not wid:
+        return {"verdict": "running", "reason": "worker 미지정 — 판정 재료 없음(종전 대기)"}
+    end = last_session_end(con, wid, int(since or 0))
+    if end is None:
+        return {"verdict": "running", "reason": "세션 종료 기록 없음 — 몸체 실행 중"}
+    if end.get("end_reason") != "normal":
+        return {"verdict": "other", "end": end, "reason": f"종료 사유 {end.get('end_reason')!r} — normal 아님(종전 경로)"}
+    end_at = int(end.get("at") or 0)
+    ci = con.execute("SELECT MAX(created_at) FROM job WHERE kind = 'fbot_event' AND owner = ?"
+                     " AND json_extract(payload, '$.type') = 'state:checkin'", (wid,)).fetchone()
+    if int((ci[0] if ci else 0) or 0) > end_at:
+        return {"verdict": "running", "end": end, "reason": "종료 뒤 새 몸체가 출근했다(재기동된 몸체 실행 중)"}
+    reqs = []
+    for r in con.execute("SELECT id, payload FROM job WHERE kind = 'fbot_request' AND status = 'open' AND result IS NULL"
+                         " AND json_extract(payload, '$.from') = ? ORDER BY created_at", (wid,)):
+        rp = _json_or_empty(r["payload"])
+        if not job_id or job_id in (rp.get("dispatch"), rp.get("dispatch_id"), rp.get("corr_id")):
+            reqs.append(r["id"])
+    if reqs:
+        return {"verdict": "waiting_answer", "end": end, "requests": reqs,
+                "reason": f"워커가 질문/보고로 끝냈고 답 대기 중 — 팀장 답(reply)이 오면 같은 worktree 로 재기동된다: {', '.join(reqs)}"}
+    resumed_at = 0
+    if job_id:
+        jr = con.execute("SELECT payload FROM job WHERE id = ? AND kind = 'fbot_dispatch'", (job_id,)).fetchone()
+        resumed_at = int(_json_or_empty(jr["payload"] if jr else None).get("resumed_at") or 0)
+    if resumed_at >= end_at and now - resumed_at < RESUME_GRACE_SECS:
+        return {"verdict": "resuming", "end": end, "resumed_at": resumed_at,
+                "reason": f"답이 도착해 재기동 중({now - resumed_at}s 전) — 새 몸체 출근 대기"}
+    iso = f"iso-{job_id}" if job_id else "iso-<배분 id>"
+    return {"verdict": "unfinished", "end": end,
+            "reason": "워커 세션이 normal 로 끝났으나 완료 마커가 없고 열린 질문도 없다 — 기다려도 완료는 오지 않는다",
+            "hint": (f"워커 {wid} 가 일을 끝내지 않고 종료했다. 확인: 격리 worktree({iso}) 의 변경·transcript → "
+                     f"결과가 있으면 `fbot-lead.py isolation collect --job-id {job_id or '<배분 id>'}`, 없으면 `fbot-lead.py cancel`·재배분")}
+
+
+def cmd_worker_end(args) -> int:
+    """격리 배분 워커 종료 판정 조회 (prj3#Issue1279) — fpm-do 대기가 부른다. 원장 읽기 전용."""
+    con = connect()
+    try:
+        v = worker_end_verdict(con, args.worker, args.since, args.job_id)
+    finally:
+        con.close()
+    emit({"ok": True, "action": "worker-end", "worker": args.worker, "since": args.since, "job_id": args.job_id, **v})
+    return 0
+
+
 def cmd_sweep(args) -> int:
     """완료 감지 스윕 — 상태 전이 시점 통지의 진입점(tick worker 주기 편입)."""
     out = run_sweep(dry_run=args.dry_run)
@@ -2278,6 +2842,10 @@ def cmd_sweep(args) -> int:
             out["quota_resume_targets"] = resume_quota_blocked(dry_run=True)["resumed"]
         except Exception as _e:  # noqa: BLE001
             print(f"[fbot-lead] 쿼터 재개 예정 조회 실패: {_e}", file=sys.stderr)
+        try:
+            out["host_reboot_resume_targets"] = resume_host_reboot(dry_run=True)["resumed"]
+        except Exception as _e:  # noqa: BLE001
+            print(f"[fbot-lead] 호스트 재부팅 재배분 예정 조회 실패: {_e}", file=sys.stderr)
     else:
         # prj3#Issue1013 ②④ — 리셋이 지난 쿼터 blocked 배분을 open 으로 되돌리고 이어 기동한다. 사람·팀장이 watch 를 돌리지 않아도
         #   tick 의 sweep 한 번으로 재개된다(쿼터는 감시자도 함께 죽인다). 실패는 sweep 결과를 막지 않는다 — 표지가 남아 tick `spawn --pending` 이 잇는다
@@ -2290,6 +2858,17 @@ def cmd_sweep(args) -> int:
         except Exception as _e:  # noqa: BLE001
             out.setdefault("quota_resumed", [])
             print(f"[fbot-lead] 쿼터 재개 실패(tick 백스톱 대기): {_e}", file=sys.stderr)
+        # prj3#Issue1349 ③ — 호스트 비정상 재부팅으로 blocked(host_reboot) 가 된 배분을 1회 open 으로 되돌리고 이어 기동한다.
+        #   reap 이 부팅 시각 > heartbeat 로 분류한 직후 같은 tick 의 sweep 이다(부팅 직후 wake 1회) — 사람이 몸체 일괄 사망을 손으로 잇지 않는다
+        try:
+            hr = resume_host_reboot()
+            out["host_reboot_resumed"] = hr["resumed"]
+            out["host_reboot_deferred"] = hr["deferred_count"]
+            hids = {r["job_id"] for r in hr["resumed"]}
+            out["host_reboot_spawned"] = spawn_pending(only=hids) if hids else []
+        except Exception as _e:  # noqa: BLE001
+            out.setdefault("host_reboot_resumed", [])
+            print(f"[fbot-lead] 호스트 재부팅 재배분 실패(tick `spawn --pending` 백스톱 대기): {_e}", file=sys.stderr)
     emit({"ok": True, "action": "sweep", **out})
     return 0
 
@@ -2348,8 +2927,9 @@ def cmd_cancel(args) -> int:
     """
     reclaim = bool(getattr(args, "reclaim", False)) or args.by in RECLAIM_CALLERS
 
-    def _hit(j_id, issue):
-        return (args.job_id and j_id == args.job_id) or (args.issue and issue == args.issue)
+    def _hit(j_id, issue, payload=None):
+        return bool((args.job_id and j_id == args.job_id)
+                    or _hit_issue(payload if payload is not None else {"issue": issue}, args.issue))
 
     # prj3#Issue929 ③ — **명시 취소**의 대상은 취소 직전 sweep 에서 뺀다. 종전엔 그 sweep 이 대상을 먼저 completed 로
     #   닫아 «취소» 가 «완료» 로 바뀌었다(취소가 성과로 집계되고 미룬 배분이 승격). 취소는 주체가 알고서 내린 판단이다.
@@ -2361,7 +2941,7 @@ def cmd_cancel(args) -> int:
         _c = connect()
         try:
             exclude = tuple(j["id"] for j in active_dispatches(_c)
-                            if j["payload"].get("ident_kind") == "topic" and _hit(j["id"], j["payload"].get("issue")))
+                            if j["payload"].get("ident_kind") == "topic" and _hit(j["id"], j["payload"].get("issue"), j["payload"]))
         finally:
             _c.close()
     sw = run_sweep(dry_run=args.dry_run, exclude=exclude)
@@ -2372,7 +2952,7 @@ def cmd_cancel(args) -> int:
     con = connect()
     try:
         targets = [j for j in active_dispatches(con)
-                   if _hit(j["id"], j["payload"].get("issue")) and j["id"] not in swept_ids]
+                   if _hit(j["id"], j["payload"].get("issue"), j["payload"]) and j["id"] not in swept_ids]
         if not targets and not swept:
             key = args.job_id or args.issue
             # Reject 는 **수요측 가드 판정 번호** 전용이다(①~⑤) — 취소 대상 부재는 그 축이 아니다.
@@ -2404,7 +2984,7 @@ def cmd_cancel(args) -> int:
                     pl = j["payload"]
                     spawn = _spawn_commands(r["worker_bot_id"], pl.get("issue") or "", pl.get("cwd") or "",
                                             pl.get("prj"), role=pl.get("role"), disp_id=r["job_id"],
-                                            model=pl.get("model_override"))
+                                            model=pl.get("model_override"), isolate=pl.get("isolate"))
                     blocked.append({**r, "respawn": spawn.get(spawn.get("run", "agent"))})
                 continue
             if act == "done_external":
@@ -2434,12 +3014,58 @@ def cmd_cancel(args) -> int:
     finally:
         con.close()
     _close_requests(applied + closed, "cancel")
+    live = _notify_live_workers(applied, args.reason, args.by)
     skipped = [r for r in rows if r not in applied and r not in closed
                and r["job_id"] not in {b["job_id"] for b in blocked}]
     emit({"ok": True, "action": "cancel", "mode": "apply", "verdict": args.verdict, "reclaim": reclaim,
           "swept": swept, "closed": closed, "blocked": blocked,
-          "cancelled": applied, "skipped_raced": skipped, "count": len(applied)})
+          "cancelled": applied, "skipped_raced": skipped, "count": len(applied), "live_worker": live})
     return 0
+
+
+def _notify_live_workers(applied, reason, by) -> list:
+    """취소된 배분의 **살아 있는 워커 몸체**를 찾아 알리고 호출자에게 돌려준다 (prj3#Issue1224).
+
+    실측 2026-10-31: 취소 응답만 본 팀장이 «산출물 없음» 을 총괄에 보고했는데, 이미 돌던 워커가 작업을 마쳐 커밋했다.
+    생존 판정은 fbot-state `body_liveness` 단일 지점(`alive` 만 — 모르는 것을 산 것으로 지어내지 않는다). 살아 있으면 워커 앞에
+    취소 통지를 적재한다(`notify_worker_cancelled` — 몸체는 **강제 종료하지 않는다**, 파괴 동작). 통지 실패는 취소를 되돌리지 않고
+    항목의 `notice_error` 로 드러낸다. 퇴근·사망·판정 불가 워커는 빈 결과."""
+    out = []
+    todo = [r for r in applied if r.get("worker_bot_id")]
+    if not todo:
+        return out
+    con = connect()
+    try:
+        for r in todo:
+            wid = r["worker_bot_id"]
+            bot = con.execute("SELECT * FROM bot WHERE bot_id = ?", (wid,)).fetchone()
+            if bot is None:
+                continue
+            try:
+                verdict, why = _state_required("몸체 생존 판정(body_liveness)").body_liveness(bot, int(time.time()))
+            except FbotError as e:
+                _db().swallowed("lead.cancel.body_liveness", e)
+                continue
+            if verdict != "alive":
+                continue
+            try:
+                sid = bot["session_id"]
+            except (IndexError, KeyError):
+                sid = None
+            item = {"job_id": r["job_id"], "bot_id": wid, "session": sid, "liveness": why}
+            try:
+                n = _inbox_mod().notify_worker_cancelled(r["job_id"], wid, reason or "", by or "")
+            except Exception as e:                       # 통지 실패가 이미 커밋된 취소를 막지 않는다
+                n = {"ok": False, "error": f"{type(e).__name__}: {e}"}
+            if n.get("ok"):
+                item["notice_id"] = n.get("id")
+            else:
+                item["notice_error"] = n.get("error")
+                print(f"[fbot-lead] 취소 통지 실패({r['job_id']} → {wid}): {n.get('error')}", file=sys.stderr)
+            out.append(item)
+    finally:
+        con.close()
+    return out
 
 
 # prj3#Issue819 — `cancel` 을 **회수**로 읽는 주체. hub fbot-map 원클릭은 «원장만 안 닫힌 것» 을 치우려는
@@ -2496,6 +3122,11 @@ def cmd_reopen(args) -> int:
       `reaped` 로 닫혔는데 여기가 `done` 만 봐서 **복구 경로가 없었다**. 거짓 종결이라는
       점에서 거짓 `done` 과 같은 사건이다.
 
+    🔧 prj3#Issue1169 — **reap 발 `blocked(worker_died)` 도 대상이다 — 워커 몸체가 지금 살아 있을 때만**(fbot-state `row_presence`).
+      lease 만료 오판으로 접힌 생존 몸체 배분을 `open` 으로 되돌려 서킷브레이커 «연속 실패» 에서 뺀다. reap 사유·재배분 명령은
+      `reopened_from.worker_died` 에 보존. ⚠️ 워커 봇 자체의 상태(reap 이 퇴근시킨 `checkout`)는 건드리지 않는다 — 전이표상
+      checkout → working 직행이 없으므로 몸체 세션이 `fbot-state transition --to checkin` 으로 재출근한다.
+
     🔧 prj3#Issue929 ③ — `reopened_at` 이 sweep 의 증거 시작 시각이 된다(`_dispatch_since`). 원 result 를 `reopened_from` 으로
       옮기면 그 `session_job_id` 가 claimed 집합에서 빠지는데, since 가 배분 생성 시각 그대로라 거짓 완료를 낸 바로 그 세션이
       다음 sweep 에 다시 증거가 돼 재종결됐다. reopen 이전의 세션·보고는 이제 증거가 아니다 — 새 세션(재기동)이 있어야 닫힌다.
@@ -2509,21 +3140,34 @@ def cmd_reopen(args) -> int:
     con = connect()
     try:
         rows = []
+        no_alive = []   # prj3#Issue1169 — reap 발 worker_died 지만 몸체 생존이 확인되지 않아 되살리지 않은 배분
         for r in con.execute(
                 "SELECT id, status, payload, result FROM job WHERE kind = ?"
-                " AND status IN " + st_sql +
+                " AND (status IN " + st_sql + " OR status = 'blocked')"
                 " ORDER BY created_at DESC", (JOB_KIND,)).fetchall():
             try:
                 pl = json.loads(r["payload"] or "{}")
             except (ValueError, TypeError):
                 continue
-            if (args.job_id and r["id"] == args.job_id) or \
-               (args.issue and pl.get("issue") == args.issue):
+            if r["status"] == "blocked":
+                # prj3#Issue1169 — `blocked(worker_died, by: reap)` 는 몸체 생존이 **지금 확인될 때만** 되살린다(lease 만료 오판 복구).
+                #   그 밖의 blocked(미확인·에스컬레이션·회수 발 worker_died)는 사람 판단 대기라 대상이 아니다
+                if pl.get("blocked_by") != "worker_died" or (pl.get("worker_died") or {}).get("by") != "reap":
+                    continue
+                if not ((args.job_id and r["id"] == args.job_id) or _hit_issue(pl, args.issue)):
+                    continue
+                if not _worker_body_alive(con, pl.get("worker_bot_id")):
+                    no_alive.append(r["id"])
+                    continue
+            if (args.job_id and r["id"] == args.job_id) or _hit_issue(pl, args.issue):
                 rows.append({"job_id": r["id"], "from_status": r["status"], "issue": pl.get("issue"),
                              "role": pl.get("role"), "worker_bot_id": pl.get("worker_bot_id"),
-                             "result": r["result"]})
+                             "result": r["result"], "worker_died": pl.get("worker_died")})
         if not rows:
             key = args.job_id or args.issue
+            if no_alive:
+                raise FbotError(f"되살릴 수 없음: {', '.join(no_alive)} — reap 발 blocked(worker_died) 는 워커 몸체가 지금 살아 있을 때만 "
+                                f"open 으로 되돌린다(fbot-state `row_presence` 판정 — 몸체 없음·판정 불가). 몸체가 죽었으면 재배분 명령(`payload.worker_died.respawn`)으로 간다")
             raise FbotError(f"되살릴 대상 없음: {key} — `done`·`reaped` 상태의 배분이 아니다"
                             + ("" if evidence else " (`cancelled` 는 --evidence <커밋 해시> 가 있어야 대상)"))
         if args.dry_run:
@@ -2536,12 +3180,21 @@ def cmd_reopen(args) -> int:
         applied = []
         for r in rows:
             _ev(con, args.by or BOT_ID, "reopen", f"{r['job_id']}: {args.reason}"[:120], r["job_id"])
-            cur = con.execute(
-                "UPDATE job SET status = 'open', result = ? WHERE id = ? AND status IN " + st_sql,
-                (json.dumps({"reopened_by": args.by, "reason": args.reason, "evidence": evidence,
-                             "reopened_at": now, "reopened_from": r["result"],
-                             "reopened_from_status": r["from_status"]},
-                            ensure_ascii=False), r["job_id"]))
+            if r["from_status"] == "blocked":
+                # prj3#Issue1169 — reap 발 worker_died: 사유·재배분 명령은 `reopened_from` 에 보존하고 blocked 표지를 걷는다
+                cur = con.execute(
+                    "UPDATE job SET status = 'open', blocked_since = NULL, result = ?,"
+                    " payload = json_remove(payload, '$.blocked_by', '$.worker_died') WHERE id = ? AND status = 'blocked'",
+                    (json.dumps({"reopened_by": args.by, "reason": args.reason, "evidence": evidence,
+                                 "reopened_at": now, "reopened_from": {"worker_died": r["worker_died"]},
+                                 "reopened_from_status": "blocked"}, ensure_ascii=False), r["job_id"]))
+            else:
+                cur = con.execute(
+                    "UPDATE job SET status = 'open', result = ? WHERE id = ? AND status IN " + st_sql,
+                    (json.dumps({"reopened_by": args.by, "reason": args.reason, "evidence": evidence,
+                                 "reopened_at": now, "reopened_from": r["result"],
+                                 "reopened_from_status": r["from_status"]},
+                                ensure_ascii=False), r["job_id"]))
             if cur.rowcount == 1:
                 applied.append({k: v for k, v in r.items() if k != "result"})
         con.execute("COMMIT")
@@ -2550,6 +3203,31 @@ def cmd_reopen(args) -> int:
     emit({"ok": True, "action": "reopen", "mode": "apply",
           "reopened": applied, "count": len(applied)})
     return 0
+
+
+def _check_rechain(con: sqlite3.Connection, until_job: str, target_ids) -> None:
+    """`defer --until-job` 선행 재걸기 검증 — 거부면 `FbotError`(전건 무변경) (prj3#Issue1386).
+
+    ① 새 선행이 원장의 **미종결 배분**이어야 한다(없거나 done·cancelled 등 종결이면 거부 — 이미 끝난 선행은 sweep 이 즉시 승격한다).
+    ② 자기 자신 거부. ③ 순환 거부 — 새 선행에서 `deferred_until_job` 을 거슬러 올라가 대상 행에 닿으면(새 선행이 대상의 후행 체인) 거부.
+    """
+    live = {j["id"]: j for j in active_dispatches(con)}
+    if until_job not in live:
+        row = con.execute("SELECT status FROM job WHERE id = ? AND kind = ?", (until_job, JOB_KIND)).fetchone()
+        why = "원장에 없다" if row is None else f"이미 종결({row['status']})이다 — 즉시 재개 판정은 sweep 이 한다"
+        raise FbotError(f"선행 job 거부: {until_job} {why}")
+    for tid in target_ids:
+        if tid == until_job:
+            raise FbotError(f"선행 job 거부: {until_job} 은 자기 자신이다")
+    targets = set(target_ids)
+    seen = set()
+    cur = until_job
+    while cur and cur not in seen:   # 새 선행 → 그 선행의 선행 → … (체인을 거슬러 대상에 닿으면 순환)
+        seen.add(cur)
+        pre = (live.get(cur, {}).get("payload") or {}).get("deferred_until_job")
+        if pre in targets:
+            raise FbotError(f"선행 job 거부: {until_job} 은 {pre} 의 후행 체인에 있다 — 순환")
+        cur = pre
 
 
 def cmd_defer(args) -> int:
@@ -2574,29 +3252,40 @@ def cmd_defer(args) -> int:
       (Issue1049 `a1534e0d`). 선행 대기·옛 사유는 `defer_history`(`deferred_from: until_job`·`held_by`)로 옮긴다 —
       `promote_deferred` 는 `deferred_until_job` 있는 행만 보므로 재개 판정이 원장 한 곳에서 끝난다. 이미 수동 보류인
       `deferred` 는 대상 아님(사유 덮어쓰기 금지).
+    🔧 prj3#Issue1386 — **`--until-job <job_id>` 선행 재걸기.** 순서를 바꿔 선행을 다른 job 으로 미루려 하면 종전 `defer` 는
+      수동 보류로만 떨어져(위 Issue1055) 자동 재개가 끊겼다(prj41 Req37_3 → Req38 체인 정지). 이 옵션은 대상 행을 `deferred` +
+      `deferred_until_job=<새 선행>` 으로 **교체**한다 — 옛 선행·옛 사유는 `defer_history`(`deferred_from`: until_job·manual·open)로.
+      대상은 open·blocked(unconfirmed)·선행 대기에 더해 **이미 수동 보류로 떨어진 `deferred`** 도 받는다(체인 복구 — 이 옵션이 있을 때만).
+      거부: 새 선행이 원장에 없음 · 종결(`done`·cancelled 등 — 즉시 재개 판정은 sweep 몫) · 자기 자신 · **순환**(새 선행이 이 행의 후행
+      체인에 있음 = 새 선행에서 `deferred_until_job` 을 거슬러 올라가면 이 행에 닿음). 하나라도 거부면 전건 무변경. 재개는 `promote_deferred`
+      (sweep) 한 곳 — 새 선행의 증적 있는 done 에서만 승격한다.
     """
     reason = (args.reason or "").strip()
     if not reason:
         raise FbotError("--reason 이 비었다 — 근거 없는 보류 금지")
+    until_job = (getattr(args, "until_job", None) or "").strip() or None   # prj3#Issue1386
     con = connect()
     try:
         uc = _unconfirmed()
         targets = [j for j in active_dispatches(con)
                    if (j["status"] == "open"
                        or (j["status"] == "blocked" and j["payload"].get("blocked_by") == uc)   # prj3#Issue953 ②
-                       or (j["status"] == "deferred" and j["payload"].get("deferred_until_job")))   # prj3#Issue1055
+                       or (j["status"] == "deferred" and (j["payload"].get("deferred_until_job")   # prj3#Issue1055
+                                                          or until_job)))                          # prj3#Issue1386 — 수동 보류 복구
                    and ((args.job_id and j["id"] == args.job_id)
-                        or (args.issue and j["payload"].get("issue") == args.issue))]
+                        or _hit_issue(j["payload"], args.issue))]
         if not targets:
             raise FbotError(f"보류 대상 없음: {args.job_id or args.issue} — "
                             "`open`·`blocked(unconfirmed)`·선행 대기(`deferred_until_job`) 배분이 아니다")
+        if until_job:
+            _check_rechain(con, until_job, [j["id"] for j in targets])
         rows = [{"job_id": j["id"], "issue": j["payload"].get("issue"),
                  "role": j["payload"].get("role"),
                  "worker_bot_id": j["payload"].get("worker_bot_id"),
-                 "payload": j["payload"]} for j in targets]
+                 "status": j["status"], "payload": j["payload"]} for j in targets]
         if args.dry_run:
             emit({"ok": True, "action": "defer", "mode": "dry-run", "count": len(rows),
-                  "targets": [{k: v for k, v in r.items() if k != "payload"} for r in rows]})
+                  "targets": [{k: v for k, v in r.items() if k not in ("payload", "status")} for r in rows]})
             return 0
         now = int(time.time())
         con.execute("BEGIN IMMEDIATE")
@@ -2614,17 +3303,28 @@ def cmd_defer(args) -> int:
                         ("deferred_reason", "deferred_until", "deferred_by", "deferred_at") if k in pl}
                 hist.update({"until_job": pl.pop("deferred_until_job"), "deferred_from": "until_job",
                              "held_by": args.by or BOT_ID, "held_at": now})
+                if until_job:
+                    hist["rechained_to"] = until_job
                 pl.pop("promote_held_by", None)
+                pl.setdefault("defer_history", []).append(hist)
+            elif until_job and r["status"] == "deferred":   # prj3#Issue1386 — 수동 보류 → 선행 대기 복구(옛 사유는 이력으로)
+                hist = {k[len("deferred_"):]: pl.pop(k) for k in
+                        ("deferred_reason", "deferred_until", "deferred_by", "deferred_at") if k in pl}
+                hist.update({"deferred_from": "manual", "rechained_to": until_job,
+                             "held_by": args.by or BOT_ID, "held_at": now})
                 pl.setdefault("defer_history", []).append(hist)
             pl.update({"deferred_reason": reason, "deferred_until": args.until,
                        "deferred_by": args.by, "deferred_at": now})
+            if until_job:   # prj3#Issue1386 — 새 선행. 홀드 표지는 옛 선행의 것이라 비운다
+                pl["deferred_until_job"] = until_job
+                pl.pop("promote_held_by", None)
             _ev(con, args.by or BOT_ID, "defer", f"{r['job_id']}: {reason}"[:120], r["job_id"])
             cur = con.execute(
                 "UPDATE job SET status = 'deferred', blocked_since = NULL, payload = ? WHERE id = ?"
                 " AND status IN ('open','blocked','deferred')",
                 (json.dumps(pl, ensure_ascii=False), r["job_id"]))
             if cur.rowcount == 1:
-                applied.append({k: v for k, v in r.items() if k != "payload"})
+                applied.append({k: v for k, v in r.items() if k not in ("payload", "status")})
                 if from_unconf:
                     unconf_ids.append(r["job_id"])
         con.execute("COMMIT")
@@ -2636,7 +3336,7 @@ def cmd_defer(args) -> int:
         except Exception as _e:
             print(f"[fbot-lead] 미확인 통지 종결 실패(보류는 유지): {_e}", file=sys.stderr)
     emit({"ok": True, "action": "defer", "mode": "apply", "reason": reason,
-          "until": args.until, "deferred": applied, "count": len(applied)})
+          "until": args.until, "until_job": until_job, "deferred": applied, "count": len(applied)})
     return 0
 
 
@@ -2649,12 +3349,13 @@ def cmd_resume(args) -> int:
       `deferred_reason` 유무를 보지 않지만(상태로 판정), 왜 미뤘었는지는 남아야 한다.
     """
     pol = load_policy()
+    no_spawn = bool(getattr(args, "no_spawn", False))
     con = connect()
     try:
         targets = [j for j in active_dispatches(con)
                    if j["status"] == "deferred"
                    and ((args.job_id and j["id"] == args.job_id)
-                        or (args.issue and j["payload"].get("issue") == args.issue))]
+                        or _hit_issue(j["payload"], args.issue))]
         if not targets:
             raise FbotError(f"재개 대상 없음: {args.job_id or args.issue} — `deferred` 배분이 아니다")
         known = {r[0] for r in con.execute("SELECT bot_id FROM bot")}
@@ -2680,6 +3381,9 @@ def cmd_resume(args) -> int:
                     ("deferred_reason", "deferred_until", "deferred_by", "deferred_at") if k in pl}
             hist.update({"resumed_by": args.by, "resumed_at": now})
             pl.setdefault("defer_history", []).append(hist)
+            if not no_spawn:      # prj3#Issue1400 — 새 몸체로 다시 배치·기동: 낡은 기동 기록이 «이미 기동됨»·배치 재사용으로 읽히지 않게
+                for k in ("spawned_at", "spawn_placed_at", "spawn_attempts", "spawn_error", "spawn_gave_up", "spawn_pending"):
+                    pl.pop(k, None)
             _ev(con, args.by or BOT_ID, "resume", f"{r['job_id']}: {args.reason or ''}"[:120], r["job_id"])
             cur = con.execute(
                 "UPDATE job SET status = 'open', payload = ? WHERE id = ? AND status = 'deferred'",
@@ -2689,8 +3393,28 @@ def cmd_resume(args) -> int:
         con.execute("COMMIT")
     finally:
         con.close()
-    emit({"ok": True, "action": "resume", "mode": "apply",
-          "resumed": applied, "count": len(applied)})
+    # prj3#Issue1400 — 재개 = 재기동. 종전엔 원장만 open 으로 바꿔 팀장이 «재개했다» 고 믿는 동안 워커가 뜨지 않았다
+    #   (2026-11-28 prj7 Req57 실측 2회). 기동 판정은 `spawn_dispatch` 한 곳(배치·동시 상한·next_step) — 사람·팀장이 부르는
+    #   수동 경로라 unattended=False(`spawn --job-id` 와 같은 셈: Agent 형태는 next_step.agent 를 호출자가 띄운다).
+    #   기동 실패는 재개(원장 전이)를 되돌리지 않는다 — `ok` 는 그대로 두고 행별 `spawn_error`·집계 `spawn_failed` 로 드러낸다
+    failed = 0
+    if not no_spawn:
+        for a in applied:
+            try:
+                sr = spawn_dispatch(a["job_id"], by=args.by)
+            except (Reject, FbotError) as e:
+                sr = {"ok": False, "error": getattr(e, "reason", None) or str(e)}
+            a["spawned"] = {k: v for k, v in sr.items()
+                            if k != "next_step" or (v or {}).get("run") == "agent"}
+            if not sr.get("ok") and (sr.get("next_step") or {}).get("run") != "agent":
+                a["spawn_error"] = str(sr.get("error") or "기동 실패")[:300]
+                failed += 1
+    out = {"ok": True, "action": "resume", "mode": "apply", "resumed": applied, "count": len(applied)}
+    if no_spawn:
+        out["spawn"] = "skipped(--no-spawn) — 몸체는 `spawn --job-id <id>` 로 따로 세운다"
+    else:
+        out["spawn_failed"] = failed
+    emit(out)
     return 0
 
 
@@ -2743,12 +3467,43 @@ def pending_view(cwd: str) -> dict:
             "blocked": [dict(slim(it), blocked_by=it.get("blocked_by") or []) for it in blocked]}
 
 
-def _wake_section(fn):
-    """한 절의 실패가 나머지를 막지 않는다 — 그 절만 `{"error": …}`(침묵 빈 값 금지: 오류는 오류로 드러난다)."""
+class _WakeSectionTimeout(Exception):
+    pass
+
+
+def _wake_section(fn, limit=None):
+    """한 절의 실패가 나머지를 막지 않는다 — 그 절만 `{"error": …}`(침묵 빈 값 금지: 오류는 오류로 드러난다).
+
+    `limit`(초)을 주면 그 절이 넘길 때 중단하고 error 로 돌린다(prj3#Issue1160 — status 가 멈춰 wake 전체가 결과를 못 냈다).
+    SIGALRM 기반이라 메인 스레드의 파이썬 코드 구간에서만 끊긴다 — 그래서 원장 연결은 절 안쪽 `finally` 가 닫는다.
+    """
+    prev = None
+    if limit and hasattr(signal, "SIGALRM"):
+        def _on_alarm(signum, frame):
+            raise _WakeSectionTimeout(f"{limit}초 시간 상한 초과")
+        try:
+            prev = signal.signal(signal.SIGALRM, _on_alarm)
+            signal.setitimer(signal.ITIMER_REAL, float(limit))
+        except ValueError:      # 메인 스레드가 아니면 상한 없이 진행(종전 동작)
+            prev = None
     try:
         return fn()
     except Exception as e:  # noqa: BLE001
         return {"error": f"{type(e).__name__}: {e}"}
+    finally:
+        if prev is not None:
+            signal.setitimer(signal.ITIMER_REAL, 0)
+            signal.signal(signal.SIGALRM, prev)
+
+
+WAKE_STATUS_LIMIT = 30      # wake 의 status 절 시간 상한(초) — 환경변수 FBOT_WAKE_STATUS_LIMIT 로 덮는다(테스트)
+
+
+def _wake_status_limit():
+    try:
+        return float(os.environ.get("FBOT_WAKE_STATUS_LIMIT") or WAKE_STATUS_LIMIT)
+    except ValueError:
+        return WAKE_STATUS_LIMIT
 
 
 def cmd_wake(args) -> int:
@@ -2790,7 +3545,7 @@ def cmd_wake(args) -> int:
 
     emit({"ok": True, "action": "wake", "bot": bot,
           "sweep": _wake_section(_sweep),
-          "status": _wake_section(_status),
+          "status": _wake_section(_status, _wake_status_limit()),
           "inbox": _wake_section(_inbox),
           "pending": _wake_section(lambda: pending_view(args.cwd)),
           "brief": _wake_section(_brief)})
@@ -2823,9 +3578,10 @@ FLOW_KEY_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9:_.-]{0,95}$")   # 흐름 키 �
 
 WORKER_SLUG_HEAD = 48
 WORKER_SLUG_MAX = WORKER_SLUG_HEAD + 7          # 머리 48자 + `-` + 해시 6자
+BOT_ID_MAX = 64                                 # Agent 도구 name 정규식 `^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$` 의 상한 (prj3#Issue1182)
 
 
-def worker_slug(ident: str) -> str:
+def worker_slug(ident: str, prefix_len: int = 0) -> str:
     """`worker_bot_id` 의 식별자 슬러그 — 판정 단일 지점 (prj3#Issue786_2).
 
     구분자는 삭제하지 않고 `-` 로 치환한다(prj3#Issue515 ⓒ — `Issue436_3` 과 `Issue43_63` 충돌 방지).
@@ -2834,14 +3590,20 @@ def worker_slug(ident: str) -> str:
     ident 해시 6자로 줄인다 — 같은 topic 은 같은 id(재배분이 wake 로 같은 개체를 찾는다), 앞이 같은
     다른 topic 은 해시로 갈린다. 결과는 `[a-z0-9-]` 뿐이라 멀티바이트 경계에서 잘릴 여지가 없다.
     ⚠️ 상한 이내의 id 는 종전 그대로다 — 기발급 id 를 소급 변경하지 않는다.
+
+    prj3#Issue1182 — `prefix_len` = 슬러그 앞에 붙는 접두(`fbot-{role}-` 또는 `fbot-{role}-prj{N}-`)의 길이. 접두+슬러그
+    전체가 `BOT_ID_MAX`(64 — Agent name 상한)를 넘으면 슬러그 예산을 `64 - 접두`로 줄여 같은 규칙(머리 + 해시 6자)으로 줄인다.
+    접미 해시는 보존된다. 접두가 길어 머리가 0 이하가 되는 극단은 머리 1자를 남긴다(해시가 구분을 맡는다).
     """
     import hashlib
     s = re.sub(r"[^a-z0-9]+", "-", (ident or "").lower()).strip("-")
     if not s:
         return uuid.uuid4().hex[:6]
-    if len(s) > WORKER_SLUG_MAX:
+    limit = min(WORKER_SLUG_MAX, max(BOT_ID_MAX - prefix_len, 8))
+    if len(s) > limit:
         h = hashlib.sha1((ident or "").encode("utf-8")).hexdigest()[:6]
-        s = f"{s[:WORKER_SLUG_HEAD].rstrip('-')}-{h}"
+        head = min(WORKER_SLUG_HEAD, limit - 7)
+        s = f"{s[:head].rstrip('-')}-{h}"
     return s
 
 
@@ -2853,12 +3615,14 @@ def default_worker_id(con, prj, role: str, ident: str) -> str:
     종전엔 남의 팀 개체로 resolve 돼 차용 거부(T13 ⑭)·staffing 거부의 고리에 갇혔다.
     소속 없는 개체(prj NULL)·같은 prj 는 충돌이 아니다(재배분은 기존 개체 wake).
     """
-    base = "fbot-{}-{}".format(role, worker_slug(ident))
+    pre = "fbot-{}-".format(role)
+    base = pre + worker_slug(ident, len(pre))            # prj3#Issue1182 — 접두 포함 전체 ≤ 64
     if prj is None:
         return base
     r = con.execute("SELECT prj FROM bot WHERE bot_id=?", (base,)).fetchone()
     if r is not None and r["prj"] is not None and r["prj"] != prj:
-        return "fbot-{}-prj{}-{}".format(role, prj, worker_slug(ident))
+        pre = "fbot-{}-prj{}-".format(role, prj)
+        return pre + worker_slug(ident, len(pre))
     return base
 
 
@@ -2867,7 +3631,7 @@ def default_worker_id(con, prj, role: str, ident: str) -> str:
 #   자르고 전문 조회 줄을 남긴다. 종전엔 topic 을 120자·400B 에서 잘라 제약(빌드·pkill·push 금지)이 유실됐다(`fbotdisp-1790609651-9530bdbf`).
 #   topic 전문 정본은 배분 원장 `payload.issue` — 잘리면 조회 명령 한 줄을 남긴다(대상 repo 에 파일을 쓰지 않는다).
 PROMPT_BUDGET = 4000
-TOPIC_CMD = "~/.claude/hooks/fbot-lead.py topic"   # Issue824 — 실행 비트 있음, `python3 ` 접두는 기동 줄 예산만 먹는다
+TOPIC_CMD = f"{HOOKS_GUIDE}/fbot-lead.py topic"   # Issue824 — 실행 비트 있음, `python3 ` 접두는 기동 줄 예산만 먹는다
 
 
 PROMPT_MIN_BODY = 24   # prj3#Issue965 — 절단 뒤 본문 하한(B). 미만이면 본문을 비운다
@@ -3058,7 +3822,23 @@ def _has_range(role, static) -> bool:
     return _TIER_ORDER.index(lo) < _TIER_ORDER.index(hi)
 
 
-def dispatch_model(role, override, question, prj, dry_run=False):
+# prj3#Issue1343 S3 — 직능 → 호출자 힌트 task_kind (agent.situation ctx 의 task 와 같은 어휘). 맵에 없는 직능은 힌트 없음.
+#   키 이름(열거값)만 Jev state 로 나간다 — 프로젝트 번호·원문은 아니다
+ROLE_TASK_KIND = {"qa": "verify", "research": "read", "developer": "impl", "fileops": "edit"}
+
+
+def _dispatch_context_policy() -> tuple:
+    """(mode, spec_lines) — 정책 `dispatch.context`(prj3#Issue1343 S1). mode off(기본)|shadow|enforce.
+    사람 결정 2026-11-11: shadow 비교부터 — 본 판정은 topic 만, 확장 입력은 같은 일을 shadow 로 한 번 더."""
+    d = _selection_policy().get("dispatch")
+    c = d.get("context") if isinstance(d, dict) else None
+    if not isinstance(c, dict) or c.get("mode") not in ("shadow", "enforce"):
+        return "off", 3
+    n = c.get("spec_lines")
+    return c["mode"], (n if isinstance(n, int) and 0 <= n <= 5 else 3)
+
+
+def dispatch_model(role, override, question, prj, dry_run=False, extra_context=None):
     """배분 몸체 모델 — (별칭, meta). 판정 순서: override > (jev_roles · dry-run 아님) Jev > 직능 기본값(model_for).
 
     override 의 허용 목록 밖 fable·별칭 밖 값은 ValueError(종전 계약 — 배분 진입이 rc 2 로 거부).
@@ -3079,10 +3859,24 @@ def dispatch_model(role, override, question, prj, dry_run=False):
     sel = _selector()
     if sel is None:
         return static, {"source": "static", "reason": "selector_unavailable", "static": static}
+    # prj3#Issue1343 — 호출자 힌트(S3)·입력 확장(S1). 추가 인자는 있을 때만 넘긴다(종전 선택기 대역·호출 계약 불변)
+    kw = {}
+    kind = ROLE_TASK_KIND.get(role or "")
+    if kind:
+        kw["hints"] = {"task_kind": kind}
+    ctx_mode = _dispatch_context_policy()[0] if extra_context else "off"
+    ask = "%s\n%s" % (question, extra_context) if ctx_mode == "enforce" else question
     try:
-        r = sel(question, role=role, prj=prj)
+        r = sel(ask, role=role, prj=prj, **kw)
     except Exception as e:  # noqa: BLE001
         return static, {"source": "static", "reason": "selector_error:%s" % type(e).__name__, "static": static}
+    if ctx_mode == "shadow":
+        # 같은 일을 확장 입력으로 shadow 판정 — corr 로 본 판정과 묶여 원장 jev_conf 차이로 비교된다. 실패는 본 판정에 영향 없다
+        try:
+            sel("%s\n%s" % (question, extra_context), role=role, prj=prj, force_mode="shadow",
+                corr="ctxcmp:%s" % ((r or {}).get("event_id") if isinstance(r, dict) else ""), **kw)
+        except Exception:  # noqa: BLE001  # swallow-ok: shadow 비교 실패는 판정·배분에 영향이 없다
+            pass
     m = (r or {}).get("model") if isinstance(r, dict) else None
     if m not in MODEL_ALIASES or m == "fable":
         return static, {"source": "static", "reason": "bad_model", "static": static}
@@ -3185,9 +3979,169 @@ def _issue_title(cwd, ident) -> str:
                 mm = pat.match(line)
                 if mm:
                     return "%s: %s" % (ident, re.sub(r"\s*\((등록|해결|접수|완료).*$", "", mm.group(1)).strip())
-    except OSError:
+    except OSError:   # swallow-ok: 원장 파일(Issue.md·Request.md) 부재·읽기 실패 = 제목 없음 — 호출자가 식별자만 쓴다
         pass
     return ident
+
+
+def _issue_context(cwd, ident, spec_lines=3) -> str:
+    """Jev 질문 보강용(prj3#Issue1343 S1) — 대상 repo 장부 이슈 블록의 `* 목적:` 한 줄 + `* 구현 명세:` 첫 N줄.
+
+    전송 범위는 이것뿐이다(상세·결과·나머지 명세는 보내지 않는다). 마스킹·`max_state_chars` 절단은 selection.py 가 한다.
+    블록·파일 부재·판독 실패는 빈 문자열 — 배분을 막지 않는다."""
+    try:
+        head = re.compile(r"^##+\s+%s:" % re.escape(ident))
+        nxt = re.compile(r"^#{1,3}\s+\S")
+        purpose, spec, in_block, in_spec = "", [], False, False
+        with open(os.path.join(cwd, _ledger_file(ident)), encoding="utf-8") as fh:
+            for line in fh:
+                line = line.rstrip("\n")
+                if not in_block:
+                    in_block = bool(head.match(line))
+                    continue
+                if nxt.match(line):
+                    break
+                m = re.match(r"^\*\s+([^:：]+)[:：]\s*(.*)$", line)   # 최상위 필드 `* 필드: 값`
+                if m:
+                    in_spec = m.group(1).strip() == "구현 명세"
+                    if m.group(1).strip() == "목적" and not purpose:
+                        purpose = m.group(2).strip()
+                    elif in_spec and m.group(2).strip():
+                        spec.append(m.group(2).strip())
+                    continue
+                if in_spec and line.strip() and len(spec) < spec_lines:
+                    spec.append(re.sub(r"^\s*[-*]\s+", "", line).strip())
+        out = []
+        if purpose:
+            out.append("목적: " + purpose)
+        if spec:
+            out.append("명세: " + "\n".join(spec[:spec_lines]))
+        return "\n".join(out)
+    except OSError:   # swallow-ok: 장부 파일 부재·읽기 실패 = 문맥 없음 — 호출자는 topic 만으로 판정한다
+        return ""
+
+
+# prj3#Issue1375_4 — 배분 시점 외부 구현 적격 판정 `outer_fit`(설계 _doc_arch/fbot-arch/11-dispatch-state.md «배분 직능 라우팅»).
+#   구현 일이 전부 developer 로 가서 «소규모라 직접» 예외로 끝나던 것을, «언제 맡기나» 를 몸체 재량에서 배분 시점 정적 판정 한 곳으로 옮긴다.
+#   developer + `--issue` 배분만 계산한다(그 밖은 None). 네 조건이 모두 참이면 fit=true — **비차단**: 배분·완료를 막지 않고 기록·안내만.
+#   조정 지점 = 정책 `data/selection.yml` `dispatch.outer_fit.*`(min_files·runner_paths·doc_globs). Jev 는 shadow 기록만(판정에 섞지 않음)
+OUTER_FIT_DEFAULTS = {"min_files": 3, "runner_paths": ["tdd/playlist.md", "tdd/run.sh"],
+                      "doc_globs": ["*.md", "Issue.md", "_doc_*", "rules/*", "skills/*", "commands/*"]}
+OUTER_FIT_ROLE = "developer"
+_OUTER_FIT_JUDGE = None   # 테스트 대역 주입 지점 — None 이면 selection.shadow 를 지연 로드한다
+# 경로로 읽는 토큰 — 확장자가 있는 파일 이름(디렉터리 접두 선택). URL 안 조각은 앞 글자가 `:`·`/`·단어 문자라 걸리지 않는다
+_OUTER_FIT_PATH_RE = re.compile(
+    r"(?<![\w/.~:-])((?:~/|/)?(?:[\w.-]+/)*[\w.-]+\.(?:py|sh|bash|zsh|js|mjs|cjs|ts|tsx|jsx|swift|go|rs|java|kt|rb|php|c|h|cc|cpp|hpp|m|mm|cs|lua"
+    r"|sql|yml|yaml|json|jsonl|toml|md|html|htm|css|scss|txt|plist|xml))(?![\w])")
+
+
+def _outer_fit_policy() -> dict:
+    """`dispatch.outer_fit` 정책 — 빠진 키는 OUTER_FIT_DEFAULTS. 정책 부재·깨짐도 기본값."""
+    d = _selection_policy().get("dispatch")
+    of = d.get("outer_fit") if isinstance(d, dict) else None
+    out = dict(OUTER_FIT_DEFAULTS)
+    if isinstance(of, dict):
+        if isinstance(of.get("min_files"), int) and of["min_files"] >= 0:
+            out["min_files"] = of["min_files"]
+        for k in ("runner_paths", "doc_globs"):
+            if isinstance(of.get(k), list):
+                out[k] = [str(x) for x in of[k]]
+    return out
+
+
+def _issue_fields(cwd, ident):
+    """장부 이슈 블록의 최상위 필드 `{이름: 본문(하위 줄 포함)}` — 블록이 없으면 None. 파일 부재·읽기 실패는 OSError 를 그대로 낸다."""
+    head = re.compile(r"^##+\s+%s:" % re.escape(ident))
+    nxt = re.compile(r"^#{1,3}\s+\S")
+    fields, cur, found = {}, None, False
+    with open(os.path.join(cwd, _ledger_file(ident)), encoding="utf-8") as fh:
+        for line in fh:
+            line = line.rstrip("\n")
+            if not found:
+                found = bool(head.match(line))
+                continue
+            if nxt.match(line):
+                break
+            m = re.match(r"^\*\s+([^:：]+)[:：]\s*(.*)$", line)
+            if m:
+                cur = m.group(1).strip()
+                fields[cur] = fields.get(cur, "") + m.group(2) + "\n"
+            elif cur is not None:
+                fields[cur] += line + "\n"
+    return fields if found else None
+
+
+def _outer_fit_is_doc(path, globs) -> bool:
+    import fnmatch
+    p = path.lstrip("~/")
+    base = os.path.basename(p)
+    return any(fnmatch.fnmatch(p, g) or fnmatch.fnmatch(base, g) or fnmatch.fnmatch(p, "*/" + g) for g in globs)
+
+
+def _outer_fit_judge():
+    if _OUTER_FIT_JUDGE is not None:
+        return _OUTER_FIT_JUDGE
+    import importlib.util
+    spec = importlib.util.spec_from_file_location("_fbot_selection_outer_fit", SELECTION_PY)
+    m = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(m)
+    return m.shadow
+
+
+def outer_fit(cwd, issue, role, prj=None, jev=True):
+    """외부 구현 적격 판정 단일 지점 (prj3#Issue1375_4) — `{fit, why:[거짓 조건], files, jev}` 또는 None(해당 없음).
+
+    F1 규모: `* 구현 명세`·`* 상세` 의 코드 파일 경로 수 ≥ min_files 또는 `* plan:` 존재 · F2 러너: repo 에 runner_paths 중 하나 ·
+    F3 격리: `_git_top(cwd)` 값 있음 · F4 금지 범위 아님: 언급 경로가 있고 전부 doc_globs 면 거짓.
+    이슈 본문을 못 찾으면 fit None · why ["no_issue"]. Jev(`issue.complexity` shadow)는 `jev` 에 라벨만 남긴다 — fit 을 바꾸지 않는다.
+    git 조회 등 내부 예외는 그대로 낸다(삼킴은 배분 진입 `dispatch_outer_fit` 몫)."""
+    ident = (issue or "").strip()
+    if role != OUTER_FIT_ROLE or not _ISSUE_IDENT_RE.match(ident):
+        return None
+    local = ident.split("#", 1)[-1]                       # prj<N># 접두 — 장부는 대상 repo(cwd) 의 것
+    try:
+        fields = _issue_fields(cwd, local)
+    except OSError:
+        fields = None
+    if fields is None:
+        return {"fit": None, "why": ["no_issue"], "files": 0, "jev": None}
+    pol = _outer_fit_policy()
+    text = (fields.get("구현 명세") or "") + "\n" + (fields.get("상세") or "")
+    paths = sorted(set(_OUTER_FIT_PATH_RE.findall(text)))
+    code = [p for p in paths if not _outer_fit_is_doc(p, pol["doc_globs"])]
+    top = _git_top(cwd)
+    root = top or cwd
+    conds = [("F1", len(code) >= pol["min_files"] or bool((fields.get("plan") or "").strip())),
+             ("F2", any(os.path.exists(os.path.join(root, rp)) for rp in pol["runner_paths"])),
+             ("F3", top is not None),
+             ("F4", not (paths and not code))]
+    why = [k for k, ok in conds if not ok]
+    label = None
+    if jev:
+        try:                                              # 전송 범위는 배분 모델 판정과 같다 — 제목 + (dispatch.context 켜짐일 때만) 목적·명세 첫 줄들
+            _cm, _cn = _dispatch_context_policy()
+            r = _outer_fit_judge()("issue.complexity", _issue_title(cwd, local),
+                                   static="medium" if conds[0][1] else "simple",
+                                   context=(_issue_context(cwd, local, _cn) or None) if _cm != "off" else None, prj=prj)
+            label = ((r or {}).get("jev") or {}).get("label")
+        except Exception as e:  # noqa: BLE001 — shadow 기록 실패는 판정을 바꾸지 않는다
+            _db().swallowed("lead.dispatch.outer_fit.jev", e)
+            label = None
+    return {"fit": not why, "why": why, "files": len(code), "jev": label}
+
+
+def dispatch_outer_fit(cwd, ident, ident_kind, role, prj, jev=True):
+    """배분 진입 래퍼 — 예외를 내지 않는다. 판정 실패는 `{fit: None, why: ["error:<타입>"]}` + 삼킴 기록 `lead.dispatch.outer_fit`."""
+    if ident_kind != "issue":
+        return None
+    try:
+        return outer_fit(cwd, ident, role, prj=prj, jev=jev)
+    except Exception as e:  # noqa: BLE001 — 적격 판정이 배분을 막지 않는다
+        try:
+            _db().swallowed("lead.dispatch.outer_fit", e)
+        except Exception:  # noqa: BLE001  # swallow-ok: 삼킴 기록(원장 잠김 등) 실패가 배분을 막지 않는다 — 결과의 why 에 error:<타입> 이 남는다
+            pass
+        return {"fit": None, "why": ["error:" + type(e).__name__], "files": 0, "jev": None}
 
 
 def _agent_model_of(worker):
@@ -3196,6 +4150,24 @@ def _agent_model_of(worker):
         return _org_mod().seat_agent_model(worker)
     except Exception:
         return None
+
+
+def _seat_agent_name_of(worker):
+    """워커 자리의 결속 agent 이름(해소값, 기본 fbot-<role> 포함) — 없으면 None. 판독 실패도 None 이지만 stderr 1줄을 남긴다 (Issue1248 B · M1)."""
+    try:
+        return _org_mod().seat_agent_name(worker)
+    except Exception as e:  # noqa: BLE001
+        sys.stderr.write("seat-agent 판독 실패(%s): %s\n" % (worker, e))
+        return None
+
+
+def _role_wants_agentdef(role):
+    """직능이 정의(`agents/fbot-<role>.md`)를 기대하는가 — 판정 단일 지점 fbot-org.role_agentdef. 판독 실패는 False + stderr (M1)."""
+    try:
+        return bool(_org_mod().role_agentdef(role))
+    except Exception as e:  # noqa: BLE001
+        sys.stderr.write("role_agentdef 판독 실패(%s): %s\n" % (role, e))
+        return False
 
 
 def _body_model(role, override=None, worker=None) -> str:
@@ -3229,7 +4201,7 @@ PUBLISH_APPROVAL_ID_RE = re.compile(r"fbotpapp-[0-9]+-[0-9a-z]+")   # prj3#Issue
 
 
 def _spawn_commands(worker: str, ident: str, cwd: str, prj, mode: str = "dispatch", prompt: str = "",
-                    role=None, disp_id=None, flow=None, model=None, publish_approval=None):
+                    role=None, disp_id=None, flow=None, model=None, publish_approval=None, isolate=None, effort=None):
     """dispatch 응답의 `next_step` — 워커 몸체를 띄우는 두 형태 (prj3#Issue554).
 
     * fpm-do: prj 매핑이 있을 때. `FBOT_ID` 가 출근 훅을 켜고 `FBOT_TASK` 가 current_task 를 채운다
@@ -3246,6 +4218,9 @@ def _spawn_commands(worker: str, ident: str, cwd: str, prj, mode: str = "dispatc
     * prj3#Issue1043 — `publish_approval`(원장 publish 승인 id, `dispatch --publish-approved-by` 가 소진한 것)이 있으면 모든
       fpm-do 형태가 `--approve publish --approval-id <id>` 를 싣는다. 위임 세션 안 `--approve` 거부(Issue995)는 fpm-do 가
       이 id 를 `publish-approval-verify` 로 검증할 때만 푼다. id 형식이 셸 안전 문자 밖이면 싣지 않는다.
+    * prj3#Issue1191 — `isolate`(격리 이름 `iso-…`, `dispatch --isolate`)가 있으면 **워커 배분 형태에만** 네이티브 격리를 싣는다:
+      fpm-do 는 env `FBOT_WORKTREE`(fpm-do 가 `claude --worktree <이름>` 으로), Agent 는 `isolation='worktree'`.
+      worktree 생성·cwd 는 네이티브 몫 — 여기서 만들지 않는다(prj3#Issue1193 D7). 이름이 셸 안전 형식 밖이면 싣지 않는다.
     * prj3#Issue849 — **모든 형태에 몸체 모델**을 싣는다: fpm-do 는 env `FBOT_MODEL`(fpm-do 가 `--model` 플래그로),
       Agent 는 `model=`. `model` 인자는 배분 override 이고, 판정은 `_body_model`(role 없으면 원장 role) 한 곳이다.
     """
@@ -3266,6 +4241,10 @@ def _spawn_commands(worker: str, ident: str, cwd: str, prj, mode: str = "dispatc
         mdl = wake_pilot_model(worker, role or _role_of(worker)) or mdl
         mdl = cost_guard_model(role or _role_of(worker), None, mdl, {}, cwd)[0]       # Issue1153 — 일일 비용 가드(강등)
     menv = f"FBOT_MODEL={mdl} "
+    # prj3#Issue1350_7 — 승급 사다리 칸의 effort. fpm-do 가 `claude --effort` 플래그로 바꾼다(env 상속 금지 — 모델과 같은 이유).
+    #   별칭만 싣는다(셸 기동 줄 — 주입 방지). FBOT_MODEL 바로 뒤에 붙여 «FBOT_ID=… FBOT_TASK=» 머리 계약을 지킨다
+    if effort and effort in _esc().ALLOWED_EFFORTS:
+        menv += f"FBOT_EFFORT={effort} "
     # 이슈가 아닌 topic 워커 배분은 fpm-do 변환을 끈다 — topic 이 `/issue-*` 로 바뀌는 것은 오변환이다(resolve_cmd 가
     #   `ioreg`·`fixture` 같은 부분 문자열에 걸린다 — 🌱 후보). 변환 몫은 이슈형 식별자 배분에만 잡는다.
     topic_worker = mode == "dispatch" and not nonexec and not _ISSUE_IDENT_RE.match((ident or "").strip())
@@ -3292,16 +4271,38 @@ def _spawn_commands(worker: str, ident: str, cwd: str, prj, mode: str = "dispatc
     else:
         raw = _fit(ident, disp_id, PROMPT_BUDGET)
     agent_prompt = _sq(raw)                                                  # prj3#Issue786_1 — 가독 상한(prj3#Issue1047_1)
-    out = {"agent": f"Agent(name='{worker}', model='{mdl}', prompt='{agent_prompt} — cwd {cwd}')"}
+    # prj3#Issue1279 — 질문 답 재기동(resume)도 **같은 격리 worktree** 로 띄운다. 종전엔 dispatch 형태에만 실려 재기동 몸체가 격리 밖
+    #   본 트리에서 돌았다(워커가 격리 브랜치에 쌓던 작업과 갈라진다). 관리직(nonexec)은 격리 대상이 아니다 — resume 은 role 로 다시 판정한다
+    _nx_iso = nonexec if mode == "dispatch" else (mode == "resume" and _is_nonexec(role or _role_of(worker)))
+    _iso_ok = bool(isolate) and mode in ("dispatch", "resume") and not _nx_iso and _isolation().safe_name(isolate)   # prj3#Issue1191
+    _iso_agent = "isolation='worktree', " if _iso_ok and mode == "dispatch" else ""
+    # Issue1248 B — 자리 해소값이 직능 정의(fbot-*)면 Agent 도구가 그 정의로 띄운다(launch-flags --agent 와 같은 이름)
+    _seat_agent = _seat_agent_name_of(worker)
+    _sub = f"subagent_type='{_seat_agent}', " if _seat_agent and _seat_agent.startswith("fbot-") else ""
+    out = {"agent": f"Agent(name='{worker}', model='{mdl}', {_sub}{_iso_agent}prompt='{agent_prompt} — cwd {cwd}')"}
+    # prj3#Issue1372_6 1단계 — 호스트 기동(Orca 창)용 구조화 명세. 셸 문자열(fpm_do)을 다시 파싱하지 않게 같은 값을 따로 싣는다.
+    #   `gaps` = fpm-do 기동 줄은 싣는데 호스트 기동(결속 env·권한·모델·세션 이름·프롬프트만 운반 — prj3#Issue1372_11)이 못 싣는 것 — 하나라도 있으면 `_spawn_route` 가 fpm-do 로 간다
+    #   (진입 시 분기 — 수단을 몰래 바꾸는 «실패 시 전환» 이 아니다). 권한 등급·직능 정의는 기동 시점에 `_spawn_route` 가 더한다
+    _gaps = ([g for g, on in (("publish_approval", pa), ("effort", "FBOT_EFFORT=" in menv), ("autocompact", aenv),
+                              ("flow", fenv), ("isolate", _iso_ok)) if on])
+
+    def _hl(text, no_transform, no_watch):
+        # fbot_task — fpm-do 줄의 FBOT_TASK 와 같은 표시값(인용 전 원문). Orca 기동 줄이 결속 env 로 싣는다(prj3#Issue1372_11)
+        return {"prj": prj, "worker": worker, "task": text, "model": mdl, "fbot_task": (ident or "")[:120],
+                "no_transform": no_transform, "no_watch": no_watch, "gaps": list(_gaps)}
     if prj is not None and nonexec:
         out["fpm_do"] = (f"FBOT_ID={worker} {fenv}{aenv}{menv}FBOT_TASK='{task}' PM_DO_NO_TRANSFORM=1 "
                          f"fpm-do {pa}{prj} '{agent_prompt}'")
         out["run"] = "fpm_do"
+        out["host_launch"] = _hl(raw, True, False)
     elif prj is not None and mode == "resume":
-        body = _sq(_fit(prompt or ident, disp_id, PROMPT_BUDGET))   # prj3#Issue786_1
-        out["fpm_do"] = (f"FBOT_ID={worker} {fenv}{aenv}{menv}FBOT_TASK='{task}' PM_DO_NO_TRANSFORM=1 PM_DO_NO_WATCH=1 "
+        _rbody = _fit(prompt or ident, disp_id, PROMPT_BUDGET)
+        body = _sq(_rbody)                                          # prj3#Issue786_1
+        renv = f"FBOT_WORKTREE={isolate} " if _iso_ok else ""      # prj3#Issue1279 — 격리 배분의 재기동은 같은 worktree(fpm-do 가 claude --worktree 로)
+        out["fpm_do"] = (f"FBOT_ID={worker} {fenv}{aenv}{menv}FBOT_TASK='{task}' {renv}PM_DO_NO_TRANSFORM=1 PM_DO_NO_WATCH=1 "
                          f"fpm-do --no-wait {pa}{prj} '{body}'")
         out["run"] = "fpm_do"
+        out["host_launch"] = _hl(_rbody, True, True)
     elif prj is not None and mode == "wake":
         # prj3#Issue734 — 인박스 기상. 이슈 작업이 아니므로 /issue-fix 변환·완료 감시를 끄고,
         #   요청 발신자(send)가 블로킹되지 않게 --no-wait. 출근 훅(FBOT_ID)이 인박스를 주입한다.
@@ -3314,10 +4315,19 @@ def _spawn_commands(worker: str, ident: str, cwd: str, prj, mode: str = "dispatc
     elif prj is not None:
         ntx = "PM_DO_NO_TRANSFORM=1 " if topic_worker else ""
         # Issue849 — FBOT_MODEL 은 FBOT_TASK 뒤에 — 워커 명령이 `FBOT_ID=… FBOT_TASK=` 로 시작하는 계약(fbot-manager-smoke E3)
-        out["fpm_do"] = f"FBOT_ID={worker} FBOT_TASK='{task}' {menv}{ntx}fpm-do {pa}{prj} '{agent_prompt}'"
+        wenv = f"FBOT_WORKTREE={isolate} " if _iso_ok else ""           # prj3#Issue1191 — 네이티브 격리(fpm-do 가 claude --worktree 로)
+        out["fpm_do"] = f"FBOT_ID={worker} FBOT_TASK='{task}' {menv}{wenv}{ntx}fpm-do {pa}{prj} '{agent_prompt}'"
         out["run"] = "fpm_do"
+        out["host_launch"] = _hl(raw, bool(ntx), False)
     else:
         out["run"] = "agent"
+        _rl = role or _role_of(worker)
+        if not _seat_agent and _rl and _role_wants_agentdef(_rl):
+            # Issue1248 B M1 — 정의가 기대되는데 자리 agent 가 해소되지 않는다: Agent 는 종전 형태로 뜨되 경고를 싣는다
+            out["warning"] = "정의 부재 — agentdef sync --role %s 필요 (직능 정의가 기대되는데 자리 agent 가 해소되지 않음)" % _rl
+        if _iso_ok:                               # prj3#Issue1222 — Agent 격리 worktree 는 --cwd 가 아니라 배분자 세션 repo 에 생긴다
+            out["isolate_note"] = ("worktree 는 배분자 세션 repo 의 .claude/worktrees/agent-<agentId> 에 생긴다(--cwd 무관) — "
+                                   "회수는 `isolation collect --worktree agent-<agentId>` 필수")
     out["prompt_cut"] = _cut["v"]                # prj3#Issue931 — 실린 프롬프트(마지막 fit)가 잘렸나
     return out
 
@@ -3342,8 +4352,8 @@ def prompt_cut(worker, ident, cwd, prj, role, disp_id, model=None) -> bool:
 #   이 절의 몫이 CHECKIN_BRIEF_MAX, 출근 컨텍스트 전체 상한은 fbot-checkin.sh `FBOT_CHECKIN_CTX_MAX`(기본 8,000 — 형제
 #   SessionStart 훅 몫을 남긴다). 전체 상한과 부딪치면 훅이 인박스·kv·매뉴얼을 먼저 뺀다 — topic 우선.
 CHECKIN_BRIEF_MAX = 6000
-INBOX_CMD = "python3 ~/.claude/hooks/fbot-inbox.py inbox --bot-id"   # prj3#Issue1026 — wake 잘림 안내(요청 전문)
-QA_CMD = "python3 ~/.claude/hooks/fbot-inbox.py qa --id"   # fbot-inbox `_resume_prompt` 가 남기는 포인터와 같은 명령
+INBOX_CMD = f"python3 {HOOKS_GUIDE}/fbot-inbox.py inbox --bot-id"   # prj3#Issue1026 — wake 잘림 안내(요청 전문)
+QA_CMD = f"python3 {HOOKS_GUIDE}/fbot-inbox.py qa --id"   # fbot-inbox `_resume_prompt` 가 남기는 포인터와 같은 명령
 
 
 def _clip(text: str, room: int, pointer: str) -> str:
@@ -3357,7 +4367,7 @@ def _clip(text: str, room: int, pointer: str) -> str:
 # prj3#Issue929 — topic 배분의 «완료 보고» 안내. sweep 은 topic 배분을 산출 증적(명시 status·`--expect` 산출·배분 뒤 커밋)이
 #   있어야 completed 로 닫는다(`topic_evidence`). 워커가 보고 방법을 모르면 커밋 없는 조회·검토 배분이 전부 «완료 미확인» 으로
 #   배분자 인박스에 오른다 — 매뉴얼(data/fbot/manuals/) 대신 출근 컨텍스트에서 그 배분에 맞춰 알린다(잘림과 무관하게 항상).
-REPORT_CMD = "python3 ~/.claude/hooks/fbot-inbox.py defer"   # fbot-inbox `defer` 서브커맨드 — `--status`·`--body`·`--from-bot`
+REPORT_CMD = f"python3 {HOOKS_GUIDE}/fbot-inbox.py defer"   # fbot-inbox `defer` 서브커맨드 — `--status`·`--body`·`--from-bot`
 REPORT_EXPECT_SHOW = 5
 
 
@@ -3388,10 +4398,83 @@ def report_guide(bot_id: str, chosen: dict) -> str:
 #   조항(tdd 전체 실행·push 금지·비밀 점검·이슈 등록)이 워커에 닿지 않는다(실측 1078: 워커 payload.issue == "Issue1078" →
 #   tdd 14 회귀 행 미실행). dispatch 가 상위 배분 topic + 연결 요청 본문을 **지시서 파일**(저장소 안)로 상속하고, 출근 컨텍스트가
 #   그것을 싣는다. 기동 줄 예산(1000B)은 지시서 경로 포인터로 우회한다. 누락 조항은 검출해 payload.brief_missing 에 남긴다.
-BRIEF_KEYWORDS = ("tdd/run.sh", "금지", "비밀", "이슈 등록", "push", "회귀")
-BRIEF_DEFAULT_CLAUSE = ("완료 전 영향받는 기존 회귀 행을 실행한다 — `bash tdd/run.sh --changed` green 확인 후 보고"
-                        "(상위 지시에 더 구체적인 검증 조항이 있으면 그쪽이 우선).")
+BRIEF_KEYWORDS = ("금지", "비밀", "이슈 등록", "push", "회귀")
+# prj3#Issue1268 — 회귀 러너 명령 키워드는 고정 `tdd/run.sh` 가 아니라 repo 가 선언한 러너(ex) `tdd/run-playlist.sh`)까지 — 검출된 토큰 그대로 보고
+BRIEF_RUNNER_RE = re.compile(r"tdd/[\w.-]+\.(?:sh|py)")
+BRIEF_CLAUSE_TAIL = "(상위 지시에 더 구체적인 검증 조항이 있으면 그쪽이 우선)."
 BRIEF_INLINE_MAX = 2500   # 출근 컨텍스트에 싣는 지시서 글자 상한 — 넘치면 경로 포인터
+
+
+def regress_cmd(repo):
+    """대상 repo 의 «변경이 닿는 회귀 행» 명령 — 해석 단일 지점 (prj3#Issue1268).
+
+    ① `tdd/playlist.md` frontmatter `regress_changed:` 선언값(따옴표·인라인 주석 제거) ② 없고 `tdd/run.sh` 가 있으면
+    `bash tdd/run.sh --changed`(prj3 러너) ③ 둘 다 없으면 None. 종전엔 모든 prj 에 ② 를 강제해 타 repo 워커가 없는 명령을 지시받았다."""
+    if not repo:
+        return None
+    pl = os.path.join(repo, "tdd", "playlist.md")
+    try:
+        with open(pl, encoding="utf-8") as fh:
+            lines = fh.read().split("\n")
+    except OSError:
+        lines = []
+    if lines and lines[0].strip() == "---":
+        for ln in lines[1:]:
+            if ln.strip() == "---":
+                break
+            mm = re.match(r"regress_changed\s*:\s*(.*)$", ln)
+            if mm:
+                v = mm.group(1).strip()
+                if v[:1] in ("'", '"') and v[0] in v[1:]:
+                    v = v[1:v.index(v[0], 1)]
+                else:
+                    v = re.split(r"\s+#", v, 1)[0].strip()
+                if v:
+                    return v
+    if os.path.isfile(os.path.join(repo, "tdd", "run.sh")):
+        return "bash tdd/run.sh --changed"
+    return None
+
+
+def default_clause(repo) -> str:
+    """지시서 «기본 완료 조항» — `regress_cmd(repo)` 결과로 만든다 (prj3#Issue1268). 러너가 없으면 없는 명령을 지시하지 않는다."""
+    cmd = regress_cmd(repo)
+    if cmd:
+        return f"완료 전 영향받는 기존 회귀 행을 실행한다 — `{cmd}` green 확인 후 보고" + BRIEF_CLAUSE_TAIL
+    return ("이 repo 에 재생목록 러너 없음 — 이슈 `* 구현 명세` 의 검증 명령을 실행해 green 확인 후 보고" + BRIEF_CLAUSE_TAIL)
+
+
+def target_repo(payload, base=None):
+    """배분의 대상 repo 루트 (prj3#Issue1268) — ① `payload.prj` → `projects/<N>` 경로(기존 prj 해석 경로) ② `payload.cwd` 의
+    git 루트(.git 이 있는 가장 가까운 상위) ③ cwd 그대로 · 아무것도 없으면 None."""
+    pl = payload or {}
+    prj = pl.get("prj")
+    if prj not in (None, ""):
+        if base is None:
+            base = pm_projects_dir()
+        if base:
+            entry = os.path.join(base, str(prj))
+            try:
+                with open(entry, encoding="utf-8") as fh:
+                    raw = fh.read().strip()
+            except OSError:
+                raw = ""
+            if raw:
+                root = os.path.expanduser(raw.splitlines()[0].strip())
+                if os.path.isdir(root):
+                    return root
+    cwd = pl.get("cwd")
+    if not cwd:
+        return None
+    cwd = os.path.expanduser(cwd)
+    d = cwd
+    while True:
+        if os.path.exists(os.path.join(d, ".git")):
+            return d
+        up = os.path.dirname(d)
+        if up == d:
+            return cwd
+        d = up
 
 
 def _brief_dir() -> str:
@@ -3400,7 +4483,7 @@ def _brief_dir() -> str:
 
 
 def upstream_sources(con, payload: dict, ident: str, request_id=None) -> list:
-    """상속할 상위 지시 `[(출처 라벨, 본문)]` — 상위 배분 topic(워커 topic 과 다를 때) + 연결 요청 본문(이 배분의 `--request`·
+    """상속할 상위 지시 `[(출처 라벨, 본문)]` — 배분자의 `--note` 지시 본문 + 상위 배분 topic(워커 topic 과 다를 때) + 연결 요청 본문(이 배분의 `--request`·
     상위 배분의 request_id). 상위가 없으면 빈 목록(추정하지 않는다)."""
     out, seen = [], set()
 
@@ -3409,6 +4492,7 @@ def upstream_sources(con, payload: dict, ident: str, request_id=None) -> list:
         if t and t != (ident or "").strip() and t not in seen:
             seen.add(t); out.append((label, t))
 
+    add("배분자 지시 본문 (`dispatch --note`, prj3#Issue1178)", (payload or {}).get("note"))
     rids = [request_id]
     parent = (payload or {}).get("parent_dispatch_id")
     if parent:
@@ -3429,11 +4513,13 @@ def upstream_sources(con, payload: dict, ident: str, request_id=None) -> list:
 def brief_missing(topic: str, sources: list) -> list:
     """상위 지시에는 있고 워커 topic 에는 없는 조항 키워드 — 누락 검출(경고용, 거부하지 않는다)."""
     up = "\n".join(t for _, t in sources)
-    return [k for k in BRIEF_KEYWORDS if k in up and k not in (topic or "")]
+    runners = list(dict.fromkeys(BRIEF_RUNNER_RE.findall(up)))   # prj3#Issue1268 — 선언 러너도 검출(토큰 그대로)
+    return [k for k in runners + list(BRIEF_KEYWORDS) if k in up and k not in (topic or "")]
 
 
-def write_brief(job_id: str, ident: str, sources: list) -> str:
-    """지시서 파일을 쓰고 경로를 돌려준다(배분 id 가 파일명 — 재호출 멱등)."""
+def write_brief(job_id: str, ident: str, sources: list, repo=None) -> str:
+    """지시서 파일을 쓰고 경로를 돌려준다(배분 id 가 파일명 — 재호출 멱등). `repo` 는 기본 완료 조항의 회귀 명령을
+    해석할 대상 repo 루트(`target_repo(payload)`, prj3#Issue1268) — None 이면 «러너 없음» 조항."""
     d = _brief_dir()
     os.makedirs(d, exist_ok=True)
     path = os.path.join(d, f"{job_id}.md")
@@ -3441,7 +4527,7 @@ def write_brief(job_id: str, ident: str, sources: list) -> str:
              "배분 topic 은 요지만 담는다. 아래는 상위(총괄·팀장) 원문이다 — **topic 에 없는 조항(검증·금지·등록)도 이것을 따른다**.", ""]
     for label, text in sources:
         parts += [f"## {label}", "", text, ""]
-    parts += ["## 기본 완료 조항", "", BRIEF_DEFAULT_CLAUSE, ""]
+    parts += ["## 기본 완료 조항", "", default_clause(repo), ""]
     with open(path, "w", encoding="utf-8") as f:
         f.write("\n".join(parts))
     return path
@@ -3462,6 +4548,65 @@ def brief_section(chosen: dict) -> str:
     else:
         txt += f"\n\n(지시서 전문 경로: {bp})"
     return "## 상위 지시 상속 (prj3#Issue1081)\n\n" + txt
+
+
+_HR_MOD = None
+
+
+def _hr_mod():
+    """fbot-hr-gate.py — 외부 엔진 배정 판정 단일 지점(`outer_brief`, prj3#Issue1245)을 재사용한다."""
+    global _HR_MOD
+    if _HR_MOD is None:
+        import importlib.util as _il
+        _sp = _il.spec_from_file_location("fbot_hr_gate", HR_GATE_PY)
+        _hm = _il.module_from_spec(_sp); _sp.loader.exec_module(_hm)
+        _HR_MOD = _hm
+    return _HR_MOD
+
+
+# prj3#Issue1283 ③ — 이슈 배분 착수 절차. 워커(haiku)가 «`tdd/playlist.md` 없음·🚧 미등록» 을 착수 게이트로 들어 질문으로 끝났다(1279 ①·1283 실측).
+#   위임문 첫 줄(`fpm-do` 의 «Issue.md 의 IssueN … 을 구현한다»)은 저장소 밖이고 `^Issue\d+$` 원문에만 붙으므로, 이 저장소가 소유하는 출근 컨텍스트에 싣는다
+START_CLAUSE = ("## 착수 절차 (prj3#Issue1283)\n\n"
+                "`🚧 진행중` 이동과 `tdd/playlist.md` 부재 시 생성은 **위임 범위 안**이다 — 묻지 말고 진행한다(착수 게이트를 이유로 질문·중단 금지). "
+                "`(!)` 제목·depends 미충족처럼 명세가 막는 경우만 사유와 함께 보고한다.")
+
+
+def start_section(chosen) -> str:
+    """출근 컨텍스트 «착수 절차» 절 (prj3#Issue1283 ③) — 이슈형 식별자 배분에만. topic 배분·배분 없음은 빈 문자열."""
+    ident = ((chosen or {}).get("issue") or "").strip()
+    return START_CLAUSE if ident and _ISSUE_IDENT_RE.match(ident) else ""
+
+
+def outer_section(chosen) -> str:
+    """출근 컨텍스트 «외부 엔진 배정» 절 (prj3#Issue1245) — 판정은 인사 게이트 `outer_brief` 한 곳. 배정 없음·판정 실패는 빈 문자열
+    (출근을 막지 않는다 — 실패는 삼킴 기록)."""
+    role = (chosen or {}).get("role")
+    if not role:
+        return ""
+    try:
+        _of = (chosen or {}).get("outer_fit")              # prj3#Issue1375_4 — 배분 시점 적격(true 일 때만 1줄)
+        return _hr_mod().outer_brief(role, fit=isinstance(_of, dict) and _of.get("fit") is True)
+    except Exception as e:  # noqa: BLE001 — 배정 안내가 출근을 막지 않는다
+        _db().swallowed("lead.checkin.outer", e)
+        return ""
+
+
+def outer_status(con, c) -> str:
+    """팀장 완료 수령 시 그 배분의 외부 엔진 상태 한 줄 — 호출 n / 예외 사유 / 무응답 (prj3#Issue1270).
+
+    기간 = 그 배분 생성 이후, 봇 = 배분 워커. 판정은 인사 게이트 `outer_line` 한 곳. 배정 없는 직능·판정 실패는 빈 문자열 —
+    **표시일 뿐 완료 처리를 막지 않는다**(비차단 — Claude 가 메인). 실패는 삼킴 기록."""
+    try:
+        wid, role, jid = (c or {}).get("worker_bot_id"), (c or {}).get("role"), (c or {}).get("job_id")
+        if not (wid and role and jid):
+            return ""
+        row = con.execute("SELECT created_at FROM job WHERE id = ?", (jid,)).fetchone()
+        if row is None:
+            return ""
+        return _hr_mod().outer_line(wid, role, row[0])
+    except Exception as e:  # noqa: BLE001 — 표시가 종결을 막지 않는다
+        _db().swallowed("lead.outer.status", e)
+        return ""
 
 
 def checkin_brief(con, bot_id, flow=None, hint=None, limit: int = CHECKIN_BRIEF_MAX) -> dict:
@@ -3487,9 +4632,15 @@ def checkin_brief(con, bot_id, flow=None, hint=None, limit: int = CHECKIN_BRIEF_
     jid = chosen.get("_id")
     topic = (chosen.get("issue") or "").strip()
     guide = report_guide(bot_id, chosen)
+    _ss = start_section(chosen)
+    if _ss:                                        # prj3#Issue1283 ③ — 이슈 배분 착수 절차(🚧 이동·playlist 생성은 위임 범위 안)
+        guide = _ss + ("\n\n" + guide if guide else "")
     _bs = brief_section(chosen)
     if _bs:                                        # prj3#Issue1081 — 상위 지시 상속 절(이슈 배분 포함). 안내와 같은 몫으로 먼저 뺀다
         guide = _bs + ("\n\n" + guide if guide else "")
+    _os = outer_section(chosen)
+    if _os:                                        # prj3#Issue1245 — 인사 외부 엔진 배정(이슈 배분 포함). 맨 뒤 — 안내와 같은 몫
+        guide = (guide + "\n\n" if guide else "") + _os
     cut = prompt_cut(bot_id, topic, chosen.get("cwd") or "", chosen.get("prj"), chosen.get("role"), jid,
                      chosen.get("model_override") or chosen.get("model"))
     qa = [e for e in chosen["qa"] if isinstance(e, dict)] if isinstance(chosen.get("qa"), list) else []
@@ -3513,8 +4664,8 @@ def checkin_brief(con, bot_id, flow=None, hint=None, limit: int = CHECKIN_BRIEF_
                 r = ib.qa(qid) if (ib is not None and qid) else None
                 if r and r.get("ok") and r.get("question"):
                     q = r["question"]
-            except Exception:  # noqa: BLE001
-                pass
+            except Exception as e:  # noqa: BLE001 — 질문 원문 조회 실패 시 e["q"] 로 간다. 조회가 죽은 사실은 남긴다(prj3#Issue1188)
+                _db().swallowed("lead.digest.qa-lookup", e)
             st = "답" if (e.get("status") or "done") == "done" else "답하지 않기로 함"
             blocks.append(f"### `{qid or '?'}` — {st}\n\n- 질문: {q}\n- 답: {e.get('a') or ''}")
         qhead = ("\n\n## 질문·답 원문 — 이 배분에서 받은 답 (prj3#Issue931)\n\n재개 지시는 답 요지만 싣는다 — "
@@ -3747,7 +4898,7 @@ def loan_reject(con, dispatcher, bot_id, ident, now, loan_key=None):
         return (f"{bot_id} 차용({lid})은 일 키 {key!r} 에만 유효하다 — {how}(Issue933). "
                 f"그 일이면 topic 을 키로 시작하거나 dispatch {_loan_key_arg(key)} 로 밝힌다 · 다른 일이면 총괄에 차용을 다시 요청한다"), None
     return (f"{bot_id} 는 prj{r['prj']} 팀 개체다 — 차용 기록 없이 다른 팀 개체를 부를 수 없다(prj3#Issue757 사다리 ②). "
-            f"총괄에 인력 요청: python3 ~/.claude/hooks/fbot-inbox.py staffing --by {dispatcher} --role {r['role']} "
+            f"총괄에 인력 요청: python3 {HOOKS_GUIDE}/fbot-inbox.py staffing --by {dispatcher} --role {r['role']} "
             f"--body \"<요지>\" — 총괄이 소유 팀장 동의를 받아 차용을 잇는다"), None
 
 
@@ -3878,7 +5029,7 @@ def cmd_loan(args) -> int:
     return 0
 
 
-def _cross_verdict(prj, role, by):
+def _cross_verdict(prj, role, by, by_source=None):
     """dispatch 입구의 ⓪ cross 판정 (prj3#Issue945) — fbot-org `ladder_step(by=…)` 의 맨 앞 단(`cross_step`)만 부른다.
 
     `ladder_step` 전체(자리·직능 탐색 — 조직 선언 전수 해소)는 dispatch 입구에서 필요 없다 — ⓪ 은 같은 함수 `cross_step` 으로
@@ -3887,7 +5038,7 @@ def _cross_verdict(prj, role, by):
     try:
         _c = connect()                            # 배분 원장과 같은 대장을 본다(배분자 행·그 prj 팀장 행)
         try:
-            return _org_mod().cross_step(prj, role, by, con=_c)
+            return _org_mod().cross_step(prj, role, by, con=_c, by_source=by_source)
         finally:
             _c.close()
     except Exception as e:  # noqa: BLE001
@@ -3928,8 +5079,10 @@ def hire_ladder_verdict(prj, role, dispatcher, drole):
     if st.get("step") == "scout":
         return dict(out, reject=(
             f"미등재(또는 아카이브) 직능 {role} — 카탈로그 밖이다(인력 확보 사다리 ③ · prj3#Issue821). 채용이 아니라 발굴이 먼저다: "
-            f"python3 ~/.claude/hooks/fbot-lead.py dispatch --by {dispatcher} --role scout --cwd <prj 경로> "
+            f"python3 {HOOKS_GUIDE}/fbot-lead.py dispatch --by {dispatcher} --role scout --cwd <prj 경로> "
             f"--topic \"{role} 직능 신설\" — 발굴핀봇이 직능을 등재하고 요청 prj 자리에 먼저 세운다"))
+    if st.get("step") == "tool":                  # prj3#Issue1240 — 도구 직능은 자리 밖이어도 채용(자리 결속 없음)
+        return out
     if prj is None or st.get("declared") is False:
         return out
     if st.get("step") == "team":
@@ -3954,7 +5107,7 @@ def hire_ladder_verdict(prj, role, dispatcher, drole):
     cands = [c.get("bot_id") for c in st.get("candidates") or []]
     return dict(out, reject=(
         f"{role} 은 prj{prj} 조직 선언의 자리 밖이다(인력 확보 사다리 ② · prj3#Issue821). 팀장은 자리 밖 직능을 채용하지 않는다 — "
-        f"총괄에 인력 요청: python3 ~/.claude/hooks/fbot-inbox.py staffing --by {dispatcher} --role {role} --body \"<요지>\" "
+        f"총괄에 인력 요청: python3 {HOOKS_GUIDE}/fbot-inbox.py staffing --by {dispatcher} --role {role} --body \"<요지>\" "
         f"— 총괄이 차용(loan) 또는 생성(staff-create — 자리 추가)을 마치면 그 개체·자리로 다시 배분한다"
         + (f" · 다른 팀 재직 후보: {', '.join(cands[:5])}" if cands else "")))
 
@@ -4108,7 +5261,7 @@ def _expect_paths(args, cwd) -> list:
 
 
 def _record_deferred_dispatch(args, ident, ident_kind, body_model, mmeta, mo, cwd, workflow, prj,
-                              dispatcher, lead_target) -> int:
+                              dispatcher, lead_target, outer_fit=None) -> int:
     """`dispatch --deferred-until <job_id>` — 미룬 배분을 `deferred` 로 원장에 적는다 (prj3#Issue861).
 
     가드·배분자·계층 판정은 호출 전에 끝났다. 여기서는 **채용·기상·기동을 하지 않는다** — 같은 봇 몸체 동시 기동의 흐름 잠금
@@ -4149,7 +5302,11 @@ def _record_deferred_dispatch(args, ident, ident_kind, body_model, mmeta, mo, cw
                "worker_bot_id": bot_id, "cwd": cwd, "workflow": workflow, "prj": prj,
                "deferred_reason": f"순차 배분 — 선행 {pre} 완료 후", "deferred_until_job": pre,
                "deferred_by": dispatcher, "deferred_at": now,
-               "bot_explicit": bool(args.bot_id)}    # prj3#Issue904 — spawn 이 dispatch 와 같은 자리 개체 선택(seat_pick) 여부를 재현한다
+               "bot_explicit": bool(args.bot_id),    # prj3#Issue904 — spawn 이 dispatch 와 같은 자리 개체 선택(seat_pick) 여부를 재현한다
+               "outer_fit": outer_fit}               # prj3#Issue1375_4 — 승격 뒤 출근 brief 도 같은 판정을 쓴다
+    if getattr(args, "isolate", False):           # prj3#Issue1191 — 승격 뒤 기동도 같은 격리 이름을 쓴다
+        payload["isolate"] = _isolation().worktree_name(job_id)
+        payload["isolate_engine"] = _isolate_engine(prj)
     _lk = (getattr(args, "loan_key", None) or "").strip()
     if _lk:                                          # Issue933 — 승격 뒤 spawn 이 같은 차용 키로 판정한다
         payload["loan_key"] = _lk
@@ -4159,6 +5316,8 @@ def _record_deferred_dispatch(args, ident, ident_kind, body_model, mmeta, mo, cw
     payload["model_reason"] = mmeta.get("reason")
     if getattr(args, "request", None):
         payload["request_id"] = args.request
+    if (getattr(args, "note", None) or "").strip():   # prj3#Issue1178 — 지시 본문. 승격 뒤에도 지시서가 이어 싣는다
+        payload["note"] = args.note.strip()
     if _expect_paths(args, cwd):                  # prj3#Issue929 — 승격 뒤 sweep 이 산출 증적으로 대조한다
         payload["expect"] = _expect_paths(args, cwd)
     _sm = _state_mod()
@@ -4178,14 +5337,17 @@ def _record_deferred_dispatch(args, ident, ident_kind, body_model, mmeta, mo, cw
             if _req.get("ref"):
                 payload["requester_ref"] = _req["ref"]
         if _sm is not None:
-            payload.update(_sm.lineage_fields(
-                _sm.dispatch_lineage(con, dispatcher, getattr(args, "parent_dispatch", None),
-                                     os.environ.get("FBOT_FLOW") or None), job_id))
+            _lin = _sm.dispatch_lineage(con, dispatcher, getattr(args, "parent_dispatch", None),
+                                        os.environ.get("FBOT_FLOW") or None)
+            payload.update(_sm.lineage_fields(_lin, job_id))
+            # prj3#Issue1235 P3-c — 홉 사유(hierarchy·guard·redispatch·human). 판정은 fbot-state `hop_reason_fields` 단일 지점
+            payload.update(_sm.hop_reason_fields(con, _lin, getattr(args, "hop_reason", None),
+                                                 payload.get("issue"), payload.get("prj")))
         # prj3#Issue1080 ⓒ — 상위 지시 상속(Issue1081 ⓑ 와 같은 판정). 승격 뒤 몸체의 출근 컨텍스트가 payload.brief_path 를 싣는다
         try:
             _bsrc = upstream_sources(con, payload, ident, getattr(args, "request", None))
             if _bsrc:
-                payload["brief_path"] = write_brief(job_id, ident, _bsrc)
+                payload["brief_path"] = write_brief(job_id, ident, _bsrc, repo=target_repo(payload))
                 _miss = brief_missing(ident, _bsrc)
                 if _miss:
                     payload["brief_missing"] = _miss
@@ -4392,6 +5554,12 @@ def _place_worker(prj, role, ident, dispatcher, drole, bot_id=None, explicit=Fal
             "loan_from": lfrom, "seat": hire_seat, "picked": picked}
 
 
+def host_reboot_resume_prompt(ident: str) -> str:
+    """호스트 재부팅 재배분의 이어하기 프롬프트 (prj3#Issue1349 ③) — 원 식별자 + 미커밋 작업물 이어받기 지시. 한 줄."""
+    return (f"{ident} 이어서 진행 — 호스트 비정상 재부팅으로 이전 몸체가 중단됐다. 먼저 git status·git diff 로 작업 트리의 "
+            f"미커밋 작업물을 확인해 이어받고(되돌리거나 버리지 않는다) 명세의 남은 부분을 마저 구현·검증·커밋한다")
+
+
 def spawn_dispatch(job_id, by=None, unattended=False) -> dict:
     """원장에 이미 있는 open 배분의 몸체를 세운다 — 배치(`_place_worker`) → next_step → 기동 → spawned_at (prj3#Issue904).
 
@@ -4461,12 +5629,42 @@ def spawn_dispatch(job_id, by=None, unattended=False) -> dict:
         if _am:
             try:
                 _pm = model_for(role, None, _am)
-            except ValueError:
-                pass
-    if not pl.get("model_override"):                  # prj3#Issue1153 — 승격 시점의 일일 비용 가드(강등)
+            except ValueError as e:   # 직능·모델 조합이 해소되지 않으면 override 없이 간다 — 사실은 남긴다(prj3#Issue1188)
+                _db().swallowed("lead.dispatch.model_for", e)
+    _pm, _pe = esc_body(pl, _pm)                     # prj3#Issue1350_7 — 승급 사다리 칸(enforce 가 watch 에서 실은 값). 비용 가드보다 먼저
+    if not _fixed_model(pl):                          # prj3#Issue1153 — 승격 시점의 일일 비용 가드(강등) — 사다리보다 뒤라 비용 가드가 이긴다
+        #   prj3#Issue1350_8 — Jev 선택(model_source jev)도 고정이 아니라 건다(사다리가 Jev 시작 칸 위로 올린 값을 비용 가드가 누른다)
         _pm = cost_guard_model(role, None, _pm, {}, pl.get("cwd"))[0]
-    next_step = _spawn_commands(wid, ident, pl.get("cwd") or "", prj, role=role, disp_id=job_id, model=_pm)
-    spawned = _spawn_now(next_step)
+    # prj3#Issue1349 ③ — 호스트 재부팅 재배분(`host_reboot_prev`)은 이슈 변환·완료 감시를 끈 이어하기 형태로 띄우고 미커밋 작업물 이어받기를
+    #   지시한다(원 몸체가 부팅과 함께 죽어 작업 트리에 미커밋 변경이 남아 있다 — 새 이슈 착수로 읽혀 되돌리거나 덮어쓰지 않게). 관리직은 지휘 지시문 그대로
+    if pl.get("host_reboot_prev") and not _is_nonexec(role):
+        next_step = _spawn_commands(wid, ident, pl.get("cwd") or "", prj, mode="resume", role=role, disp_id=job_id, model=_pm,
+                                    isolate=pl.get("isolate"), prompt=host_reboot_resume_prompt(ident), effort=_pe)
+    else:
+        next_step = _spawn_commands(wid, ident, pl.get("cwd") or "", prj, role=role, disp_id=job_id, model=_pm,
+                                    isolate=pl.get("isolate"), effort=_pe)
+    # prj3#Issue1204 — 배치 결과(워커·배치 형태)를 **기동 전에** 행에 적는다. 미룬 배분의 `worker_bot_id` 는 배치 전 후보라 낡았을 수 있고,
+    #   기동한 fpm-do 가 끝에 `dispatch-record --worker <배치된 봇>` 으로 사후 기록한다 — 그 시점에 행이 아직 낡은 워커면 결속하지
+    #   못해 같은 이슈가 `prj3#Issue<N>` 새 행(`parent_ambiguous`)으로 이중 배분됐다(2026-10-27 Issue1198·1196 실측)
+    _pre = int(time.time())
+    con = connect()
+    try:
+        con.execute("BEGIN IMMEDIATE")
+        cur = con.execute("SELECT payload FROM job WHERE id = ?", (job_id,)).fetchone()
+        p1 = json.loads(cur["payload"] or "{}")
+        p1.update({"worker_bot_id": wid, "placement": pw["placement"], "spawn_placed_at": p1.get("spawn_placed_at") or _pre})
+        if pw["loan_id"]:
+            p1.update({"loan_id": pw["loan_id"], "loan_from": pw["loan_from"]})
+        con.execute("UPDATE job SET payload = ? WHERE id = ?", (json.dumps(p1, ensure_ascii=False), job_id))
+        con.execute("COMMIT")
+    finally:
+        con.close()
+    # 무인 여부는 문맥으로 넘긴다 — `_spawn_now(next_step)` 1인자 호출 계약을 바꾸면 그것을 바꿔 끼우는 회귀 가짜가 깨진다(prj3#Issue1372_6)
+    _SPAWN_CTX["unattended"] = bool(unattended)
+    try:
+        spawned = _spawn_now(next_step)
+    finally:
+        _SPAWN_CTX["unattended"] = False
     now = int(time.time())
     con = connect()
     try:
@@ -4479,6 +5677,9 @@ def spawn_dispatch(job_id, by=None, unattended=False) -> dict:
         if spawned.get("ok"):
             p2["spawned_at"] = now                 # prj3#Issue814 — watch 출근 유예의 기준 시각
             p2.setdefault("spawned_by", SPAWN_MARK_BY)   # prj3#Issue1034 — 퇴근 해제(dispatch-claim --release)가 걸리는 표지
+        _hlr = _host_launch_record(spawned)        # prj3#Issue1372_6 — Orca 경로의 기동 결과(성공·오류)를 원장에. fpm-do 경로는 빈 값
+        if _hlr:
+            p2["host_launch"] = _hlr
         con.execute("UPDATE job SET payload = ? WHERE id = ?", (json.dumps(p2, ensure_ascii=False), job_id))
         _ev(con, by, "spawn", f"{job_id} → {wid} ({pw['placement']}){'' if spawned.get('ok') else ' 기동 실패'}"[:120], job_id)
         _ev(con, wid, "assigned", f"← {dispatcher}: {ident[:80]}", job_id)
@@ -4524,7 +5725,7 @@ def _block_spawn_refused(job_id, dispatcher, by, error, ident, role) -> dict:
     if dispatcher and dispatcher != (by or BOT_ID):
         body = (f"[기동 거부] 배분 {job_id} ({ident or '?'} · {role or '?'}) — {by or BOT_ID} 의 기동이 배치 판정에서 거부돼 "
                 f"워커가 한 번도 뜨지 않았다: {info['error'][:300]}. 원장은 blocked(spawn_refused).\n"
-                f"- 다시 시킬 일이면: python3 ~/.claude/hooks/fbot-lead.py cancel --job-id {job_id} --reason \"<사유>\" 뒤 dispatch --spawn\n"
+                f"- 다시 시킬 일이면: python3 {HOOKS_GUIDE}/fbot-lead.py cancel --job-id {job_id} --reason \"<사유>\" 뒤 dispatch --spawn\n"
                 f"- 무의미해졌으면: cancel 만")
         try:
             r = _inbox_mod().send(dispatcher, body, from_bot=by or "", req_kind="defer", corr_id=job_id,
@@ -4616,12 +5817,33 @@ def cmd_spawn(args) -> int:
     return 0 if res.get("ok") or (res.get("next_step") or {}).get("run") == "agent" else 2
 
 
+def resolve_dispatcher(by) -> str:
+    """배분자(--by) 해소 단일 지점 (prj3#Issue1177) — 신원 판정은 fbot-ident 한 곳(`caller_bot`·`bot_caller_error`).
+
+    * 명시 `--by`: 봇 세션이면 호출 세션 본인이어야 한다(남의 이름 금지 — prj3#Issue960 계약). 사람 세션은 종전대로 통과
+    * 생략: 호출 세션의 결속 신원(`FBOT_ID` → 결속 슬롯). 신원이 없을 때(사람 세션)만 전역 팀장 `BOT_ID`
+    기본값이 전역 팀장으로 고정돼 있으면 결속 봇이 `--by` 를 빠뜨릴 때 남의 서킷브레이커에 막히고 원장 체인이 오염된다.
+    """
+    ident = _ident_mod()
+    explicit = (by or "").strip()
+    who = explicit or ident.caller_bot()
+    err = ident.bot_caller_error(who, "배분")
+    if err:
+        raise Reject(2, err)
+    return who or BOT_ID
+
+
 def cmd_dispatch(args) -> int:
     """배분 요청 — ① 수요측 가드 ② HR 게이트 hire(채용) ③ 배분 기록(F4).
 
     스폰 **집행**은 fpm-do/Agent 몫이다 — 여기서는 채용과 기록까지만.
     착수 가능 판정은 pending(issue-map)이 재료다 — 배분 요청은 그 판정을 재현하지 않는다.
     """
+    # prj3#Issue1259 — 배분자 신원 출처: 명시 `--by` · 결속(FBOT_ID·슬롯) · 폴백(신원 없는 사람 세션 → 전역 팀장 기본값).
+    #   해소 뒤에는 구분이 사라지므로 해소 **전에** 잡는다. ⓪ cross 거부 문구가 폴백일 때만 사람 세션용으로 바뀐다(판정은 그대로)
+    _by_src = ("explicit" if (getattr(args, "by", None) or "").strip()
+               else "bound" if _ident_mod().caller_bot() else "default")
+    args.by = resolve_dispatcher(getattr(args, "by", None))   # prj3#Issue1177 — 이하 모든 `args.by` 는 해소된 배분자
     # Issue526 — 식별자 축을 넓힌다. 단일 `--issue` 가 없는 작업(크로스 프로젝트 조사 등)이
     #   정규 경로를 못 써서 `dispatch-record` 로 우회하던 것이 `logged` 의 발생 원인이었다.
     #   ⚠️ payload 키는 `issue` 그대로 둔다 — status/sweep/queue 등 소비처 9곳이 전부
@@ -4639,6 +5861,10 @@ def cmd_dispatch(args) -> int:
     if not ident:
         raise Reject(2, "배분 식별자가 없다 — --issue 또는 --topic 중 하나는 필수다")
     ident_kind = "issue" if args.issue else "topic"
+    # prj3#Issue1284 ② — Req 를 지목한 topic 은 경고. dry-run·미룬 배분 반환보다 앞에서 계산해 모든 경로가 stderr 로 받는다
+    _rq_warn = topic_req_warning(ident) if ident_kind == "topic" else None
+    if _rq_warn:
+        print(f"[fbot-lead] ⚠️ {_rq_warn}", file=sys.stderr)
     if args.issue:
         # prj3#Issue761 — `--issue 727`(맨 숫자)을 그대로 적으면 sweep 대조(`Issue<N>:` 헤더)·중복 판정·이슈맵이
         #   전부 빗나가 open 이 영구 잔류하고 fpm-do 사후 기록이 두 번째 줄로 붙었다. 기록 형식으로 적는다
@@ -4656,11 +5882,13 @@ def cmd_dispatch(args) -> int:
     # prj 해소 (prj3#Issue479) — cwd 는 workflow 만 해소하고 prj 는 버려지고 있었다. 그 결과
     #   전 봇이 prj=NULL 로 등록되어 "어느 prj 담당인가" 를 물을 수 없었다(2026-08-31 실측 13/13).
     prj = resolve_prj(cwd)
+    if getattr(args, "isolate", False):           # prj3#Issue1222 — 격리 불가 조합은 멱등·가드·채용·기록 전에 거부(미룬 배분 포함)
+        _isolate_gate(cwd, prj)
     # prj3#Issue945 — 인력 확보 사다리 ⓪ cross: 팀장이 **남의 prj 일**을 시키면 그 prj 팀장 인박스로 보낸다.
     #   대상 prj 를 cwd 로 확정한 직후 — 자리 개체 선택(`seat_pick`)·차용(`loan_reject`)·채용 사다리가 그 prj 자리를 «내 팀
     #   자리» 로 잘못 고르기 전이고, Jev 모델 판정(외부 호출)·수요측 가드보다 앞이다. 판정은 fbot-org `cross_step` 한 곳 —
     #   `staffing`·`hire_ladder_verdict` 가 `ladder_step(by=…)` 로 같은 함수를 탄다. dry-run·미룬 배분도 여기서 같은 거부
-    _xs = _cross_verdict(prj, args.role, getattr(args, "by", None) or BOT_ID)
+    _xs = _cross_verdict(prj, args.role, getattr(args, "by", None) or BOT_ID, by_source=_by_src)
     if _xs:
         raise PlacementReject(_xs["reason"])
     # prj3#Issue997 ② — 멱등: 같은 일의 활성 배분이 있으면 기존 job id 를 돌려준다. Jev 판정·수요 가드·채용 **전** —
@@ -4675,10 +5903,21 @@ def cmd_dispatch(args) -> int:
     if _ex:
         emit(_existing_result(_ex))
         return 0
+    # prj3#Issue1236 P3-d — 실행 그래프 구동 표지. 거부는 Jev·가드·채용·기록 **전**(원장 무변화). 판정은 issue-map 소유
+    _graph = {}
+    if getattr(args, "from_graph", False):
+        if ident_kind != "issue":
+            raise Reject(2, "--from-graph 는 --issue 배분에만 쓴다 — 그래프 노드는 이슈다(topic 배분은 노드가 없다)")
+        if getattr(args, "deferred_until", None):
+            raise Reject(2, "--from-graph 는 --deferred-until 과 함께 줄 수 없다 — 그래프 상태는 미룬 사이에 바뀐다. 승격 뒤 다시 판정해 배분한다")
+        _graph = graph_marks(cwd, ident)
     # prj3#Issue863_6 — `--model` 이 없고 직능이 정책 `dispatch.jev_roles` 에 있으면 Jev 가 몸체 모델을 고른다(위 model_for 는
     #   입력 검증·기본값). 질문 = topic, 이슈 배분은 대상 repo 의 이슈 제목 한 줄. dry-run 은 부르지 않는다(기록 없음 계약)
     _q = ident if ident_kind == "topic" else _issue_title(cwd, ident)
-    body_model, _mmeta = dispatch_model(args.role, _mo, _q, prj, dry_run=bool(getattr(args, "dry_run", False)))
+    #   prj3#Issue1343 S1 — 정책 `dispatch.context` 가 켜져 있으면(shadow·enforce) 이슈 목적·명세 첫 줄들을 질문에 보강한다
+    _cm, _cn = _dispatch_context_policy()
+    _xc = _issue_context(cwd, ident, _cn) if (_cm != "off" and ident_kind == "issue") else ""
+    body_model, _mmeta = dispatch_model(args.role, _mo, _q, prj, dry_run=bool(getattr(args, "dry_run", False)), extra_context=_xc or None)
     pol = load_policy()
     _actor = getattr(args, "by", None) or BOT_ID   # prj3#Issue613 — 배분자별 축
     con = connect()
@@ -4697,6 +5936,9 @@ def cmd_dispatch(args) -> int:
     try:
         _drow = _c.execute("SELECT role FROM bot WHERE bot_id=?", (dispatcher,)).fetchone()
         if not _drow:
+            if not str(dispatcher).startswith("fbot-"):   # prj3#Issue1259 — 봇 id 형식이 아니면 사람 세션 id 등 — 채용 대상이 아니다
+                raise Reject(1, f"배분자가 대장에 없다: {dispatcher} — 사람 세션은 배분자가 아니다(채용 대상도 아니다). 타 prj 일이면 그 prj 팀장 "
+                                f"인박스로 보낸다: fbot-inbox.py send --to <팀장 bot_id> --from-session <세션 id> --prj <번호> --body \"<요지·기한>\"")
             raise Reject(1, f"배분자가 대장에 없다: {dispatcher} (채용이 먼저다)")
         # prj3#Issue608 — **계층 건너뛰기 금지** (사용자 지적 2026-09-09):
         #   *"회장이나 사장이 말단 사원에게 일을 시키는 꼴이다. 전체 구조를 아는 관리자가 시켜야 한다."*
@@ -4705,6 +5947,9 @@ def cmd_dispatch(args) -> int:
         _why = chief_target_reject(_drole, args.role or "")
         if _why:
             raise Reject(1, _why)
+        # prj3#Issue1387 ⓐ — 명시 `--request` 가 없으면 배분 식별자가 지목한 Req 헤더의 요청 id 로 잇는다(후보 정확히 1건일 때만)
+        if not getattr(args, "request", None):
+            args.request = request_from_req_header(_c, cwd, ident, dispatcher) or getattr(args, "request", None)
         # prj3#Issue773 ③ — 이 배분이 처리하는 인박스 요청. 판정은 fbot-inbox `request_link_error` 한 곳
         if getattr(args, "request", None):
             _rerr = _inbox_mod().request_link_error(_c, args.request, dispatcher)
@@ -4728,6 +5973,9 @@ def cmd_dispatch(args) -> int:
         raise PlacementReject(_seat_why)
     # Issue933 — 차용 일 키를 topic 과 분리한다. 기록(payload `loan_key`)은 spawn·재스폰이 같은 키로 판정하게 하려는 것
     loan_key = (getattr(args, "loan_key", None) or "").strip() or None
+    # prj3#Issue1375_4 — 외부 구현 적격(F1~F4). 비차단(실패는 fit None) · developer+이슈 배분 밖은 None(기록은 null — 기능 이전 배분과 구분)
+    #   dry-run 은 Jev shadow 를 부르지 않는다(기록 없음 계약)
+    _ofit = dispatch_outer_fit(cwd, ident, ident_kind, args.role, prj, jev=not args.dry_run)
     if args.dry_run:
         # Issue933 — 실배분과 같은 배치 판정(_place_worker)을 게이트 호출 직전까지 탄다. 거부는 실배분과 같은 Reject(rc 1).
         #   미룬 배분은 기록 시점에 배치하지 않으므로(승격 뒤 spawn 이 배치) dry-run 도 배치를 보지 않는다
@@ -4747,12 +5995,13 @@ def cmd_dispatch(args) -> int:
                   **({"loan_id": pv["loan_id"], "loan_from": pv["loan_from"]} if pv["loan_id"] else {}),
                   **({"seat": pv["seat"]} if pv["seat"] else {}),
                   **({"seat_pick": pv["picked"]} if pv["picked"] else {})} if pv else {}),
-              **({"loan_key": loan_key} if loan_key else {})})
+              **({"loan_key": loan_key} if loan_key else {}),
+              "outer_fit": _ofit})
         return 0
 
     if getattr(args, "deferred_until", None):
         return _record_deferred_dispatch(args, ident, ident_kind, body_model, _mmeta, _mo, cwd, workflow, prj,
-                                         dispatcher, lead_target)
+                                         dispatcher, lead_target, outer_fit=_ofit)
 
     # ② HR 게이트 경유 배치 — 게이트 없는 스폰 경로 금지 (계약 §호출 경계). 판정은 _place_worker 한 곳(prj3#Issue904 — spawn 공용)
     pw = _place_worker(prj, args.role, ident, dispatcher, _drole, bot_id=args.bot_id,
@@ -4781,6 +6030,7 @@ def cmd_dispatch(args) -> int:
                "summary": dispatch_summary(ident)}   # prj3#Issue1011 — hub 카드용 1줄(topic 폴백 가능)
     if _mo:                                       # prj3#Issue849 — 재스폰(worker_died·quota·resume)이 같은 override 를 쓴다
         payload["model_override"] = _mo
+    payload["outer_fit"] = _ofit                  # prj3#Issue1375_4 — 출근 brief 적격 1줄·outer-report «적격 n · 그중 호출 m» 의 재료
     payload["model_source"] = _mmeta.get("source")   # prj3#Issue863_6 — override·jev·static
     payload["model_reason"] = _mmeta.get("reason")
     if _mmeta.get("event_id"):                    # prj3#Issue863_2 — 선택 기록(sel_event)과 배분 결과를 잇는 키(selection.py stats)
@@ -4788,8 +6038,13 @@ def cmd_dispatch(args) -> int:
     _msrc = _mmeta.get("source")
     if _msrc == "jev" and not _mo:                # 재기동·기상은 재판정하지 않는다 — 고른 모델을 override 자리에 남긴다
         payload["model_override"] = body_model
+    if getattr(args, "isolate", False):           # prj3#Issue1191 — 배분 결과를 격리 worktree 에서 받는다(네이티브 격리 옵션을 기동 줄에 싣는다)
+        payload["isolate"] = _isolation().worktree_name(job_id)
+        payload["isolate_engine"] = _isolate_engine(prj)   # ⓑ — 회수·요약이 기본값을 추정하지 않게 배분 시점에 남긴다
     if getattr(args, "request", None):            # prj3#Issue773 ③ — sweep 이 이 배분을 닫으면 요청도 닫힌다
         payload["request_id"] = args.request
+    if (getattr(args, "note", None) or "").strip():   # prj3#Issue1178 — 지시 본문(topic 은 요지만). 지시서가 워커 출근 컨텍스트에 싣는다
+        payload["note"] = args.note.strip()
     if _expect_paths(args, cwd):                  # prj3#Issue929 — 산출 계약. sweep 이 topic 배분 완료 증적으로 대조한다
         payload["expect"] = _expect_paths(args, cwd)
     if loan_id:                                   # prj3#Issue757 T13 — 차용 배분: 소속은 원 팀 그대로, 기록만 잇는다
@@ -4822,14 +6077,18 @@ def cmd_dispatch(args) -> int:
         # prj3#Issue739 M1-2 — 배분 계보. 판정은 fbot-state `dispatch_lineage` 단일 지점(dispatch-record 와 같은 규칙):
         #   명시 --parent-dispatch > 몸체 흐름 FBOT_FLOW(T15) > 배분자가 worker 인 미종결 배분 1건 > root · 2건+ 는 고르지 않는다
         if _sm is not None:
-            payload.update(_sm.lineage_fields(
-                _sm.dispatch_lineage(con, dispatcher, getattr(args, "parent_dispatch", None),
-                                     os.environ.get("FBOT_FLOW") or None), job_id))   # root_dispatch_id 는 부모 없으면 자기 id
+            _lin = _sm.dispatch_lineage(con, dispatcher, getattr(args, "parent_dispatch", None),
+                                        os.environ.get("FBOT_FLOW") or None)
+            payload.update(_sm.lineage_fields(_lin, job_id))   # root_dispatch_id 는 부모 없으면 자기 id
+            # prj3#Issue1235 P3-c — 홉 사유. 같은 판정 단일 지점(fbot-state `hop_reason_fields`) — 필드명 `payload.hop_reason`
+            payload.update(_sm.hop_reason_fields(con, _lin, getattr(args, "hop_reason", None),
+                                                 payload.get("issue"), payload.get("prj")))
+        payload.update(_graph)                        # prj3#Issue1236 P3-d — 실행 그래프 구동 표지(--from-graph 일 때만)
         # prj3#Issue1081 ⓑ — 상위 지시 상속. 실패가 배분을 막지 않는다(경고만)
         try:
             _bsrc = upstream_sources(con, payload, ident, getattr(args, "request", None))
             if _bsrc:
-                payload["brief_path"] = write_brief(job_id, ident, _bsrc)
+                payload["brief_path"] = write_brief(job_id, ident, _bsrc, repo=target_repo(payload))
                 _miss = brief_missing(ident, _bsrc)
                 if _miss:
                     payload["brief_missing"] = _miss
@@ -4894,7 +6153,8 @@ def cmd_dispatch(args) -> int:
     if spent_after == m_limit:
         try:
             mq_alert(f"fbot 월 배분 {month} {spent_after}건 — 알림 기준 {m_limit}건 도달(차단 아님). "
-                     f"비용 추세 확인용. 폭주 차단은 동시·같은 일 반복·되풀이 속도·배분자 백스톱·연속 실패 가드가 맡는다")
+                     f"비용 추세 확인용. 폭주 차단은 동시·같은 일 반복·되풀이 속도·배분자 백스톱·연속 실패 가드가 맡는다",
+                     topic="fbot.cost.guard", key=f"dispatch-month:{month}")      # prj3#Issue1322_4 — 사람 할 일 없음: log + digest
         except Exception as _e:  # 알림 실패가 배분을 되돌리지 않는다 — 이미 기록됐다
             print(f"[fbot-lead] 월 배분 알림 실패: {_e}", file=sys.stderr)
 
@@ -4927,12 +6187,15 @@ def cmd_dispatch(args) -> int:
                    "limit": pol["fbot_dispatch_monthly_limit"]},
         "next": "스폰 집행은 fpm-do/Agent 몫 — 본 기록은 채용+배분까지 (계약 §호출 경계)",
         "next_step": _spawn_commands(bot_id, ident, cwd, prj, role=args.role, disp_id=job_id, model=_mo or body_model,
-                                    publish_approval=(getattr(args, "publish_approved_by", None) or "").strip() or None),
+                                    publish_approval=(getattr(args, "publish_approved_by", None) or "").strip() or None,
+                                    isolate=payload.get("isolate")),
     }
     if placement == "human_session":              # prj3#Issue1025 — 기동 없음. 사람 세션 넛지가 배분을 본다
         res["human_session_reason"] = pw["human_session_reason"]
         res["next"] = f"기동 없음 — 사람 세션({pw['human_session_reason']})이 결속된 관리직. 배분 {job_id} 은 open 유지, 사람 세션 넛지가 본다"
         res.pop("next_step", None)
+    if _rq_warn:                                  # prj3#Issue1284 ② — Req 를 지목한 topic(위에서 계산·stderr 출력)
+        res.setdefault("warnings", []).append(_rq_warn)
     if hire_seat is not None:                     # prj3#Issue821 ⓒ
         res["seat"] = hire_seat
     if picked:                                    # prj3#Issue838 — 자리 개체 선택(via seat|loan · 물러섬 사유)
@@ -4940,6 +6203,7 @@ def cmd_dispatch(args) -> int:
     # prj3#Issue779_8 — --spawn 이면 fpm-do 기동까지 이 호출에서 끝낸다(별도 도구 호출 1회 절약)
     if getattr(args, "spawn", False) and placement != "human_session":
         res["spawned"] = _spawn_now(res["next_step"])
+        _record_host_launch(job_id, res["spawned"])   # prj3#Issue1372_6 — Orca 경로면 기동 결과(오류 포함)를 원장에 먼저 남긴다
         # prj3#Issue903 — fpm-do 형태인데 기동이 실패했으면 배분을 자동 취소한다(Agent 형태 «직접 띄울 것» 은 실패가 아니다)
         if not res["spawned"].get("ok") and (res["next_step"] or {}).get("run") == "fpm_do":
             try:
@@ -4966,6 +6230,114 @@ def _checked_in_since(con, wid, since) -> bool:
         (wid, since, *CHECKIN_EVENTS)).fetchone() is not None
 
 
+def _launched_since(con, wid, since) -> bool:
+    """`since` 이후 워커의 기동 단계 증거(`launch-perm` — fpm-do 가 claim 을 지나 claude 를 띄우기 직전 남긴다) 유무 (prj3#Issue1162).
+    출근 이벤트의 보완 증거일 뿐 출근을 대체하지 않는다 — 출근 무기록 판정(watch no_checkin)은 `_checked_in_since` 그대로다."""
+    return con.execute(
+        "SELECT 1 FROM job WHERE kind = 'fbot_event' AND owner = ? AND created_at >= ?"
+        " AND json_extract(payload, '$.type') = 'launch-perm' LIMIT 1", (wid, since)).fetchone() is not None
+
+
+# prj3#Issue1350_6·1350_7 — 실패 누적 승급 사다리. 판정은 hooks/lib/fbot-escalation.py `step()`·`decide_retry()` 한 곳, 선언은
+#   data/model-tier.yml `escalation`. 여기는 watch 재시도 시점의 소비처다:
+#   * shadow — 배분 원장에 «다음 재기동이라면 어느 칸인가»·«enforce 였다면 사람에게 올렸는가(would)» 만 남긴다. 실제 동작 불변
+#   * enforce — 같은 칸 재시도 상한(RETRY_LIMIT)과 사다리 최상단(stop)을 갈라 사람에게 올릴지 정하고, 다음 기동 칸을
+#     payload `esc_model`·`esc_effort` 에 싣는다(spawn_dispatch 가 `esc_body` 로 읽는다)
+#   비용 가드(fbot-cost-guard)가 발동한 프로젝트는 오르지 않는다(비용 가드 우선). 기록 실패는 watch 를 막지 않는다(삼킴 기록).
+_ESC_MOD = None
+ESC_MODES = ("shadow", "enforce")
+
+
+def _esc():
+    """승급 사다리 판정 모듈(hooks/lib/fbot-escalation.py) — 처음 쓸 때 적재한다(하이픈 파일명 관행)."""
+    global _ESC_MOD
+    if _ESC_MOD is None:
+        import importlib.util as _ile
+        _sp = _ile.spec_from_file_location(
+            "fbot_escalation", os.path.join(os.path.dirname(os.path.abspath(__file__)), "lib", "fbot-escalation.py"))
+        _m = _ile.module_from_spec(_sp); _sp.loader.exec_module(_m)
+        _ESC_MOD = _m
+    return _ESC_MOD
+
+
+def cost_guard_over(cwd) -> bool:
+    """일일 비용 가드 발동 여부만 — 알림·강등 없음 (prj3#Issue1350_7 사다리 상한용). 판정 실패·cwd 없음은 False(종전 동작)."""
+    if not cwd:
+        return False
+    try:
+        g = _cost_guard_mod()
+        return bool(g.judge(g.proj_key(cwd)).get("over"))
+    except Exception as e:  # noqa: BLE001
+        _db().swallowed("lead.cost_guard_over", e)
+        return False
+
+
+def _fixed_model(pl: dict) -> bool:
+    """배분 몸체 모델이 사람이 고정한 값인가 — `--model` 명시만 True (prj3#Issue1350_8).
+
+    Jev 가 고른 모델도 재판정 방지로 `model_override` 자리에 남는데(`model_source: jev`), 그것은 사다리의 «시작 칸» 이지
+    고정이 아니다 — 사다리 칸·비용 가드가 그 위에 건다. `model_source` 가 없는 옛 배분(Issue863_6 이전)의 override 는 명시다."""
+    return bool(pl.get("model_override")) and pl.get("model_source") != "jev"
+
+
+def esc_body(pl: dict, model):
+    """(모델, effort) — 배분 payload 의 사다리 칸(`esc_model`·`esc_effort`)을 기동 모델에 얹는다 (prj3#Issue1350_7).
+
+    `--model` 명시(`_fixed_model`)는 칸보다 우선이다(effort 는 싣는다). Jev 선택은 시작 칸이라 칸이 이긴다(Issue1350_8).
+    별칭 밖 값은 버린다 — 셸 기동 줄에 그대로 실린다. 비용 가드 강등은 이 뒤에 건다(비용 가드가 이긴다)."""
+    em, ee = pl.get("esc_model"), pl.get("esc_effort")
+    if em in MODEL_ALIASES and not _fixed_model(pl):
+        model = em
+    return model, (ee if ee in _esc().ALLOWED_EFFORTS else None)
+
+
+def escalation_step(con, job: dict, wid, stall_kind: str, now: int):
+    """watch 재시도 1건의 사다리 칸·재시도 판정을 배분 payload `escalation_log` 목록에 덧붙인다 (prj3#Issue1350_6·1350_7).
+
+    정책 `escalation.mode` 가 shadow·enforce 가 아니면 None(아무것도 쓰지 않는다 — 호출자는 종전 RETRY_LIMIT). 배분 실패는
+    «모델을 올려 나아질 수 있는» 갈래만 센다(`dispatch_failure_counts`) — 누적은 payload `esc_dispatch_failed`. 테스트 red 반복·
+    같은 오류 재발은 몸체 hook(fbot-fail-signal.sh)이 원장 kv 에 남긴 신호를 배분 생성 이후로 읽어 센다.
+    반환 entry 의 `decision`(enforce)·`would`(shadow) = retry|human. enforce 만 `esc_model`·`esc_effort`·`esc_level`·`esc_same` 을 쓴다.
+    """
+    try:
+        tier = _model_tier()
+        esc_pol = tier.get("escalation") if isinstance(tier.get("escalation"), dict) else None
+        mode = (esc_pol or {}).get("mode")
+        if mode not in ESC_MODES:
+            return None
+        m = _esc()
+        pl = job.get("payload") or {}
+        counted = bool(m.dispatch_failure_counts(stall_kind))
+        n = int(pl.get("esc_dispatch_failed") or 0) + (1 if counted else 0)
+        sigs = m.signals_since(con, wid, int(job["created_at"])) if wid else []
+        enabled = set(esc_pol.get("signals") or []) or None
+        counts = m.count_failures(n, sigs, enabled=enabled)
+        role = pl.get("role") or ""
+        res = m.step(role, pl.get("model") or model_for(role), counts["total"], tier, cost_over=cost_guard_over(pl.get("cwd")))
+        dec = m.decide_retry(pl.get("esc_level"), pl.get("esc_same"), RETRY_LIMIT, res)
+        entry = {"at": now, "stall": stall_kind, "counted": counted, "counts": counts,
+                 "action": res.get("action"), "model": res.get("model"), "effort": res.get("effort"),
+                 "level": res.get("level"), ("decision" if mode == "enforce" else "would"): dec["decision"]}
+        for k in ("blocked_by", "capped_by"):
+            if res.get(k):
+                entry[k] = res[k]
+        if dec.get("why"):
+            entry["why"] = dec["why"]
+        sets = [("$.esc_dispatch_failed", n)]
+        if mode == "enforce":
+            sets += [("$.esc_level", int(res.get("level") or 0)), ("$.esc_same", dec["same_attempts"]),
+                     ("$.esc_model", res.get("model")), ("$.esc_effort", res.get("effort"))]
+        con.execute(
+            "UPDATE job SET payload = json_set(json_set(payload, " + ", ".join(f"'{k}', ?" for k, _ in sets) + "),"
+            " '$.escalation_log', json_insert(COALESCE(json_extract(payload, '$.escalation_log'), json('[]')), '$[#]', json(?)))"
+            " WHERE id = ?",
+            (*[v for _, v in sets], json.dumps(entry, ensure_ascii=False), job["id"]))
+        return entry
+    except Exception as e:
+        _db().swallowed("lead.watch.escalation_step", e)
+        return None
+
+
 def cmd_watch(args) -> int:
     """진행 감시 — **완료 스윕 선행** → 적체 2종 판정 → 재시도 카운트 → 초과 시 에스컬레이션.
 
@@ -4984,6 +6356,7 @@ def cmd_watch(args) -> int:
     else:
         swept = run_sweep(dry_run=False)   # 선행 — 완료분은 done 으로 빠져 적체 판정 대상에서 제외
     stalls, retried, escalated, to_wake = [], [], [], []
+    to_notify_hw = []   # prj3#Issue1397 — 사람 결정 대기로 미룬 배분의 배분자 통지(연결을 닫은 뒤 발신)
     quota_blocked = list(swept.get("quota_blocked") or [])   # prj3#Issue1013 — 스윕이 먼저 표시한 쿼터 종료도 묶음 알림 1회에 든다
     grace = pol.get(CHECKIN_GRACE_KEY) or CHECKIN_GRACE_DEFAULT_MIN   # prj3#Issue814
 
@@ -5008,7 +6381,7 @@ def cmd_watch(args) -> int:
                 reason = f"워커 봇 레코드 부재: {wid} — 조치: fbot-lead.py spawn --job-id {job['id']} (prj3#Issue904)"
             elif bot["state"] == "checkout":
                 reason = f"워커 봇 퇴근 상태(작업 미완): {wid} — 조치: fbot-hr-gate.py wake --bot {wid} (Issue498)"
-            elif bot["lease_expires"] is not None and bot["lease_expires"] < now:
+            elif bot["lease_expires"] is not None and bot["lease_expires"] < now and _body_dead(bot, now):
                 reason = f"워커 봇 lease 만료({now - bot['lease_expires']}초 경과): {wid}"
             elif spawned_at and now - int(spawned_at) > grace * 60 \
                     and not _checked_in_since(con, wid, job["created_at"]):
@@ -5037,24 +6410,51 @@ def cmd_watch(args) -> int:
                 stalls.append({"kind": "quota", "job_id": job["id"],
                                "reason": f"쿼터 소진 종료({end.get('limit_type') or '?'}, 해소 {_hhmm(end.get('resets_at'))}): {wid}"})
                 continue
+            # prj3#Issue1397 — 정상 종료했고 마지막 보고의 남은 일이 사람 몫([사람]·[승인])이면 «모델을 올리면 나아질 실패» 가 아니다.
+            #   종전엔 checkout_unfinished 로 세어 30분마다 재기동·sonnet→opus→fable 로 올렸다(2026-11-24 prj6 실측 8건).
+            #   재기동·attempts·사다리에서 빼고 deferred(사유) + 배분자 통지 1회 — 재개는 사람 결정 뒤 팀장 `resume`(재기동 포함, prj3#Issue1400)
+            if bot is not None and kind == "no_progress" and bot["state"] == "checkout" \
+                    and end and end.get("end_reason") == "normal":
+                hw = _human_residue(con, job, quota_since(job))
+                if hw:
+                    pl_hw = dict(job["payload"])
+                    pl_hw.update({"deferred_reason": f"사람 결정 대기 — 워커 정상 종료 + 보고 잔여 {hw['tags']} (watch, prj3#Issue1397)",
+                                  "deferred_by": BOT_ID, "deferred_at": now, "deferred_report": hw["id"]})
+                    cur = con.execute("UPDATE job SET status = 'deferred', payload = ? WHERE id = ? AND status = 'open'",
+                                      (json.dumps(pl_hw, ensure_ascii=False), job["id"]))
+                    if cur.rowcount == 1:
+                        _ev(con, BOT_ID, "defer", f"{job['id']}: 사람 결정 대기 {hw['tags']} — 사다리 제외"[:120], job["id"])
+                        to_notify_hw.append((job, wid, hw))
+                    stalls.append({"kind": "human_wait", "job_id": job["id"],
+                                   "reason": f"정상 종료 + 사람 결정 대기 {hw['tags']}: {wid} — deferred, 재기동·승급 없음"})
+                    continue
             if end and end.get("end_reason") == "api_error":
                 reason += f" · 마지막 세션 API 오류({end.get('error') or '?'})"
             attempts = (job["attempts"] or 0) + 1
-            if attempts > RETRY_LIMIT:
+            # prj3#Issue1350_6 — 승급 후보 기록(shadow). 갈래 이름은 사다리의 «셀 것/안 셀 것» 판정 입력이다
+            esc_kind = ("bot_missing" if bot is None else "checkout_unfinished" if bot["state"] == "checkout"
+                        else "lease_expired") if kind == "no_progress" else kind
+            esc_entry = escalation_step(con, job, wid, esc_kind, now)
+            # prj3#Issue1350_7 — enforce 면 «같은 칸 재시도 상한 초과 또는 사다리 최상단 실패» 일 때만 사람에게. 그 밖은 종전 RETRY_LIMIT
+            esc_on = bool(esc_entry) and "decision" in esc_entry
+            if (esc_entry["decision"] == "human") if esc_on else (attempts > RETRY_LIMIT):
                 # 재시도 상한 초과 → 에스컬레이션(1회) + blocked 전환(반복 alert 방지)
                 msg = (f"[fbot-lead] 배분 적체 에스컬레이션 — job {job['id']} "
                        f"(이슈 {job['payload'].get('issue', '?')}): {reason}. "
-                       f"재시도 {RETRY_LIMIT}회 초과 — 사람 판단 필요")
+                       + (f"승급 사다리 최상단({esc_entry.get('model')}·{esc_entry.get('effort')})에서도 실패 — 사람 판단 필요"
+                          if esc_on and esc_entry.get("why") == "stop" else f"재시도 {RETRY_LIMIT}회 초과 — 사람 판단 필요"))
                 enq = mq_alert(msg)
                 con.execute(
                     "UPDATE job SET status = 'blocked', blocked_since = ?, attempts = ? WHERE id = ?",
                     (now, attempts, job["id"]),
                 )
-                escalated.append({"job_id": job["id"], "reason": reason, "enqueued": enq})
+                escalated.append({"job_id": job["id"], "reason": reason, "enqueued": enq,
+                                  **({"escalation": esc_entry} if esc_entry else {})})
             else:
                 con.execute("UPDATE job SET attempts = ? WHERE id = ?", (attempts, job["id"]))
                 retried.append({"job_id": job["id"], "reason": reason,
-                                "attempts": attempts, "limit": RETRY_LIMIT})
+                                "attempts": attempts, "limit": RETRY_LIMIT,
+                                **({"escalation": esc_entry} if esc_entry else {})})
                 # prj3#Issue1085 — 몸체가 없는 갈래(레코드 부재·퇴근·기동 0회)만 다시 띄운다. lease 만료·출근 무기록은 몸체가 있었거나
                 #   떠 있을 수 있어 여기서 겹쳐 띄우지 않는다(기존 재시도·에스컬레이션 몫). 기동은 연결을 닫은 뒤(아래) — 쓰기 잠금 충돌 방지
                 if wake and (bot is None or bot["state"] == "checkout" or kind == "no_spawn"):
@@ -5101,6 +6501,23 @@ def cmd_watch(args) -> int:
     finally:
         con.close()
 
+    human_wait = []
+    for job, wid, hw in to_notify_hw:
+        disp_by = job.get("owner") or ""
+        ent = {"job_id": job["id"], "worker_bot_id": wid, "tags": hw["tags"], "report": hw["id"]}
+        if disp_by and disp_by != BOT_ID:
+            body = (f"[사람 결정 대기] 배분 {job['id']} ({(job['payload'] or {}).get('issue') or '?'}) — 워커 {wid} 가 정상 종료했고 "
+                    f"마지막 보고({hw['id']})의 남은 일이 {hw['tags']} 다. 모델 승급·재기동 대상에서 빼고 deferred 로 두었다.\n"
+                    f"- 사람 결정이 나면: python3 {HOOKS_GUIDE}/fbot-lead.py resume --job-id {job['id']} --by <내 id> (재개 = 재기동)\n"
+                    f"- 더 할 일이 없으면: close 또는 cancel")
+            try:
+                r = _inbox_mod().send(disp_by, body, from_bot=BOT_ID, req_kind="defer", corr_id=job["id"],
+                                      spawn=False, from_human=False)
+                ent["notified"] = {"to": disp_by, "ok": bool(r.get("ok")), "id": r.get("id")}
+            except Exception as e:  # noqa: BLE001 — 통지 실패가 원장 전이를 되돌리지 않는다(보드에 deferred 로 보인다)
+                ent["notified"] = {"to": disp_by, "ok": False, "error": f"{type(e).__name__}: {e}"[:200]}
+        human_wait.append(ent)
+
     woken = []
     for jid in to_wake:
         try:
@@ -5130,6 +6547,8 @@ def cmd_watch(args) -> int:
                      "gave_up": len(swept.get("unconfirmed_gave_up") or [])},   # prj3#Issue947 — 미확인 통지 포기·고착 재경보(mq 경보)
            "stall_count": len(stalls), "stalls": stalls,
            "retried": retried, "escalated": escalated, "quota_blocked": quota_blocked}
+    if human_wait:
+        out["human_wait"] = human_wait
     if wake:
         out["woken"] = woken
     if args.cwd is not None:
@@ -5140,8 +6559,31 @@ def cmd_watch(args) -> int:
     return 0
 
 
+def _isolation_pending(job_id, payload):
+    """격리 배분(`payload.isolate`)의 회수 미결정 상태 (prj3#Issue1260) — 격리 아니거나 approve/reject 가 끝났으면 None.
+
+    판정 근거는 `FBOT_ISOLATION_DIR/<job>.json` 의 `state` 한 곳(`cmd_isolation` 이 쓴다). 기록 없음 = «미회수»,
+    `collected`·`conflict` 등 approved/rejected 가 아닌 값은 그 값 그대로(결정 전). 원장 status 는 보지 않는다 —
+    done 으로 이미 닫힌 배분도 이 기록으로 판정한다."""
+    if not (payload or {}).get("isolate"):
+        return None
+    try:
+        with open(os.path.join(_isolation_dir(), f"{job_id}.json"), encoding="utf-8") as f:
+            st = (json.load(f) or {}).get("state")
+    except (OSError, ValueError):
+        st = None
+    if st in ("approved", "rejected"):
+        return None
+    return st or "미회수"
+
+
 def cmd_close(args) -> int:
     """**외부 증적으로 확정된 완료**를 원장에 반영한다 (prj3#Issue514, prj3#Issue495 예외의 경로화).
+
+    🔧 prj3#Issue1260 — **격리 배분(`dispatch --isolate`)은 회수(`isolation approve|reject`) 전에 닫지 않는다.** 정상 종결 경로는
+      `isolation collect → approve [--commit]`(결과를 본 워킹트리에 반영, D-R2)인데 close 가 이를 건너뛰면 결과는 `worktree-iso-…`
+      브랜치에만 남고 원장은 완료가 된다(2026-11-01 prj102 실측). 거부(Reject 2) + 회수 안내. 우회는 `--skip-isolation` +
+      `--reason`(필수)뿐이며 사유는 결과 `isolation_skipped` 에 남는다. `--dry-run` 은 거부 대신 `isolation_blocked` 로 알린다.
 
     왜 필요한가 — `sweep` 의 완료 판정은 원장 안의 증거(`fbot_session` done + 워커 `checkout`)
       를 요구한다. 그것이 옳다: 원장 밖 주장으로 완료를 찍으면 원장이 거짓말을 하기 시작한다.
@@ -5167,7 +6609,7 @@ def cmd_close(args) -> int:
     try:
         targets = [j for j in active_dispatches(con)
                    if (args.job_id and j["id"] == args.job_id)
-                   or (args.issue and j["payload"].get("issue") == args.issue)
+                   or _hit_issue(j["payload"], args.issue)
                    or (args.worker and j["payload"].get("worker_bot_id") == args.worker)]
         prior = {}
         if not targets and args.job_id:
@@ -5187,10 +6629,32 @@ def cmd_close(args) -> int:
                  "role": j["payload"].get("role"),
                  "worker_bot_id": j["payload"].get("worker_bot_id"),
                  "from_status": j["status"]} for j in targets]
+        for r in rows:   # prj3#Issue1270 — 외부 엔진 상태 한 줄(비차단 표시)
+            _o = outer_status(con, r)
+            if _o:
+                r["outer"] = _o
+        # prj3#Issue1260 — 격리 배분 회수 게이트. 판정은 `_isolation_pending` 한 곳
+        iso_pending = {}
+        for j in targets:
+            _st = _isolation_pending(j["id"], j["payload"])
+            if _st:
+                iso_pending[j["id"]] = _st
+        iso_blocked = [{"job_id": k, "isolation": v,
+                        "next": f"isolation collect --job-id {k} → isolation approve --job-id {k} [--commit] | isolation reject --job-id {k}"}
+                       for k, v in iso_pending.items()]
+        skip_iso = bool(getattr(args, "skip_isolation", False))
         if args.dry_run:
             emit({"ok": True, "action": "close", "mode": "dry-run",
-                  "count": len(rows), "targets": rows, "evidence": args.evidence})
+                  "count": len(rows), "targets": rows, "evidence": args.evidence,
+                  **({"isolation_blocked": iso_blocked} if iso_blocked else {})})
             return 0
+        if iso_pending and skip_iso and not (args.reason or "").strip():
+            raise Reject(2, "--skip-isolation 은 --reason 에 사유(왜 회수 없이 닫는가)가 필수다 — 근거 없는 우회 금지 (prj3#Issue1260)")
+        if iso_pending and not skip_iso:
+            lines = "; ".join(f"{b['job_id']}({b['isolation']})" for b in iso_blocked)
+            raise Reject(2, f"격리 배분은 회수 없이 닫지 않는다 — 결과가 격리 브랜치에만 남은 채 완료로 굳는다: {lines}. "
+                            f"먼저 `fbot-lead.py {iso_blocked[0]['next']}` 로 회수한다(done 배분도 동작). "
+                            "이미 다른 경로로 반영했다면 `--skip-isolation --reason <사유>` 로만 우회한다 (prj3#Issue1260)")
         now = int(time.time())
         con.execute("BEGIN IMMEDIATE")
         applied = []
@@ -5203,7 +6667,10 @@ def cmd_close(args) -> int:
                              "evidence": args.evidence, "reason": args.reason,
                              "detected_by": "manual:%s" % args.by,
                              "from_status": r["from_status"], "closed_at": now,
-                             **({"cancelled_from": prior[r["job_id"]]} if r["job_id"] in prior else {})},
+                             **({"outer": r["outer"]} if r.get("outer") else {}),   # prj3#Issue1270
+                             **({"cancelled_from": prior[r["job_id"]]} if r["job_id"] in prior else {}),
+                             **({"isolation_skipped": {"reason": (args.reason or "").strip(), "state": iso_pending[r["job_id"]]}}
+                                if r["job_id"] in iso_pending else {})},
                             ensure_ascii=False),
                  r["job_id"], r["from_status"]),
             )
@@ -5513,6 +6980,15 @@ def nodelegate_records(con: sqlite3.Connection) -> dict:
         if key[0] and key[1] and key not in reports:
             reports[key] = r[1]
     out = {"nodelegate": [], "unknown": [], "delegated": 0}
+    # 모호 자식의 후보 부모는 자식마다 한 번만 센다 — 배분 d 마다 전체 `disp` 를 다시 훑으면 O(d×자식×배분)이다
+    #   (실측 2051건·모호 356건에서 status 50초+, prj3#Issue1160)
+    _ambig_memo = {}
+
+    def _ambig_ids(k):
+        if k["id"] not in _ambig_memo:
+            _ambig_memo[k["id"]] = {p["id"] for p in ambiguous_parent_candidates(k, disp)}
+        return _ambig_memo[k["id"]]
+
     for d in disp:
         bot = d["pl"].get("worker_bot_id") or ""
         if not bot or not _is_nonexec(roles.get(bot)):
@@ -5526,7 +7002,7 @@ def nodelegate_records(con: sqlite3.Connection) -> dict:
                 "received_at": d["at"], "reported_at": rep_at}
         lineage = [k for k in kids
                    if d["id"] in (k["pl"].get("parent_dispatch_id"), k["pl"].get("requester_ref"))
-                   or any(p["id"] == d["id"] for p in ambiguous_parent_candidates(k, disp))]
+                   or d["id"] in _ambig_ids(k)]
         if lineage or (key and any((k["pl"].get("issue") or "").strip() == key for k in kids)):
             out["delegated"] += 1
         elif key and not kids:
@@ -5570,6 +7046,14 @@ def brief_lines(con, bot_id=None, limit=30) -> list:
         out.append(f"## 내가 낸 배분 {len(mine)}건" + (f" · 완료 감지 {len([j for j in mine if j['id'] in done_ids])}건 → sweep"
                                                    if any(j["id"] in done_ids for j in mine) else ""))
         out += [_disp_line(j) for j in mine[:8]]
+        try:   # prj3#Issue1284 ② — 내가 낸 Req 배분이 전부 끝났는데 Req 가 접수에 남아 있다 — 옮기는 것은 배분자 몫.
+            #   인박스·내게 온 배분보다 앞에 둔다 — 뒤에 두면 `limit` 절단에 조용히 잘린다(2차 리뷰)
+            _rw = req_stranded(con, owner=bot_id, acts=acts)
+        except Exception as e:
+            _rw, out = [], out + [f"## Req 완료 이동 대기 — 조회 실패: {str(e)[:80]}"]
+        if _rw:
+            out.append(f"## Req 완료 이동 대기 {len(_rw)}건 (배분 전부 종결 · Request.md 미이동 — 확인 후 옮긴다)")
+            out += [f"- {x['req']}" + (f"(prj{x['prj']})" if x.get("prj") else "") + f" [{x['why']}]: {x['cmd']}" for x in _rw[:3]]
         got = [j for j in acts if (j.get("payload") or {}).get("worker_bot_id") == bot_id]
         if got:
             out.append(f"## 내게 온 배분 {len(got)}건")
@@ -5652,7 +7136,230 @@ def _mark_spawned(job_id, by=SPAWN_MARK_BY) -> None:
         con.close()
 
 
-def _spawn_now(next_step) -> dict:
+# ── prj3#Issue1372_6 1단계 — 호스트가 Orca 면 몸체를 Orca 창으로 띄우는 기동 경로 ─────────────────────────────────
+#   설계: `_doc_arch/fbot-arch/18-host-boundary.md` «단계» · 위임 진입 «수송 수단 고르기»(rules-ondemand/session-delegation-rules.md).
+#   판정(누구에게·어느 prj·권한)과 원장 기록은 fpm-do 경로와 같다 — 갈리는 것은 «몸체를 누가 띄우나» 뿐이다.
+#   ⚠️ 켜기 스위치는 policy `fbot_orca_spawn: 1`(기본 0 = 꺼짐) — 꺼져 있으면 호스트 판정조차 하지 않는다(지금과 같음).
+#      결속 공백(prj3#Issue1372_11 로 메움) — `agent launch` 는 env 를 못 실어 몸체가 출근하지 못했다. 이제 어댑터 `orca_terminal_launch`
+#      (terminal create + 기동 줄 파일 source)로 fpm-do 와 같은 `FBOT_ID=… FBOT_TASK=… claude …` 줄을 보낸다. 켤지 여부는 실기 1건 뒤 사람이 정한다.
+#   호스트 판정은 판정기(host-detect.sh) 한 곳, Orca CLI 호출은 어댑터(orca-adapter.sh) 한 곳 — 이 파일은 둘을 부를 뿐이다.
+_HOOKS_DIR = os.path.dirname(os.path.abspath(__file__))
+HOST_DETECT_SH = os.path.join(_HOOKS_DIR, "lib", "host-detect.sh")
+ORCA_ADAPTER_SH = os.path.join(_HOOKS_DIR, "lib", "orca-adapter.sh")
+ORCA_SPAWN_KEY = "fbot_orca_spawn"     # policy.yml 정수 키 — 1 이면 켬. 부재·0·판독 실패 = 꺼짐
+ORCA_SPAWN_AGENT = "claude"            # 기동 줄의 몸체 실행 파일(prj3#Issue1372_11 전에는 `agent launch --agent` 값)
+
+
+def _fpm_contract_path() -> str:
+    return os.environ.get("FBOT_FPM_CONTRACT") or os.path.join(os.path.expanduser("~"), ".bin", "fpm-contract")
+
+
+def _orca_spawn_on() -> bool:
+    """Orca 기동 경로 스위치 — policy `fbot_orca_spawn` 이 1 일 때만 참. 판독 실패는 꺼짐(지금 경로)."""
+    try:
+        return int(load_policy().get(ORCA_SPAWN_KEY, 0)) == 1
+    except Exception:  # noqa: BLE001 — 스위치 판독 실패가 배분을 막지 않는다. swallow-ok: 꺼짐 = 종전 fpm-do 경로
+        return False
+
+
+def _host_detect() -> tuple:
+    """배분하는 세션의 호스트 — 판정기(host-detect.sh) 결과 `(host, reason)`. 실패는 `("terminal", 사유)`(Orca 로 보지 않는다).
+    테스트는 이 함수를 바꿔 끼우거나(판정기 주입), 가짜 `orca` 셸 스텁을 PATH 에 두고 판정기를 그대로 돌린다."""
+    sid = os.environ.get("CLAUDE_CODE_SESSION_ID", "")
+    try:
+        p = subprocess.run(["bash", "-c", '. "$1" || exit 9; host_detect "$2" "$3"; printf "%s\\n%s\\n" "$HOST" "$HOST_REASON"',
+                            "_", HOST_DETECT_SH, sid, str(os.getppid())],
+                           capture_output=True, text=True, timeout=15)
+    except (OSError, subprocess.SubprocessError) as e:
+        return "terminal", f"판정기 실행 실패: {e}"[:200]
+    lines = (p.stdout or "").splitlines()
+    if p.returncode != 0 or not lines or not lines[0].strip():
+        return "terminal", f"판정기 실패 rc={p.returncode}: {(p.stderr or '').strip()[:160]}"
+    return lines[0].strip(), (lines[1].strip() if len(lines) > 1 else "")
+
+
+def _spawn_route(next_step, unattended=False) -> dict:
+    """몸체를 띄울 수단 — **진입 시 분기 단일 지점** (prj3#Issue1372_6). `{via: orca|fpm_do, why, host?, gaps?}`.
+
+    orca 조건: 스위치 켬 · 사람 앞 기동(무인 tick 아님 — 창 없이 무인으로 돌릴 때는 fpm-do) · 호스트 판정 orca ·
+    운반 못 하는 속성(gaps) 없음. gaps = 기동 명세의 것(격리·게시 승인·effort·자동 압축·흐름 키) + 권한 등급이 bypass 가 아님
+    (floor 자리를 호스트 기본 권한으로 띄우면 등급 세탁이다) + 직능 정의(`--agent`)가 붙는 자리."""
+    hl = (next_step or {}).get("host_launch")
+    if not _orca_spawn_on():
+        return {"via": "fpm_do", "why": "switch_off"}
+    if unattended:
+        return {"via": "fpm_do", "why": "unattended"}
+    if not hl:
+        return {"via": "fpm_do", "why": "no_host_launch"}
+    host, reason = _host_detect()
+    if host != "orca":
+        return {"via": "fpm_do", "why": "host_not_orca", "host": host, "host_reason": reason}
+    gaps = list(hl.get("gaps") or [])
+    worker = hl.get("worker")
+    try:
+        mode = (_org_mod().launch_permission(worker) or {}).get("mode")
+    except Exception as e:  # noqa: BLE001 — 권한을 모르면 Orca 로 띄우지 않는다(넓히는 쪽으로 실패하지 않는다)
+        mode = f"unknown({type(e).__name__})"
+    if mode != "bypass":
+        gaps.append(f"permission:{mode}")
+    agent = _seat_agent_name_of(worker)
+    if agent and agent.startswith("fbot-"):
+        gaps.append(f"agent_def:{agent}")
+    if gaps:
+        return {"via": "fpm_do", "why": "host_gaps", "host": host, "host_reason": reason, "gaps": gaps}
+    return {"via": "orca", "why": "host_orca", "host": host, "host_reason": reason}
+
+
+def _orca_guard() -> str:
+    """임시 원장(테스트)에서 실 Orca·실 기동 기록을 건드리지 않게 막는다 — `_run_spawn` 의 prj3#Issue993 가드와 같은 이유.
+    임시 원장이면 PATH 의 `orca` 가 임시 디렉터리 안(가짜 스텁)이고 기동 기록(PM_DO_LOG)이 지정돼 있어야 한다. 막으면 사유."""
+    if not _inbox_mod()._scratch_ledger():
+        return ""
+    import shutil
+    import tempfile
+    roots = {os.path.realpath(tempfile.gettempdir()), os.path.realpath("/tmp")}
+    ob = shutil.which("orca")
+    if not ob or not any(os.path.realpath(ob).startswith(r + os.sep) for r in roots):
+        return "임시 원장에서 실 Orca 기동 금지 — 테스트는 임시 디렉터리의 가짜 orca 스텁을 PATH 앞에 둔다 (prj3#Issue1372_6)"
+    if not os.environ.get("PM_DO_LOG"):
+        return "임시 원장에서 실 기동 기록 금지 — 테스트는 PM_DO_LOG 를 임시 파일로 준다 (prj3#Issue1372_6)"
+    return ""
+
+
+_ORCA_NAME_RE = re.compile(r"^[A-Za-z0-9._-]+$")     # 봇 명명 문자 집합 — fpm-do `-n`·창 이름과 같은 판정(대상 셸 재파싱 — 주입 방지)
+
+
+def _orca_launch_line(hl, prompt) -> tuple:
+    """Orca 터미널에 보낼 몸체 기동 줄 — **조립 단일 지점** (prj3#Issue1372_11). `(줄, None)` 또는 `(None, 사유)`.
+
+    fpm-do 봇 기동 줄과 같은 값을 싣는다: 결속 env `FBOT_ID`·`FBOT_TASK`(fbot-checkin F2 가 출근·current_task 를 켠다) +
+    `claude <권한 플래그> [--model] -n <봇> '<프롬프트>'`. 권한 플래그는 판정 단일 지점 `fbot-org launch-flags`(launch_permission)
+    의 값을 그대로 쓴다(리터럴을 두지 않는다 — 등급 세탁 금지). Orca 창은 사람이 보는 TUI 라 `-p` 를 붙이지 않고
+    `FPM_SESSION_ORIGIN=pm-do`(«-p 몸체» 표지)도 싣지 않는다. 줄은 대상 셸이 다시 파싱하므로 값은 전부 shlex 인용,
+    봇 이름·모델은 명명 문자 집합만 통과."""
+    import shlex
+    worker = str((hl or {}).get("worker") or "")
+    if not _ORCA_NAME_RE.match(worker):
+        return None, f"작업자 이름이 명명 문자 집합 밖: {worker!r}"[:200]
+    model = str((hl or {}).get("model") or "")
+    if model and not _ORCA_NAME_RE.match(model):
+        return None, f"모델 값이 별칭 문자 밖: {model!r}"[:200]
+    if not prompt:
+        return None, "빈 프롬프트"
+    try:
+        flags = (_org_mod().launch_permission(worker) or {}).get("flags") or ""
+        ftoks = shlex.split(flags)
+    except Exception as e:  # noqa: BLE001 — 권한을 모르면 띄우지 않는다(넓히는 쪽으로 실패하지 않는다)
+        return None, f"권한 플래그 해소 실패: {type(e).__name__}: {e}"[:200]
+    task = " ".join(str((hl or {}).get("fbot_task") or "").split())   # 표시값 — 한 줄
+    parts = [f"FBOT_ID={worker}", f"FBOT_TASK={shlex.quote(task)}", ORCA_SPAWN_AGENT]
+    parts += [shlex.quote(t) for t in ftoks]
+    if model:
+        parts += ["--model", model]
+    parts += ["-n", worker, shlex.quote(prompt)]
+    return " ".join(parts), None
+
+
+def _spawn_orca(hl) -> dict:
+    """Orca 세 걸음 중 앞 둘 — `fpm-contract brief` → 어댑터 `orca_repo_add`·`orca_terminal_launch` (prj3#Issue1372_6·_11).
+
+    둘째 걸음은 `agent launch` 가 아니라 «터미널 생성 + 기동 줄» 이다(prj3#Issue1372_11) — `agent launch` 는 env 를 싣지 못해
+    몸체에 결속 신호 `FBOT_ID` 가 없었다. 기동 줄은 `_orca_launch_line` 이 fpm-do 와 같은 값으로 조립한다.
+    세 번째(await)는 하지 않는다 — 배분의 완료 수령은 원장(sweep)이 한다(규칙 3: 완료의 정본은 원장 전이와 이슈 ✅ + hash).
+    실패는 **자동 전환하지 않는다** — `{ok: False, host: orca, stage, rc, error}` 를 돌려주고 호출자가 원장에 남긴다.
+    성공은 `{ok: True, host: orca, handoff_job, terminal, prj_path, bind: "env"}` — 출근은 몸체의 fbot-checkin 이 한다(기다리지 않는다)."""
+    import shutil
+    base = {"ok": False, "host": "orca"}
+    why = _orca_guard()
+    if why:
+        return dict(base, stage="guard", error=why)
+    prj = hl.get("prj")
+    try:
+        prj_path = _org_mod().prj_path(prj)
+    except Exception as e:  # noqa: BLE001
+        return dict(base, stage="prj_path", error=f"prj{prj} 경로 해소 실패: {e}"[:200])
+    if not prj_path or not os.path.isdir(prj_path):
+        return dict(base, stage="prj_path", error=f"prj{prj} 경로 없음: {prj_path}"[:200])
+    home = os.path.expanduser("~")
+    env = {k: v for k, v in os.environ.items()
+           if not k.startswith(("FBOT_", "CLAUDE_CODE_")) and k not in ("PM_DO_NO_TRANSFORM", "PM_DO_NO_WATCH")}
+    env["PATH"] = os.pathsep.join([os.path.join(home, ".bin"), env.get("PATH", "/usr/bin:/bin")]) \
+        if os.path.join(home, ".bin") not in env.get("PATH", "").split(os.pathsep) else env["PATH"]
+    if hl.get("no_transform"):
+        env["PM_DO_NO_TRANSFORM"] = "1"
+    if hl.get("no_watch"):
+        env["PM_DO_NO_WATCH"] = "1"
+    zsh = shutil.which("zsh", path=env["PATH"])
+    contract = _fpm_contract_path()
+    if not zsh or not os.path.isfile(contract):
+        return dict(base, stage="brief", error=f"zsh 또는 fpm-contract 없음: {contract}")
+    try:
+        b = subprocess.run([zsh, contract, "brief", str(prj), hl.get("task") or ""], capture_output=True, text=True,
+                           env=env, timeout=60, stdin=subprocess.DEVNULL)
+    except (OSError, subprocess.SubprocessError) as e:
+        return dict(base, stage="brief", error=f"brief 실행 실패: {e}"[:200])
+    if b.returncode != 0:
+        return dict(base, stage="brief", rc=b.returncode, error=f"brief rc={b.returncode}: {(b.stderr or b.stdout).strip()[:300]}")
+    out, rest = {}, (b.stdout or "")
+    head, sep, prompt = rest.partition("\nprompt=")
+    if not sep and rest.startswith("prompt="):
+        head, prompt = "", rest[len("prompt="):]
+    for ln in head.splitlines():
+        k, _, v = ln.partition("=")
+        out[k.strip()] = v
+    prompt = prompt.rstrip("\n")
+    if not prompt or not out.get("job"):
+        return dict(base, stage="brief", error=f"brief 출력 해석 실패: {rest[:200]!r}")
+    line, lerr = _orca_launch_line(hl, prompt)
+    if not line:
+        return dict(base, stage="launch_line", handoff_job=out["job"], prj_path=prj_path, error=lerr,
+                    brief_record="running — 기동 기록을 닫는 계약 명령은 prj3#Issue1372_8")
+    script = ('. "$1" || exit 9\n'
+              'ra=$(orca_repo_add "$2"); rc=$?\n'
+              'if [ "$rc" -ne 0 ]; then printf "stage=repo_add\\n%s\\n" "$ra"; exit "$rc"; fi\n'
+              'orca_terminal_launch "path:$2" "$3" "$4"\n')
+    try:
+        L = subprocess.run(["bash", "-c", script, "_", ORCA_ADAPTER_SH, prj_path, line, str(hl.get("worker") or "")],
+                           capture_output=True, text=True, env=env, timeout=120, stdin=subprocess.DEVNULL)
+    except (OSError, subprocess.SubprocessError) as e:
+        return dict(base, stage="launch", handoff_job=out["job"], error=f"어댑터 실행 실패: {e}"[:200])
+    body = (L.stdout or "").strip()
+    stage = "repo_add" if body.startswith("stage=repo_add") else "launch"
+    if L.returncode != 0:
+        return dict(base, stage=stage, rc=L.returncode, handoff_job=out["job"], prj_path=prj_path,
+                    error=f"Orca 기동 실패 rc={L.returncode}: {body[:300] or (L.stderr or '').strip()[:300]}",
+                    brief_record="running — 기동 기록을 닫는 계약 명령은 prj3#Issue1372_8")
+    m = re.search(r'"handle"\s*:\s*"([^"]+)"', body)
+    return {"ok": True, "host": "orca", "handoff_job": out["job"], "terminal": m.group(1) if m else None,
+            "prj_path": prj_path, "watch": out.get("watch") or "", "bind": "env"}
+
+
+def _record_host_launch(job_id, spawned) -> None:
+    """`_host_launch_record` 를 배분 행 payload 에 적는다 — Orca 경로가 아니면 아무것도 하지 않는다(원장 무접촉)."""
+    rec = _host_launch_record(spawned)
+    if not rec:
+        return
+    con = connect()
+    try:
+        con.execute("UPDATE job SET payload = json_set(payload, '$.host_launch', json(?)) WHERE id = ?",
+                    (json.dumps(rec, ensure_ascii=False), job_id))
+        con.commit()
+    finally:
+        con.close()
+
+
+def _host_launch_record(spawned) -> dict:
+    """원장 payload `host_launch` 에 남길 값 — Orca 경로일 때만(fpm-do 경로는 종전 그대로 아무것도 더하지 않는다)."""
+    if (spawned or {}).get("host") != "orca":
+        return {}
+    keep = ("ok", "stage", "rc", "error", "handoff_job", "terminal", "prj_path", "bind")
+    return dict({k: spawned[k] for k in keep if k in spawned}, via="orca", at=int(time.time()))
+
+
+_SPAWN_CTX = {"unattended": False}  # spawn_dispatch 가 무인(tick --pending) 기동 동안만 켠다 — 단일 스레드 CLI
+
+
+def _spawn_now(next_step, unattended=None) -> dict:
     """`dispatch --spawn` (prj3#Issue779_8) — next_step 이 fpm-do 면 **같은 호출 안에서** 분리 실행한다.
 
     종전엔 배분자가 next_step 을 별도 도구 호출로 실행했다(4일 57회 — 그 앞 `which fpm-do` 확인까지).
@@ -5662,6 +7369,12 @@ def _spawn_now(next_step) -> dict:
     """
     if (next_step or {}).get("run") != "fpm_do":
         return {"ok": False, "reason": "Agent 형태 — next_step.agent 를 Agent 도구로 띄울 것"}
+    # prj3#Issue1372_6 — 호스트가 Orca 면 Orca 창으로(스위치 켬·운반 못 하는 속성 없음일 때만). 꺼져 있으면 종전과 같은 값을 돌려준다
+    if unattended is None:
+        unattended = _SPAWN_CTX.get("unattended", False)
+    route = _spawn_route(next_step, unattended)
+    if route["via"] == "orca":
+        return dict(_spawn_orca(next_step["host_launch"]), route=route)
     try:
         wid = (re.match(r"FBOT_ID=([A-Za-z0-9._-]+)\s", next_step["fpm_do"]) or [None, None])[1]
         t0 = int(time.time())
@@ -5672,8 +7385,18 @@ def _spawn_now(next_step) -> dict:
                 return _checked_in_since(con, wid, t0)
             finally:
                 con.close()
-        return _inbox_mod()._run_spawn(next_step["fpm_do"], probe_secs=SPAWN_PROBE_SECS,
-                                       ready=_ready if wid else None, ready_secs=SPAWN_READY_SECS if wid else 0)
+        def _launched():   # prj3#Issue1162 — fpm-do 가 기동 단계까지 갔는가(출근 이벤트가 부하로 누락돼도 남는 증거)
+            con = connect()
+            try:
+                return _launched_since(con, wid, t0)
+            finally:
+                con.close()
+        res = _inbox_mod()._run_spawn(next_step["fpm_do"], probe_secs=SPAWN_PROBE_SECS,
+                                      ready=_ready if wid else None, ready_secs=SPAWN_READY_SECS if wid else 0,
+                                      launched=_launched if wid else None)
+        if route.get("why") != "switch_off":     # prj3#Issue1372_6 — 스위치를 켰을 때만 «왜 fpm-do 인가» 를 싣는다(꺼짐 = 종전 값 그대로)
+            res = dict(res, route=route)
+        return res
     except Exception as e:
         return {"ok": False, "error": str(e)[:200]}
 
@@ -5708,6 +7431,288 @@ def cmd_topic(args) -> int:
           "ident_kind": pl.get("ident_kind"), "topic": pl.get("issue"),
           "summary": pl.get("summary") or dispatch_summary(pl.get("issue") or "")})
     return 0
+
+
+def _isolation_dir() -> str:
+    return os.environ.get("FBOT_ISOLATION_DIR") or os.path.expanduser("~/.claude/data/fbot/isolation")
+
+
+def _review_job(con, job_id, pl, status):
+    """`fbot-review/1` 의 job 머리 재료 — 원장(배분 행·봇 제목·워커 보고)에서만 읽는다(복제 아님)."""
+    def title(bot):
+        r = con.execute("SELECT title FROM bot WHERE bot_id = ?", (bot,)).fetchone() if bot else None
+        return (r[0] if r and r[0] else bot) or ""
+    row = con.execute("SELECT owner, created_at FROM job WHERE id = ? AND kind = ?", (job_id, JOB_KIND)).fetchone()
+    src, dst = (row[0] if row and row[0] else ""), pl.get("worker_bot_id") or ""
+    reps = worker_reports(con, {"id": job_id, "payload": pl}, 0)
+    last = reps[-1] if reps else None
+    return {"job_id": job_id, "ident": pl.get("issue") or "", "prj": pl.get("prj"), "status": status, "src": src, "src_title": title(src),
+            "dst": dst, "dst_title": title(dst), "dst_role": pl.get("role") or "",
+            "dispatched_ts": int(row[1]) if row else None,
+            "report": {"text": last["body"].strip().split("\n\n", 1)[0], "ts": last["at"]} if last else None}
+
+
+def _isolation_purge() -> int:
+    """만료된 반려 보관 ref 정리 (prj3#Issue1221 ①) — 격리 배분이 있었던 repo(payload.cwd) 전부를 훑는다. 멱등.
+
+    repo 하나가 실패해도 나머지는 계속하고, 실패는 `errors` 로 알린다(rc 1) — 조용히 건너뛰지 않는다."""
+    iso = _isolation()
+    con = connect()
+    try:
+        rows = con.execute("SELECT payload FROM job WHERE kind = ?", (JOB_KIND,)).fetchall()
+    finally:
+        con.close()
+    repos = sorted({pl.get("cwd") for pl in (json.loads(r[0] or "{}") for r in rows) if pl.get("isolate") and pl.get("cwd")})
+    purged, errors = [], []
+    for repo in repos:
+        if not os.path.isdir(repo):
+            continue
+        try:
+            purged += iso.purge_expired(repo)
+        except iso.IsolationError as e:
+            errors.append({"repo": repo, "error": str(e)})
+    emit({"ok": not errors, "action": "isolation.purge", "purged": purged, "repos": repos, "errors": errors})
+    return 1 if errors else 0
+
+
+def cmd_isolation(args) -> int:
+    """격리 배분(`dispatch --isolate`) 결과 회수·승인/반려 (prj3#Issue1191 ①②).
+
+    collect = 네이티브 worktree 결과를 **내부 형식**으로 회수해 `FBOT_ISOLATION_DIR/<job_id>.json` 에 남기고(본 워킹트리 무접촉),
+    화면 payload `fbot-review/1`(prj1#Issue663_11_3 계약)을 `FBOT_REVIEW_DIR/<job_id>.json`·`.diff.json` 으로 직렬화한다.
+    approve = 그 patch 를 본 워킹트리에 반영하고 격리를 정리(기본은 커밋 안 함 · `--commit` 이면 반영 경로만 커밋해 `merge_sha` 반환, prj3#Issue1221 ②)
+    reject = 반영 없이 정리하되 결과를 `refs/fbot/rejected/<job>` 에 `--keep-days`(기본 7)일 보관하고 `keep_until` 반환(Issue1221 ①)
+    purge = 만료된 보관 ref 정리(전역 — 격리 배분을 한 repo 전부, `--job-id` 불요). 승인/반려 모두 요약 문서의 상태를 갱신한다.
+    D-R2: 승인은 장부(Issue.md 등) 편집을 반영하지 않는다 — 결과 문장은 워커 report 에서 가져와 승인 2단계가 issue-tx 로 옮긴다.
+    """
+    if args.action == "purge":
+        return _isolation_purge()
+    if not args.job_id:
+        raise Reject(2, f"isolation {args.action} 는 --job-id 필수")
+    iso = _isolation()
+    con = connect()
+    try:
+        r = con.execute("SELECT payload, status FROM job WHERE id = ? AND kind = ?", (args.job_id, JOB_KIND)).fetchone()
+    finally:
+        con.close()
+    if not r:
+        raise Reject(1, f"배분 없음: {args.job_id}")
+    pl = json.loads(r[0] or "{}")
+    job_status = r[1]
+    name, repo = pl.get("isolate"), pl.get("cwd")
+    if not name or not repo:
+        raise Reject(1, f"격리 배분이 아니다(payload.isolate 없음): {args.job_id} — dispatch --isolate 로 배분한 건만 다룬다")
+    # ⓑ — 엔진은 배분 시점에 payload 로 남긴다(구 payload 만 같은 규칙으로 도출). agent 엔진의 worktree 이름은 하네스가 정한
+    #   `agent-<agentId>` 라 payload.isolate(`iso-…`)로는 못 찾는다 — 호출자가 Agent 결과(worktreePath)를 `--worktree` 로 넘긴다
+    engine = pl.get("isolate_engine") or _isolate_engine(pl.get("prj"))
+    wt_arg = (getattr(args, "worktree", None) or "").strip()
+    if wt_arg:
+        name = os.path.basename(wt_arg.rstrip("/"))
+        if not iso.safe_name(name):
+            raise Reject(1, f"--worktree 이름 형식 아님: {name!r} — iso-|agent-<영숫자·-> 만 (경로를 주면 마지막 구성요소를 쓴다)")
+    d = _isolation_dir()
+    os.makedirs(d, exist_ok=True)
+    path = os.path.join(d, f"{args.job_id}.json")
+
+    def _load():
+        try:
+            with open(path, encoding="utf-8") as f:
+                return json.load(f)
+        except (OSError, ValueError):
+            return None
+
+    def _save(rec):
+        tmp = path + ".part"
+        with open(tmp, "w", encoding="utf-8") as f:
+            json.dump(rec, f, ensure_ascii=False)
+        os.replace(tmp, path)
+
+    def _brief(rec):
+        return {k: v for k, v in rec.items() if k != "patch"} | {"patch_bytes": len(rec.get("patch") or "")}
+
+    if engine == "agent" and not wt_arg and args.action != "show" and _load() is None:
+        raise Reject(1, f"engine=agent 격리 배분은 worktree 이름을 하네스가 정한다(agent-<agentId>) — Agent 결과의 worktreePath 를 "
+                        f"`--worktree <경로>` 로 넘겨 회수한다: {args.job_id}")
+    da = _diff_authority()
+    rx = _review_export()
+
+    def _policy():                                # 정책 값 파일(data/aoa/diff-review-authority.yml) — 못 읽으면 (None, 사유) → human 으로 닫는다
+        try:
+            return da.load_policy(), None
+        except da.PolicyError as e:
+            return None, str(e)
+
+    def _with_authority(rec):
+        pol, perr = _policy()
+        try:
+            return {**rec, **da.authority_for_record(pol, repo, rec, policy_error=perr)}
+        except da.PolicyError as e:               # 닫힌 집합 위반 등 판정 중 불량 — 안전 쪽
+            return {**rec, **da.authority_for_record(None, repo, rec, policy_error=str(e))}
+
+    def _write_review(rec):
+        """요약+diff 맵 직렬화 — 못 만들면 사유를 돌려준다(내부 회수는 이미 성공했다 · 조용히 건너뛰지 않는다)."""
+        try:
+            c = connect()
+            try:
+                job = _review_job(c, args.job_id, pl, job_status)
+            finally:
+                c.close()
+            doc = rx.build_review(repo, rec, {**job, "engine": engine})
+            return rx.write_review(doc, rx.build_diffs(rec, doc))
+        except rx.ReviewExportError as e:
+            return {"error": str(e)}
+
+    def _review_decided(state, decided):
+        """결정 뒤 요약 문서의 상태 갱신 — 문서가 없으면(②이전 회수분·직렬화 실패) 건너뛰고 그 사실을 알린다."""
+        doc = rx.read_review(args.job_id)
+        if doc is None:
+            return {"skipped": "요약 문서 없음 — collect 때 직렬화되지 않았다"}
+        try:
+            return rx.write_review(rx.update_state(doc, state, decided))
+        except rx.ReviewExportError as e:
+            return {"error": str(e)}
+    try:
+        if args.action == "collect":
+            rec = _with_authority(iso.collect(repo, name, test_cmd=getattr(args, "test_cmd", None)))
+            _save(rec)
+            emit({"ok": True, "action": "isolation.collect", "job_id": args.job_id, "record": _brief(rec), "file": path,
+                  "review": _write_review(rec)})
+            return 0
+        rec = _load()
+        if args.action == "show":
+            if not rec:
+                raise Reject(1, f"회수 기록 없음: {args.job_id} — 먼저 isolation collect")
+            emit({"ok": True, "action": "isolation.show", "job_id": args.job_id, "record": _brief(rec), "file": path})
+            return 0
+        if rec is None:                           # 회수 전 승인·반려 — 지금 회수한다(원본 worktree 가 아직 있어야 한다)
+            rec = _with_authority(iso.collect(repo, name))
+        if rec.get("state") in ("approved", "rejected") and args.action == "approve":
+            raise Reject(1, f"이미 {rec['state']}: {args.job_id}")
+        by = getattr(args, "by", None)
+        # approve·reject 는 같은 D-R6 게이트(계약 §9: 재배분·반려도 권한 ≥ authority) — 판정은 fbot-ident·fbot-diff-authority 단일 지점
+        # ⓔ — 봇 몸체(FBOT_ID·결속 슬롯)는 --by 가 본인이어야 한다. 생략(= 사람 직접 호출로 오인돼 권한 대조 생략)·사칭(`--by human`)을 막는다
+        ierr = _ident_mod().bot_caller_error(by, f"isolation {args.action}")
+        if ierr:
+            raise Reject(2, f"{ierr} — 봇 몸체는 `--by <본인 봇 id>` 필수(생략·타인 지칭 거부, human 건은 사람 세션만 통과)")
+        if by:                                    # 승인자를 밝힌 호출(봇)만 권한 대조 — 호출자 권한 ≥ authority. 미지정 = 사람 세션의 직접 호출
+            pol, perr = _policy()
+            if pol is None:
+                raise Reject(1, f"{args.action} 권한 판정 불가 — 정책 로드 실패({perr}) · 안전 쪽: 사람만")
+            need = rec.get("authority") or "human"
+            if not da.can_approve(pol, by, need):
+                raise Reject(1, f"{by} 는 {need} 건을 {'승인' if args.action == 'approve' else '반려'}할 수 없다 — {rec.get('authority_reason') or ''}")
+        by_name = by or _ident_mod().caller_bot() or "human"
+        if args.action == "approve":
+            msg = None
+            if getattr(args, "commit", False):        # Issue1221 ② — 기본은 커밋 안 함. 결과 문장·장부는 승인 2단계(issue-tx) 몫이라 메시지는 출처만 적는다
+                msg = f"Merge(isolation): {pl.get('issue') or ''} {args.job_id}".replace("  ", " ") + f"\n\n승인: {by_name}\n"
+            res = iso.approve(repo, rec, exclude=rx.ledger_paths(rec.get("files", [])), commit_msg=msg)
+        else:
+            already = rec.get("state") == "rejected"  # 재반려는 새 보관을 만들지 않는다 — 최초 keep_until 을 유지(만료 뒤 되살리지 않음)
+            res = iso.reject(repo, rec, keep_as=None if already else args.job_id, keep_days=getattr(args, "keep_days", iso.KEEP_DAYS))
+            if already:
+                res = {**res, **{k: rec[k] for k in ("keep_ref", "keep_until") if k in rec}}
+    except iso.IsolationError as e:
+        raise Reject(1, f"격리 처리 실패: {e}")
+    except rx.ReviewExportError as e:             # 정책·계약 모듈 적재 실패 등 — 결정 전이라 아무것도 바꾸지 않았다
+        raise Reject(1, f"리뷰 직렬화 불가: {e}")
+    rec = {**rec, "state": res["state"], "resolved_at": int(time.time()),
+           **{k: res[k] for k in ("keep_ref", "keep_until", "merge_sha") if k in res}}
+    _save(rec)
+    review = None
+    if res["state"] in ("approved", "rejected"):
+        review = _review_decided("merged" if res["state"] == "approved" else "rejected",
+                                 {"action": "approve" if res["state"] == "approved" else "reject", "by": by_name,
+                                  "ts": rec["resolved_at"], "note": None, "merge_sha": res.get("merge_sha")})
+    extra = {}
+    if args.action == "approve" and res["state"] == "conflict":
+        # prj3#Issue1263 ③ — 충돌은 사람이 worktree 에서 rebase 해 푼다. 그 절차를 응답에 싣고 원장에 «해소 대기» 를 남긴다
+        extra["resolve"] = _isolation_resolve_hint(args.job_id, rec, repo)
+        rec = {**rec, "resolve": extra["resolve"]}
+        _save(rec)
+        _isolation_ledger_mark(args.job_id, "conflict", by_name, res.get("reason"))
+    elif args.action in ("approve", "reject") and res["state"] in ("approved", "rejected"):
+        _isolation_ledger_mark(args.job_id, None, by_name)          # 해소 대기 표지 해제(없으면 무변경)
+        if args.action == "approve" and res.get("ledger_skipped"):
+            # prj3#Issue1263 ④ — 장부(Issue.md)는 본 브랜치에 반영하지 않는다(D-R2·규칙10). 워커의 장부 편집을 승인 2단계가 옮기도록 안내한다
+            extra["ledger_followup"] = _isolation_ledger_followup(rec, res["ledger_skipped"], pl.get("issue"), repo)
+            rec = {**rec, "ledger_followup": extra["ledger_followup"]}
+            _save(rec)
+    emit({"ok": res["state"] != "conflict", "action": f"isolation.{args.action}", "job_id": args.job_id,
+          "result": res, "record": _brief(rec), "review": review, **extra})
+    return 0 if res["state"] != "conflict" else 1
+
+
+def _isolation_resolve_hint(job_id, rec, repo) -> dict:
+    """approve 충돌 해소 안내 (prj3#Issue1263 ③) — worktree 경로·기준 브랜치·명령 3단(rebase → 재 collect → 재 approve)."""
+    base = rec.get("base_branch") or "<본 브랜치>"
+    me = os.path.abspath(__file__)
+    wt = rec.get("path") or "<격리 worktree 경로>"
+    return {"worktree": wt, "branch": rec.get("branch"), "base_branch": rec.get("base_branch"),
+            "commands": [f"git -C {wt} rebase {base}",
+                         f"python3 {me} isolation collect --job-id {job_id}",
+                         f"python3 {me} isolation approve --job-id {job_id}"],
+            "note": "본 브랜치가 워커와 같은 자리를 먼저 고쳐 patch 가 맞지 않는다 — worktree 는 보존돼 있다. rebase 로 충돌을 풀고 "
+                    "재 collect(patch 갱신) 뒤 재 approve. 포기하면 `isolation reject`. 해소 대기 중에는 close 도 거부된다 (prj3#Issue1260)"}
+
+
+def _isolation_ledger_mark(job_id, state, by, reason=None) -> None:
+    """격리 해소 대기 표지(`payload.isolation_state`) 설정/해제 (prj3#Issue1263 ③) — state=None 이면 해제.
+
+    원장 상태(status)는 건드리지 않는다 — 표지는 «이 배분의 격리 결과가 충돌로 멈췄다» 는 사실을 원장에서 읽게 할 뿐이다.
+    이벤트로도 남긴다(감사). 표지가 이미 같은 값이거나 없을 때의 해제는 무변경."""
+    con = connect()
+    try:
+        row = con.execute("SELECT payload FROM job WHERE id = ? AND kind = ?", (job_id, JOB_KIND)).fetchone()
+        if not row:
+            return
+        pl = _json_or_empty(row[0])
+        if state is None:
+            if "isolation_state" not in pl:
+                return
+            pl.pop("isolation_state", None)
+            pl.pop("isolation_conflict_at", None)
+        else:
+            pl["isolation_state"] = state
+            pl["isolation_conflict_at"] = int(time.time())
+        con.execute("BEGIN IMMEDIATE")
+        con.execute("UPDATE job SET payload = ? WHERE id = ? AND kind = ?", (json.dumps(pl, ensure_ascii=False), job_id, JOB_KIND))
+        _ev(con, by or BOT_ID, "isolation-" + (state or "resolved"), f"{job_id}: {(reason or '')}"[:120], job_id)
+        con.execute("COMMIT")
+    finally:
+        con.close()
+
+
+def _patch_sections(patch, paths) -> str:
+    """통합 patch 에서 지정 경로의 `diff --git` 구간만 뽑는다 (prj3#Issue1263 ④)."""
+    want = set(paths or ())
+    out, cur, keep = [], [], False
+    for ln in (patch or "").splitlines(keepends=True):
+        if ln.startswith("diff --git "):
+            if keep:
+                out.extend(cur)
+            cur = []
+            m = re.match(r"diff --git a/(.+?) b/(.+)$", ln.rstrip("\n"))
+            keep = bool(m) and (m.group(2) in want or m.group(1) in want)
+        cur.append(ln)
+    if keep:
+        out.extend(cur)
+    return "".join(out)
+
+
+def _isolation_ledger_followup(rec, skipped, issue, repo) -> dict:
+    """approve 가 반영하지 않은 장부 편집의 후속 안내 (prj3#Issue1263 ④).
+
+    결정(권장안): **자동 이동하지 않는다.** 장부(Issue.md)는 공유 파일이라 동시편집 규칙10(issue-tx)을 따라야 하고, 워커의 완료 마커는
+    격리 브랜치 기준이라 본 브랜치와 갈려 있다. 그래서 approve 는 ① 워커가 장부에 한 편집(diff) ② 이슈 번호 ③ `issue-tx move` 명령을 돌려
+    승인 2단계가 결과 문장·해시를 옮기게 한다. 이슈 번호는 `Issue<N>` 형식일 때만 move 명령을 싣는다."""
+    tx = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "sh", "issue-tx.py")
+    num = issue if isinstance(issue, str) and re.fullmatch(r"Issue\d+(?:_\d+)?", issue) else None
+    return {"skipped": list(skipped), "issue": num or issue,
+            "ledger_patch": _patch_sections(rec.get("patch"), skipped)[:4000],
+            "move": f"cd {repo} && python3 {tx} move {num} --to '✅ 완료'" if num else None,
+            "note": "장부는 본 브랜치에 반영하지 않았다(D-R2·규칙10) — ledger_patch 의 결과 문장·해시를 옮기고 move 로 완료 섹션에 둔다 "
+                    "(커밋은 issue-tx commit --issues). 반영 전에는 본 브랜치 Issue.md 와 원장이 갈려 있다"}
 
 
 def cmd_status(args) -> int:
@@ -5815,6 +7820,12 @@ def build_parser() -> argparse.ArgumentParser:
     sp.add_argument("--parent-dispatch", default=None,
                     help="부모 배분 id(이 배분을 낳은 배분) — 생략 시 계보 자동 판정. "
                          "--parent 는 채용의 부모 봇이라 이름을 가른다 (prj3#Issue739 M1-2)")
+    sp.add_argument("--hop-reason", default=None, choices=("hierarchy", "guard", "redispatch", "human"),
+                    help="하위 배분의 홉 사유(payload.hop_reason) — 생략 시 판정 규칙: 같은 이슈의 취소된 선행 배분이 있으면 redispatch, "
+                         "그 밖의 하위 배분은 hierarchy, root 는 필드 없음. guard·human 은 명시로만 (prj3#Issue1235)")
+    sp.add_argument("--from-graph", action="store_true",
+                    help="issue-map startable 을 입력으로 쓴 배분 — 착수 불가면 거부하고, 통과하면 payload 에 graph_source·graph_preds·"
+                         "graph_edges(엣지 id `<선행>-><후행>`) 표지를 남긴다. --issue 전용, --deferred-until 과 불가 (prj3#Issue1236)")
     sp.add_argument("--role", required=True, help="워커 role (카탈로그 등재값 — HR 게이트가 검증)")
     sp.add_argument("--cwd", default=os.getcwd(), help="대상 프로젝트 루트(기본 현재 디렉토리)")
     sp.add_argument("--bot-id", default=None, help="워커 bot_id 지정(생략 시 자리 봇을 깨우거나 fbot-{role}-{issue} 자동). "
@@ -5831,13 +7842,17 @@ def build_parser() -> argparse.ArgumentParser:
                          "parent_dispatch_id 로 참조하고 가장 오래된 실패보다 뒤에 만든 것이어야 통과 (prj3#Issue952)")
     sp.add_argument("--dry-run", action="store_true",
                     help="가드 + 배치 판정(자리 개체·직능·차용·채용 사다리)까지만 — 게이트 호출·채용·기록 없음 (Issue933)")
-    sp.add_argument("--by", default=BOT_ID,
-                   help="배분자 bot_id (기본: 전역 팀장핀봇). prj PM 이 자기 이름으로 "
-                        "배분하려면 지정 — 그래야 조직도에 총괄→PM→워커 체인이 그려진다")
+    sp.add_argument("--by", default=None,
+                   help="배분자 bot_id (기본: 호출 세션의 결속 신원 — FBOT_ID·결속 슬롯, 신원이 없으면 전역 팀장핀봇). "
+                        "봇 세션은 본인 신원만 지정할 수 있다(남의 이름 금지). 서킷브레이커 등 가드의 셈 주체이기도 하다 (Issue1177)")
     sp.add_argument("--requester-session", default=None,
                     help="워커 질문을 받을 사람 세션 id 를 명시 (생략 시 자동 판정 — Issue749 requester_of)")
     sp.add_argument("--request", default=None,
-                    help="이 배분이 처리하는 인박스 요청 id(자기 앞 열린 요청) — sweep 이 배분을 닫으면 요청도 닫힌다 (prj3#Issue773)")
+                    help="이 배분이 처리하는 인박스 요청 id(자기 앞 열린 요청) — sweep 이 배분을 닫으면 요청도 닫힌다. "
+                         "지시 본문이 아니다 — 본문은 --note (prj3#Issue773·1178)")
+    sp.add_argument("--note", default=None, metavar="TEXT",
+                    help="워커에 넘길 지시 본문(범위·금지·검증 조항) — topic 은 요지만 두고 본문은 여기. 지시서로 상속돼 "
+                         "워커 출근 컨텍스트에 그대로 실린다 (prj3#Issue1178)")
     sp.add_argument("--expect", action="append", default=None, metavar="PATH",
                     help="이 배분의 산출 경로(반복 가능, --cwd 기준) — sweep 은 전부 실재·배분 뒤 갱신일 때만 topic 배분을 "
                          "완료로 닫는다. 없으면 «완료 미확인» (prj3#Issue929)")
@@ -5849,6 +7864,9 @@ def build_parser() -> argparse.ArgumentParser:
     sp.add_argument("--model", default=None,
                     help="이번 배분만 몸체 모델을 바꾼다 — 별칭(haiku·sonnet·opus). 생략 시 직능 기본값"
                          "(data/model-tier.yml). fable 은 허용 목록 밖이면 거부 (prj3#Issue849)")
+    sp.add_argument("--isolate", action="store_true",
+                    help="이 배분을 격리 git worktree 에서 돌린다 — 기동 줄이 네이티브 격리(Agent isolation:'worktree' · "
+                         "claude --worktree)를 싣는다. 결과 회수·승인/반려는 `isolation` 서브커맨드 (prj3#Issue1191)")
     sp.set_defaults(func=cmd_dispatch)
 
     sp = sub.add_parser("spawn", help="open 배분 몸체 기동 — 승격된 미룬 배분(spawn_pending)·몸체 없는 배분 (prj3#Issue904)")
@@ -5870,6 +7888,12 @@ def build_parser() -> argparse.ArgumentParser:
     sp.add_argument("--since", type=int, default=0, help="이 시각(epoch 초) 이후 세션만")
     sp.set_defaults(func=cmd_session_end)
 
+    sp = sub.add_parser("worker-end", help="격리 배분 워커가 완료 마커 없이 끝났을 때 판정(running·waiting_answer·resuming·unfinished·other) — fpm-do 대기용 (prj3#Issue1279)")
+    sp.add_argument("--worker", required=True, help="워커 bot_id")
+    sp.add_argument("--since", type=int, default=0, help="이 시각(epoch 초) 이후 세션만")
+    sp.add_argument("--job-id", default=None, help="배분 id(격리 이름 iso-<id> 에서 뗀 값) — 열린 요청·재기동 표지를 이 배분으로 좁힌다")
+    sp.set_defaults(func=cmd_worker_end)
+
     sp = sub.add_parser("sweep", help="완료 감지 — 워커 퇴근+세션 done 배분을 done 처리 + 묶음 통지 1회")
     sp.add_argument("--dry-run", action="store_true", help="감지까지만 — 갱신·통지 없음")
     sp.set_defaults(func=cmd_sweep)
@@ -5881,7 +7905,9 @@ def build_parser() -> argparse.ArgumentParser:
     g.add_argument("--worker", default=None, help="워커 bot_id 로 지정")
     sp.add_argument("--evidence", required=True,
                     help="원장 밖 증적(필수) — 커밋 해시·리포트 경로·이슈 번호")
-    sp.add_argument("--reason", default="", help="보충 설명(선택)")
+    sp.add_argument("--reason", default="", help="보충 설명(선택) — `--skip-isolation` 과 함께면 필수")
+    sp.add_argument("--skip-isolation", action="store_true",
+                    help="격리 배분(dispatch --isolate)을 isolation approve|reject 없이 닫는다 — `--reason` 필수. 결과를 이미 다른 경로로 반영한 경우만 (prj3#Issue1260)")
     sp.add_argument("--by", default=os.environ.get("FBOT_ID", "human"), help="종결 주체(기본 $FBOT_ID)")
     sp.add_argument("--dry-run", action="store_true", help="대상 조회까지만 — 갱신 없음")
     sp.set_defaults(func=cmd_close)
@@ -5900,7 +7926,7 @@ def build_parser() -> argparse.ArgumentParser:
     sp.add_argument("--dry-run", action="store_true", help="대상 조회까지만 — 갱신 없음")
     sp.set_defaults(func=cmd_cancel)
 
-    sp = sub.add_parser("reopen", help="거짓 종결 복구 — done·reaped 로 잘못 닫힌 배분을 open 으로 되돌린다 (Issue644·Issue693_1)")
+    sp = sub.add_parser("reopen", help="거짓 종결 복구 — done·reaped 로 잘못 닫힌 배분(·몸체 생존 확인된 reap 발 blocked(worker_died))을 open 으로 되돌린다 (Issue644·Issue693_1·prj3#Issue1169)")
     g = sp.add_mutually_exclusive_group(required=True)
     g.add_argument("--job-id", default=None, help="배분 job id 지정")
     g.add_argument("--issue", default=None, help="이슈 ID 로 지정 (동일 이슈 전건)")
@@ -5917,16 +7943,20 @@ def build_parser() -> argparse.ArgumentParser:
     g.add_argument("--issue", default=None, help="이슈 ID 로 지정 (동일 이슈의 open 배분 전건)")
     sp.add_argument("--reason", required=True, help="보류 사유(필수) — 근거 없는 원장 변경 금지")
     sp.add_argument("--until", type=int, default=None, help="재개 예정 시각(epoch 초, 기록만 — 자동 재개 없음)")
+    sp.add_argument("--until-job", default=None,
+                    help="선행 재걸기 — 대상의 deferred_until_job 을 이 job 으로 교체(수동 보류로 떨어진 행도 복구). 선행이 없거나 종결·자기 자신·순환이면 거부, 이 선행의 done 에 sweep 이 자동 재개 (prj3#Issue1386)")
     sp.add_argument("--by", default=os.environ.get("FBOT_ID", "human"), help="보류 주체 bot_id(기본 $FBOT_ID)")
     sp.add_argument("--dry-run", action="store_true", help="대상 조회까지만 — 갱신 없음")
     sp.set_defaults(func=cmd_defer)
 
-    sp = sub.add_parser("resume", help="보류 재개 — deferred 배분을 open 으로(전역 동시 상한 판정) (Issue686)")
+    sp = sub.add_parser("resume", help="보류 재개 — deferred 배분을 open 으로 되돌리고 워커 몸체를 다시 세운다(전역 동시 상한 판정) (Issue686·1400)")
     g = sp.add_mutually_exclusive_group(required=True)
     g.add_argument("--job-id", default=None, help="배분 job id 지정")
     g.add_argument("--issue", default=None, help="이슈 ID 로 지정 (동일 이슈의 deferred 배분 전건)")
     sp.add_argument("--reason", default="", help="재개 사유(선택)")
     sp.add_argument("--by", default=os.environ.get("FBOT_ID", "human"), help="재개 주체 bot_id(기본 $FBOT_ID)")
+    sp.add_argument("--no-spawn", dest="no_spawn", action="store_true",
+                    help="원장만 open 으로 — 몸체 기동 생략(기본은 재개 = 재기동, 결과 resumed[].spawned) (prj3#Issue1400)")
     sp.add_argument("--dry-run", action="store_true", help="대상 조회까지만 — 갱신 없음")
     sp.set_defaults(func=cmd_resume)
 
@@ -5976,6 +8006,16 @@ def build_parser() -> argparse.ArgumentParser:
     sp = sub.add_parser("publish-approval-verify", help="fpm-do 전용 — publish 승인 id 검증·사용 처리 (prj3#Issue1043)")
     sp.add_argument("approval_id")
     sp.set_defaults(func=cmd_publish_approval_verify)
+
+    sp = sub.add_parser("isolation", help="격리 배분(dispatch --isolate) 결과 회수·승인/반려 — collect|show|approve|reject|purge (prj3#Issue1191·1221)")
+    sp.add_argument("action", choices=["collect", "show", "approve", "reject", "purge"])
+    sp.add_argument("--job-id", default=None, help="격리 배분 id (purge 외 필수)")
+    sp.add_argument("--commit", action="store_true", help="approve — 반영한 경로만 커밋하고 merge_sha 를 돌려준다(기본: 커밋 안 함, Issue1221 ②)")
+    sp.add_argument("--keep-days", type=int, default=7, help="reject — 반려 결과를 refs/fbot/rejected/<job> 에 보관할 일수(기본 7, Issue1221 ①)")
+    sp.add_argument("--test-cmd", default=None, help="collect 때 격리 worktree 안에서 돌릴 테스트 명령(생략 시 not_run)")
+    sp.add_argument("--worktree", default=None, help="격리 worktree 이름 또는 경로 — engine=agent(이름을 하네스가 `agent-<agentId>` 로 정함)는 collect 때 필수 (Issue1191 ⓑ)")
+    sp.add_argument("--by", default=None, help="approve·reject 결정자(봇 id 또는 human) — 주면 record.authority 와 대조한다. human 건은 팀장·총괄 봇 불가 (D-R6) · 봇 몸체는 본인 id 필수")
+    sp.set_defaults(func=cmd_isolation)
 
     sp = sub.add_parser("status", help="이번 달 배분 수·상한·활성 배분 목록 + 취소 집계(완료와 분리)")
     sp.set_defaults(func=cmd_status)

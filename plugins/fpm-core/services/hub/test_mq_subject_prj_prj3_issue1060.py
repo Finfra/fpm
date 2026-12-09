@@ -18,6 +18,7 @@ import tempfile
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 import server  # noqa: E402
+import mq  # noqa: E402  # Issue700 U5: MQ_DIR·_MQ_CLASS_PATHS 는 mq 소유(패치 대상 이전)
 
 PASS = 0
 FAIL = 0
@@ -72,14 +73,14 @@ try:
     for it in items:
         with open(os.path.join(tmp, "queue", it["id"] + ".json"), "w") as f:
             json.dump(it, f, ensure_ascii=False)
-    old_dir = server.MQ_DIR
+    old_dir = mq.MQ_DIR
     old_entries = server._registered_project_entries
-    server.MQ_DIR = tmp
+    mq.MQ_DIR = tmp
     server._registered_project_entries = lambda: [("3", "/x/.claude"), ("60", "/x/_git/lecture-kit")]
     try:
         got = {it["id"]: it for it in server._mq_collect()["items"]}
     finally:
-        server.MQ_DIR = old_dir
+        mq.MQ_DIR = old_dir
         server._registered_project_entries = old_entries
     a = got.get("20261010-000001-001", {})
     check("🔑 subject_prj=prj60 → _subject_label «prj60 · lecture-kit»", a.get("_subject_label") == "prj60 · lecture-kit")

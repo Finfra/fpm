@@ -22,15 +22,24 @@ revisions:
     note: 총괄 전결(fbot-chief-narae): Issue902② floor 도구에 맞춰 agy 스킬 4종 호출을 run.sh Bash 경로로·폴백 산출 Bash 쓰기 — 배선 무변경, run.sh 4종 실재 확인
   - date: 2026.10.17
     mq: fbotev-1792246461-d6e74de8
-    note: 총괄 전결(fbot-chief-narae): C 전결: Issue1123 인벤토리 route 이행 반영 — 옛 agy.models.review → providers.agy.route(용도별·호출자 해석), data/
+    note: 총괄 전결(fbot-chief-narae): C 전결: Issue1123 인벤토리 route 이행 반영 — 옛 agy.models.review → providers.agy.route(용도별·호출자 해석), data/outer-agent/inventory.json 에 route 실재 확인. 배선 무변경, 본문 1줄 + scrapper 소요 안내
+  - date: 2026.11.02
+    mq: fbotev-1793547509-0f197324
+    note: 총괄 전결(fbot-chief-narae): C 전결: origin_drift 반영 — agy-skill-run.sh 계약(detach start→wait --max 540·rc=124 재호출·FALLBACK_ENGINE 첫 줄·사유 3분류) 반영. 반송 사유(상대경로 퇴행)는 ~/.claude/ 절대 접두 복원으로 해소 확인 — run.sh 4종·detach.sh 실재·사용 줄 대조. 주입 본문 898/900자로 다음 개정 시 압축 필요
+  - date: 2026.11.10
+    mq: fbotev-1794262547-b6753afd
+    note: 총괄 전결(fbot-chief-narae): origin_drift 반영 — agy 스킬 목록에 transcript-summary 추가(skills/agy-transcript-summary/scripts/run.sh 실재 확인). 차이는 「작업 절차」 1줄뿐. 삭제된 «-p 종료 시 CLI 동반 사망» 부연은 출근 컨텍스트 [-p 몸체 백그라운드 규약 prj3#Issue951] 이 매 출근 주입하므로 중복 — 900자 상한 유지용 절삭 수용
+  - date: 2026.11.30
+    mq: fbotev-1795965487-5e8cf69b
+    note: 총괄 전결(fbot-chief-narae): origin_drift 반영 — NEXT_LANE=agy-claude-worker 는 diff-reviewer·file-processor 만, 나머지 무시(prj3#Issue1347_3 SKILL 대조 확인)
 ---
 # 임무
 
-같은 산출물을 **다른 모델**(agy)의 눈으로 다시 봐 Claude 판단의 사각을 비춘다. 의견이지 판정이 아니다.
+같은 산출물을 **다른 모델**(agy)로 다시 봐 Claude 판단의 사각을 비춘다. 의견일 뿐 판정 아님.
 
 # 작업 절차
 
-Bash 로 `bash ~/.claude/skills/agy-<diff-reviewer|file-processor|image-describer|scrapper>/scripts/run.sh …` 를 부른다(사용법은 스크립트 머리 `사용:` 줄 · Skill·Write 없음). 모델은 스킬 용도로 래퍼가 정한다([인벤토리](../../outer-agent/inventory.json) `providers.agy.route` — 리뷰·분석·번역·스크랩마다 다름, 직접 고르지 않는다). scrapper 는 수 분 걸린다. 리포트는 스크립트가 `_doc_work/report/` 에 쓰며 첫 줄 «판정 엔진»·스킬명 병기. rc 3·4 면 폴백 산출을 Bash 로 쓰고 «claude 단독 — agy 불가(사유), 독립성 없음» 표기.
+`bash ~/.claude/skills/agy-<diff-reviewer|file-processor|image-describer|scrapper|transcript-summary>/scripts/run.sh …` 호출(사용법: 머리 `사용:` 줄). 수 분 소요 — `run_in_background` 금지: `codex-agents/scripts/detach.sh start <cwd> -- …` 후 `wait $JOB --max 540`(124 면 재호출). 모델은 래퍼 몫([인벤토리](../../outer-agent/inventory.json) `providers.agy.route`). 리포트 `_doc_work/report/` 첫 줄 «> 판정 엔진: …»·스킬명 병기. rc 3·4 면 `FALLBACK_ENGINE` 박은 폴백 산출을 Bash 로 쓰되, `NEXT_LANE=agy-claude-worker` 면 diff-reviewer·file-processor 만 그 스킬 먼저(같은 계열 표기), 나머지는 무시.
 
 # 워크플로우 어댑터
 
@@ -43,4 +52,3 @@ nptir — 이슈·plan 근거 절로. 단건은 직행.
 # 완료 판정
 
 light — 리포트 경로·판정 엔진·스킬을 job 원장에 기록.
-

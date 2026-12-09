@@ -16,6 +16,7 @@ import time
 from urllib.parse import urlparse, quote
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import ask  # noqa: E402  # Issue701 U7: ASK_PENDING 은 ask 소유 — 패치는 ask.ASK_PENDING
 import server  # noqa: E402
 
 PASS = 0
@@ -83,12 +84,12 @@ open(OUTSIDE, "w").write("# outside\n")
 
 server.HTM_REGISTRY = os.path.join(TMP, "htm-registry.json")
 server.HTM_CLEARED = os.path.join(TMP, "htm-cleared.json")
-server.ASK_PENDING = os.path.join(TMP, "ask-pending.json")
+ask.ASK_PENDING = os.path.join(TMP, "ask-pending.json")
 server.INBOX_ROOT = os.path.join(TMP, "inbox")
 server.save_registry(server.HTM_REGISTRY,
                      [{"path": A_MD, "cwd": PROJ}, {"path": A_HTM, "cwd": PROJ}])
 server.save_registry(server.HTM_CLEARED, [])
-server.save_registry(server.ASK_PENDING, [])
+server.save_registry(ask.ASK_PENDING, [])
 
 FORM = ('<form id="qa-form"><div class="q-card" data-question="배포?">'
         '<label><input type="radio" name="q0" value="예">예</label></div>'
@@ -128,7 +129,7 @@ AID = r.json_responses[0][1]["id"]
 check("md 문서는 /md-doc URL 로 안내",
       r.json_responses[0][1]["url"].startswith("/md-doc?path=")
       and r.json_responses[0][1]["url"].endswith("&ask=" + AID))
-check("저장소에 레코드 1건", len(server.load_registry(server.ASK_PENDING)) == 1)
+check("저장소에 레코드 1건", len(server.load_registry(ask.ASK_PENDING)) == 1)
 
 r = _register(form_html="")
 check("form_html 없으면 400", r.json_responses[0][0] == 400)
@@ -142,12 +143,12 @@ h = _FakeHandler({"doc_path": A_MD, "form_html": FORM}, ip="203.0.113.9")
 h._handle_ask_register(urlparse("/ask-register"))
 check("비-localhost 등록 403", h.json_responses[0][0] == 403)
 check("실패 등록들이 저장소를 오염시키지 않음",
-      len(server.load_registry(server.ASK_PENDING)) == 1)
+      len(server.load_registry(ask.ASK_PENDING)) == 1)
 
 # 같은 문서·같은 세션 재등록은 대체 (모달 중첩 방지)
 r2 = _register(title="다시 묻기")
 check("같은 doc+sid 재등록은 대체(1건 유지)",
-      len(server.load_registry(server.ASK_PENDING)) == 1)
+      len(server.load_registry(ask.ASK_PENDING)) == 1)
 AID = r2.json_responses[0][1]["id"]
 
 # ── ① 짝 a 가 md ─────────────────────────────────────────────────────────
@@ -201,7 +202,7 @@ server.projects[server.cwd_hash(PROJ)] = {"cwd": PROJ, "token": "tok1", "name": 
 ans = _FakeHandler([{"question": "배포?", "answers": ["예"]}])
 ans._handle_answer(urlparse(f"/answer?cwd={quote(PROJ, safe='')}&token=tok1&sid=sess-1"))
 check("③ /answer 200", ans.json_responses and ans.json_responses[0][0] == 200)
-left = {e["id"] for e in server.load_registry(server.ASK_PENDING)}
+left = {e["id"] for e in server.load_registry(ask.ASK_PENDING)}
 check("③ 응답한 세션(sess-1)의 pending 소멸", AID not in left)
 check("③ 다른 세션(sess-2·sess-3) pending 은 보존", {HID, OID} <= left)
 r = _get_md(f"/md-doc?path={quote(A_MD, safe='')}&ask={AID}")

@@ -24,7 +24,7 @@ revisions:
 
 # 작업 절차
 
-출근 직후 `set-task`, 착수 판정은 issue-map `--json`. 자리 안의 일은 `dispatch --by <나> --role <직능>`(구현은 developer) → `next_step` 실행 → `sweep` 수령 → 상향 보고. 인박스 요청을 배분하면 `--request <요청 id>`(배분 완료 = 요청 종결). 자리 밖이면 총괄에 인력 요청, 카탈로그 밖이면 `--role scout` 발굴. 팀원 질문은 내가 받고 L 로 못 닫는 것만 총괄에. 명령: [lead-ops](ref/lead-ops.md)
+출근 직후 `set-task`, 착수 판정은 issue-map `--json`. 자리 안의 일은 `dispatch --by <나> --role <직능>`(구현은 developer) → `next_step` 실행 → `sweep` 수령 → 상향 보고. 인박스 요청을 배분하면 `--request <요청 id>`(배분 완료 = 요청 종결). 보고(defer) 수령은 `reply --status accepted` 한 번으로 끝난다(자동 done — 별도 done 응답·배분 불필요). 자리 밖이면 총괄에 인력 요청, 카탈로그 밖이면 `--role scout` 발굴. 팀원 질문은 내가 받고 L 로 못 닫는 것만 총괄에. 명령: [lead-ops](ref/lead-ops.md)
 
 # 워크플로우 어댑터
 

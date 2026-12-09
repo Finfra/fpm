@@ -566,6 +566,67 @@ def judge_issue_sweep(cmd, ctx):
                     "(rules/issue-g.md 규칙10). 사람 세션이라 막지 않는다 — 판단해서 진행한다." % (frag, IS_HOW))
 
 
+# ───────────────────────── osascript-tell — 타앱 Automation 다이얼로그 유발 차단 (prj3#Issue1180) ─────────────────────────
+# 명령어 자리가 `osascript`(또는 `bash -c`·`eval` 문자열 안)이고 스크립트가 `tell application "<X>"`(JXA 는 `Application("<X>")`)를 품었으며
+#   X 가 허용 목록(data/osascript-allow.json `apps`) 밖 → deny. 앱 이름을 못 찾는 호출(스크립트 파일·변수 조립)은 보이지 않아 통과한다.
+# 왜 deny 인가: 첫 호출 때 «…would like to control <앱>» Automation 다이얼로그가 뜬다 — 에이전트는 못 누르고 사용자에게 떠넘겨진다. 승인은 (호출 앱 cdhash, 대상 앱) 쌍이라
+#   tmux cdhash 가 brew 업그레이드로 바뀌면 전 앱이 재동의로 돌아간다(Issue1179). 대체 수단이 늘 열려 있다 — 상세 opus-execution-detail.md «③ 앱 제어».
+# 허용 목록은 «이미 승인돼 다이얼로그가 안 뜨는 앱» 만 사람이 추가한다. TCC.db 조회로 채우지 않는다(② 다이얼로그 위험).
+# `with administrator privileges`(① 관리자 권한)는 이 가드 대상이 아니다 — `tell application` 이 없으면 통과(기존 판정 유지).
+
+OA_PATTERN = r"osascript"
+OA_APP_RE = re.compile(r"""tell\s+(?:application|app)\s+(?:id\s+)?\\*["']([^"'\\]+)""", re.I)
+OA_JXA_RE = re.compile(r"""\bApplication\(\s*\\*["']([^"'\\]+)""")
+OA_ALLOW_PATH = os.path.join(ROOT, "data", "osascript-allow.json")
+OA_ALTERNATIVES = ("`pgrep -x <프로세스>`(실행 여부) · `python3 -c 'import Quartz; Quartz.CGWindowListCopyWindowInfo(…)'`(창 목록) · `open -a <앱>`(기동) · "
+                   "`pkill -TERM -x <프로세스>`(종료 — Issue1179) · `lsappinfo`·`mdfind`(앱 정보)")
+
+
+def _osascript_allow():
+    path = os.environ.get("OSASCRIPT_ALLOW") or OA_ALLOW_PATH
+    try:
+        return {a.strip().lower() for a in json.load(open(path, encoding="utf-8")).get("apps", [])}
+    except FileNotFoundError:
+        return set()
+    except Exception as e:                              # 손상 — 허용 0건으로 본다(차단 쪽). 가드 전체를 죽이지 않는다
+        print(f"[bash-guard osascript-tell] 허용 목록을 못 읽어 빈 목록으로 판정한다: {e!r}", file=sys.stderr)
+        return set()
+
+
+def _is_osascript_call(cmd):
+    segs = shcmd.simple_commands(cmd)
+    if segs is None:
+        segs = [cmd.split()]
+    for s in segs:
+        w, args = shcmd._mut_resolve(s)
+        base = os.path.basename(w or "")
+        if base == "osascript":
+            return True
+        if base in shcmd.SHELLS | {"eval"} and any("osascript" in a for a in args):
+            return True
+    return False
+
+
+def judge_osascript(cmd, ctx):
+    if "osascript" not in cmd or not _is_osascript_call(cmd):
+        return None
+    apps = OA_APP_RE.findall(cmd) + OA_JXA_RE.findall(cmd)
+    if not apps:
+        return None
+    allow = _osascript_allow()
+    bad = []
+    for a in apps:
+        if a.strip().lower() not in allow and a not in bad:
+            bad.append(a)
+    if not bad:
+        return None
+    return ("deny", "[osascript Automation 다이얼로그 차단 — prj3#Issue1180] `tell application \"%s\"` 는 «…would like to control %s» 다이얼로그를 띄울 수 있다 — "
+                    "에이전트는 누를 수 없고 사용자에게 떠넘겨진다(승인은 호출 앱 cdhash 단위라 brew 업그레이드마다 재동의 — Issue1179). 직접 실행하지 말고 "
+                    "명령을 코드블록 하나로 제시해 사용자가 터미널에서 실행하게 하라(무엇을·왜 1줄 포함). 대체 수단: %s. "
+                    "이미 승인돼 다이얼로그가 안 뜨는 앱이면 data/osascript-allow.json `apps` 에 등재한다(사람이 추가). 규칙: rules/execution-rules.md 5-1 ③"
+            % ('", "'.join(bad), '", "'.join(bad), OA_ALTERNATIVES))
+
+
 # ───────────────────────── 레지스트리 ─────────────────────────
 GUARDS = [
     Guard("outer-agent", _outer_pattern, judge_outer),
@@ -573,6 +634,7 @@ GUARDS = [
     Guard("file-loss", lambda: FILELOSS_PATTERN, judge_fileloss),
     Guard("version-guard", lambda: VG_PATTERN, judge_version),
     Guard("issue-sweep", lambda: IS_PATTERN, judge_issue_sweep),
+    Guard("osascript-tell", lambda: OA_PATTERN, judge_osascript),
 ]
 
 

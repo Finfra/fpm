@@ -20,7 +20,18 @@ skill: "fpm-pm-do"
 
 # 실행 모드 (Issue299)
 
-위임 실행은 **비대화 `-p` 가 기본**이다: `claude --dangerously-skip-permissions -p '<프롬프트>'`. 대화형 TUI 로 띄운 뒤 `send-keys` 로 프롬프트를 넣는 방식은 첫 실행 안내(Chrome 확장 등)·편집 승인 게이트에서 **진척 0 으로 멈춘다**(2026-07-26 실측). 사람이 쉘에서 손으로 띄울 땐 별칭 `cc -p '<프롬프트>'` 가 동일하나, **별칭은 대화형 쉘 전용**이라 스크립트·`send-keys`·cron 에서는 풀네임을 쓴다. 규칙 SSOT: [`_doc_arch/rules-ondemand/session-delegation-rules.md`](../_doc_arch/rules-ondemand/session-delegation-rules.md) · 구현: [`skills/fpm-pm-do/SKILL.md`](../skills/fpm-pm-do/SKILL.md) "실행 모드" · 실동작 코드: `~/.bin/fpm-do` · **설계 SSOT: [`_doc_arch/fpm-do.md`](../_doc_arch/fpm-do.md)**(*왜 이렇게 설계했나*·자산 3벌 동기화 경계·알려진 결함).
+위임 실행은 **비대화 `-p` 가 기본**이다: `claude --dangerously-skip-permissions -p '<프롬프트>'`. 대화형 TUI 로 띄운 뒤 `send-keys` 로 프롬프트를 넣는 방식은 첫 실행 안내(Chrome 확장 등)·편집 승인 게이트에서 **진척 0 으로 멈춘다**(2026-07-26 실측). 사람이 쉘에서 손으로 띄울 땐 별칭 `cc -p '<프롬프트>'` 가 동일하나, **별칭은 대화형 쉘 전용**이라 스크립트·`send-keys`·cron 에서는 풀네임을 쓴다. 규칙 SSOT: [`_doc_arch/rules-ondemand/session-delegation-rules.md`](../_doc_arch/rules-ondemand/session-delegation-rules.md) · 구현: [`skills/fpm-pm-do/SKILL.md`](../skills/fpm-pm-do/SKILL.md) "실행 모드" · 실동작 코드: `${CLAUDE_PLUGIN_ROOT}/bin/fpm-do`(번들) 또는 `~/.bin/fpm-do`(원본) · **설계 SSOT: [`_doc_arch/fpm-do.md`](../_doc_arch/fpm-do.md)**(*왜 이렇게 설계했나*·자산 3벌 동기화 경계·알려진 결함).
+
+# 실행체 경로 (prj3#Issue1254)
+
+실행체는 플러그인 소비자에서 `${CLAUDE_PLUGIN_ROOT}/bin/fpm-do`, 저작 머신에서 `~/.bin/fpm-do` 다 — 아래 해소를 먼저 하고 `"$FPM_DO"` 로 호출한다(PATH 에 `fpm-do` 가 있으면 그대로 써도 같다).
+
+<!-- fpm-resolve:fpm-do -->
+```bash
+# fpm-do 실행체 해소 (prj3#Issue1254) — 플러그인 번들 우선, 없으면 ~/.bin 원본. 호출은 "$FPM_DO" <인자…>
+FPM_DO="${CLAUDE_PLUGIN_ROOT:+$CLAUDE_PLUGIN_ROOT/bin/fpm-do}"
+[ -n "$FPM_DO" ] && [ -x "$FPM_DO" ] || FPM_DO="$HOME/.bin/fpm-do"
+```
 
 # 인자: $ARGUMENTS
 
@@ -39,6 +50,17 @@ skill: "fpm-pm-do"
 9. 완료 hash 회수 → stdout 보고
 
 * 업무 접수 위임(`"Req<N> 처리"`, Issue1096)은 대상 prj `Request.md` `# ✅ 완료` 에서 같은 규칙으로 판정·회수한다 (명시 `Issue<N>` 우선 · 판정 단일 지점 `hooks/lib/issue-completion.py` `ledger_file`, `~/.bin/fpm-do` `ledger_select` 가 `LEDGER_FILE`/`LEDGER_PFX` 결정 — [request-rules](../_doc_arch/rules-ondemand/request-rules.md))
+
+# 호스트와 수송 수단 (prj3#Issue1372_5)
+
+위임 진입은 **맡기는 세션의 호스트**를 보고 갈린다 — 판정 `source ~/.claude/hooks/lib/host-detect.sh; host_detect "$CLAUDE_CODE_SESSION_ID" "$PPID"; echo "$HOST"`. 절차 정본: [`session-delegation-rules.md`](../_doc_arch/rules-ondemand/session-delegation-rules.md) «수송 수단 고르기».
+
+* **호스트 `orca`** — 기본 길은 Orca 창이다: `fpm-contract brief` → 어댑터(`hooks/lib/orca-adapter.sh` `orca_agent_launch`)로 띄움 → `fpm-contract await`. **세 걸음을 한 명령으로 묶지 않는다**(묶으면 이름만 다른 Orca 러너가 되고, 사람이 띄운 창에 `await` 만 붙이는 길이 막힌다)
+* **그 밖(`vscode`·`zed`·`terminal`)** — 이 커맨드(`fpm-do`) 그대로
+* **Orca 안에서도 fpm-do 를 쓴다** — 창 없이 무인으로 돌릴 때 · 사용자가 «fpm-do 로» 라고 명시할 때
+* **러너는 `tmux`·`detached`·`pty` 셋 그대로다** — `orca` 는 러너(`FPM_RUNNER`)가 아니라 **호스트**다. `FPM_RUNNER=orca` 는 허용값이 아니라 거부된다. Orca 창으로 띄운 몸체는 러너가 없고 호스트가 `orca` 인 세션으로 등록된다
+* **Orca 기동이 실패하면 fpm-do 로 자동 전환하지 않는다** — 오류를 그대로 보이고 `fpm-contract fail <job>` 으로 `brief` 의 기동 기록을 «기동 실패» 로 닫은 뒤 멈추며(prj3#Issue1372_8 — 그 이슈의 `await` 는 `6`), 다음 수단은 사람이 고른다
+* **승인 지점은 수송 수단과 무관하다** — 위 «처리 흐름» 6단계의 컨펌(타 prj 세션 기동 = 승인 필수)은 Orca 길에서도 같다
 
 # 상세
 

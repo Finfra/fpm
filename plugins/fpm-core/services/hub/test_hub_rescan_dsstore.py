@@ -20,6 +20,7 @@ from urllib.parse import urlparse as _up
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import server  # noqa: E402
+import settings  # noqa: E402  # Issue699 U3: HUB_SETTING_FILE 은 settings 소유 — 패치도 거기로
 
 PASS = 0
 FAIL = 0
@@ -50,7 +51,7 @@ server.HTM_REGISTRY = os.path.join(_TMP, "htm-registry.json")
 server.HTM_CLEARED = os.path.join(_TMP, "htm-cleared.json")
 server.DASH_REGISTRY = os.path.join(_TMP, "dash-registry.json")
 server.DASH_CLEARED = os.path.join(_TMP, "dash-cleared.json")
-server.HUB_SETTING_FILE = os.path.join(_TMP, "hub_setting.yml")  # 부재 → 기본값
+settings.HUB_SETTING_FILE = os.path.join(_TMP, "hub_setting.yml")  # 부재 → 기본값
 server.REPO_ROOT = _TMP
 PROJ_DIR = os.path.join(_TMP, "projects")
 os.makedirs(PROJ_DIR, exist_ok=True)

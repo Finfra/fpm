@@ -15,16 +15,19 @@ python3 ~/.claude/hooks/fbot-lead.py dispatch --by <내 bot_id> --spawn --role <
 # → --spawn 이면 fpm-do 기동까지 이 호출에서 끝난다(응답 spawned.ok). Agent 형태(prj 매핑 없음)만 next_step.agent 를 Agent 도구로 띄운다
 #   --spawn 없이 쓰면 응답 next_step 을 그대로 실행해야 한다 — 안 하면 워커는 출근 0회로 reap 된다 (prj3#Issue554 실측)
 python3 ~/.claude/hooks/fbot-lead.py sweep    # 완료 판정·통지 (묶음 1회)
+python3 ~/.claude/hooks/fbot-lead.py resume --by <내 bot_id> --job-id <id>   # 보류 재개 = 재기동 — 워커 몸체까지 세운다(응답 resumed[].spawned · 실패는 spawn_error). 원장만 열려면 --no-spawn (prj3#Issue1400)
 python3 ~/.claude/hooks/fbot-lead.py watch    # 적체 → 에스컬레이션
 ```
 
 * **업무 접수대장 건(`Request.md` 의 `Req<N>`)도 같은 dispatch 로 배분한다** — `dispatch --by <나> --spawn --role <직능> --cwd <prj 경로> --issue Req<N>`. 완료 판정·sweep 은 그 repo 의 `Request.md` 를 보고(`Issue.md` 아님), 시스템 변경이면 `--issue Issue<N>` 이다. 판정 한 줄: «완료되면 그 repo 의 시스템이 바뀌는가?» (prj3#Issue1096·1097)
+    - **`--topic "Req<N> 처리 — …"` 로 내지 않는다**(prj3#Issue1284) — 자유 문장 topic 은 Req 완료 대조 없이 산출 증적만으로 닫혀 Req 가 접수에 남는다(dispatch 응답 `warnings` 가 알린다). 단건은 `--issue Req<N> --note '<본문>'` — 워커가 종결 때 Req 를 ✅ 완료로 옮겨야 sweep 이 닫는다
+    - 한 Req 를 하위 배분 여럿(`--topic "Req<N> 3장 …"`)으로 나눴으면 **마지막 하위가 끝난 뒤 내가 옮긴다** — brief «Req 완료 이동 대기» 절·sweep 메시지가 대상과 이동 명령을 띄운다. 사람 몫 사후 확인(청취·문안)은 완료 조건이 아니다
 * **`--bot-id` 는 주지 않는다**(prj3#Issue1080) — 생략하면 자리 재직 봇을 깨운다(자리당 재직 봇 하나). 그 prj 자리에 같은 직능 재직 봇이 있는데 미등록 새 id(`fbot-<직능>-<슬러그>`·`-g0` …)를 주면 dispatch 가 거부하고 자리 봇 id 를 알려 준다. 같은 직능 자리가 둘인 팀(ex) prj9t ko·en)은 **등록된 봇 id** 를 지정한다. 새 봇이 정말 필요할 때만 `--new-bot` 을 명시한다
 * 직능 후보 (Jev shadow, prj3#Issue863_16) — 직능이 갈리면 `python3 ~/.claude/hooks/lib/selection.py judge --kind lead.dispatch_role --text "<이슈 제목·topic>" --static <role|none> --options '<JSON>'`
     - `--options` = 활성 직능 `{"<role>":"<임무 한 줄>",…,"none":"해당 없음"}`. «Jev 후보: <role> (p)» 는 **표시만** — 직능은 위 지침·카탈로그와 내가 정한다
 * 출근 컨텍스트에 인박스 미처리 목록이 이미 주입된다 — `fbot-inbox.py pending` 을 다시 부르지 않는다. `set-task` 도 출근 훅이 스폰 지시로 채운다(바뀔 때만 부른다)
 
-* 인박스(`fbot_request`)에 온 요청은 `reply` 로 답하고 필요하면 위 dispatch 로 워커에게 넘긴다 — 워커에게 직접 꽂지 않는다. 넘길 때 **`--request <요청 id>`** 를 붙이면 배분이 닫힐 때(sweep·`close`·`cancel` — done 이 하나라도 있어야) 요청도 닫힌다(prj3#Issue773). 연결 즉시 요청은 인박스 넛지에서 빠져 brief «배분 중» 으로 옮겨 간다 — `accepted` ACK 는 필요 없고, 해도 종결을 막지 않는다(prj3#Issue816)
+* 인박스(`fbot_request`)에 온 요청은 `reply` 로 답하고 필요하면 위 dispatch 로 워커에게 넘긴다 — 워커에게 직접 꽂지 않는다. **지시 본문(범위·금지·검증 조항)은 `--note '<본문>'`** 으로 싣는다 — `--request` 는 본문이 아니라 요청 id 전용(prj3#Issue1178). 넘길 때 **`--request <요청 id>`** 를 붙이면 배분이 닫힐 때(sweep·`close`·`cancel` — done 이 하나라도 있어야) 요청도 닫힌다(prj3#Issue773). 연결 즉시 요청은 인박스 넛지에서 빠져 brief «배분 중» 으로 옮겨 간다 — `accepted` ACK 는 필요 없고, 해도 종결을 막지 않는다(prj3#Issue816)
 * 수락하며 사람 결정(H)을 기다리면 `fbot-inbox.py reply --id <요청 id> --status accepted --needs-human <H분류> --body "<사람이 정할 것>"` — 총괄 인박스로 올라가고 총괄이 상신한다(봇의 H 는 총괄이). 산문 *«사용자 확인 후»* 는 아무 데도 닿지 않는다. 같은 결정이 이미 미종결 `[컨펌]` mq 에 있으면 `--same-mq <mq id>` 로 잇고, 별개 결정이면 `--same-mq new`(본문이 같은 분류 미종결 mq 를 가리키면 둘 중 하나 필수 — prj3#Issue972). C 는 총괄에, L 은 `decide` 후 진행
 * **내가 올린 상신·defer 의 회신 조회** — 회신은 받는 쪽(총괄) 요청의 `result` 에 붙고 출근 brief «상신 회신» 절에 **1회** 실린다(prj3#Issue1081 후속). 놓쳤거나 다시 볼 때: `python3 ~/.claude/hooks/fbot-inbox.py replies --bot-id <내 id> --peek`(7일, 표시 표지 안 남김) · 요청 하나는 `python3 ~/.claude/hooks/fbot-state.py request show <요청 id>`. `status=done` 회신이 있는 상신은 «H 대기» 로 보고하지 않는다 — 회신 내용대로 상태표를 고친다
 * 팀원의 질문(인박스 `[question]`)은 내가 받는다 — L 로 닫히면 `reply`, 못 닫으면 총괄에 올린다(prj3#Issue757)

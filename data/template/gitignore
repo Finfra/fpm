@@ -10,6 +10,8 @@ _doc_work/htm/
 _doc_work/z_htm/
 _doc_work/z_done/htm/
 _doc_work/z_log/
+# issue-map 산출물 — Issue.md 로부터 재생성(hub /issue-map 이 처음 열 때 만든다 · Issue783 B8)
+Issue_map.htm
 
 # ── docs 6항목: 자동 ignore 폐기 (Issue497, 2026-09-20) ────────────────────
 # 미선언 기본값은 **추적**이다. 신규 프로젝트도 Issue.md·CLAUDE.md·_doc_arch/ 를
@@ -26,7 +28,6 @@ _doc_work/z_log/
 # Harness.md
 # Issue.md
 # noteForHuman.md
-# PROMPTS.md
 
 # macOS
 .DS_Store

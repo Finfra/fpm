@@ -5,8 +5,12 @@ Q1=수동 단일 명령 진입점. Projects.md 편집 후 `fpm-projects-sync` 1�
 3단계:
   [1/4] projects/<id> 경로 인덱스 재생성 (cdf 계열용)
   [2/4] 각 프로젝트 .vscode/settings.json 배경색(peacock) + window.title 이모지 반영
+  [orca] enabled_editors 에 orca 가 있으면 Orca 사이드바 표장(색·이모지·순서) 투영 — sh/fpm_orca_sync.py (Issue762_5)
+         --orca-only [--check] 로 이 단계만 단독 실행 (Issue774)
   [3/4] sh/update-iterm-bg 호출 (iterm-bg alias 재생성)
   [4/4] sh/fpm-identity-collect 호출 (Identity.md 아이덴티티 집계 재생성 — Issue472)
+  [attr] sh/projects-attr check --summary (운영 속성 장부 Projects.csv 선언↔실태 대조 — Issue753).
+         읽기 전용·rc 무영향(볼 때 도는 검사 — prj6 조항 6). 장부가 없으면 init 으로 자기 Projects.md 에서 만든다
 
 SSOT: $FPM_BASE/Projects.md 의 "📋 프로젝트" 표 (id / 경로 / 이모지 / color).
 설치 위치 무관 동작: FPM_BASE(env) 우선, 없으면 본 스크립트 위치(sh/의 상위)로 self-detect.
@@ -22,6 +26,7 @@ PROJECTS_MD  = os.path.join(PM_ROOT, 'Projects.md')
 PROJECTS_DIR = os.path.join(PM_ROOT, 'projects')
 UPDATE_ITERM = os.path.join(PM_ROOT, 'sh', 'update-iterm-bg')
 IDENTITY_COL = os.path.join(PM_ROOT, 'sh', 'fpm-identity-collect')
+PROJECTS_ATTR = os.path.join(PM_ROOT, 'sh', 'projects-attr')
 
 # 프로젝트 id 정본 패턴 (Issue303): 정수 | 정수+소문자 | 정수+소문자+정수
 #   9 / 9a / 9a1 — 접미는 "9 의 하위 프로젝트" 소속만 나타냄.
@@ -571,6 +576,44 @@ def update_editors(rows):
         print(f'  ⚠️ {path}\n     └ {why}')
 
 
+def run_orca(rows, apply=True):
+    """[orca] Orca 사이드바 표장 투영 (Issue762_5) — enabled_editors 에 orca 가 있을 때만.
+
+    모듈 sh/fpm_orca_sync.py 가 판 가드·대조·갱신을 맡는다. 실패는 결과 줄로만 남고 뒤 단계를 막지 않는다.
+    apply=False 면 대조만(쓰기 0 — Issue774 --orca-only --check). 반환: 모듈 결과 dict · orca 꺼짐이면 None · 모듈 실패면 {'status':'error'}.
+    """
+    if 'orca' not in target_editors():
+        return None
+    try:
+        sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+        import fpm_orca_sync as orca
+        raw = editor_cfg('orca_versions', '')
+        known = tuple(orca.KNOWN_VERSIONS) + tuple(v.strip() for v in raw.split(',') if v.strip())
+        # Issue762_6: worktree 보이기 — 빈 값(기본)이면 Orca 설정을 건드리지 않는다
+        wt_vis = editor_cfg('orca_worktree_visibility', '') or None
+        res = orca.sync(rows, known=known, wt_vis=wt_vis, apply=apply)
+        lines = orca.summary_lines(res)
+    except Exception as e:  # 모듈 자체가 깨져도 다른 대상은 계속
+        res = {'status': 'error'}
+        lines = [f'[orca] ⚠️ Orca 동기 실패 — {type(e).__name__}: {e} · 다른 대상은 계속']
+    for ln in lines:
+        print(ln)
+    return res
+
+
+def orca_only_rc(res):
+    """--orca-only 의 종료 코드 (Issue774). 0=맞음·쓰기 완료·대상 아님 / 1=Orca 호출 실패 / 2=표장이 SSOT 와 어긋난 채 남음.
+
+    어긋남 = 색·이모지 불일치 · 순서 어긋남 · worktree 보이기 어긋남 — 쓰지 못한 경우(--check · 미확인 판)에만 센다.
+    '미등록'(Orca 에 있으나 Projects.md 에 없는 repo)은 건수만 요약 줄에 나오고 어긋남이 아니다."""
+    if res is None or res.get('status') in ('skip', 'ok'):
+        return 0
+    if res.get('status') == 'error':
+        return 1
+    drift = res.get('mismatched', 0) or res.get('order_drift') or res.get('wt_drift', 0)
+    return 2 if drift else 0
+
+
 def run_iterm():
     """[3/4] iterm-bg alias 재생성 위임."""
     if os.access(UPDATE_ITERM, os.X_OK):
@@ -591,9 +634,54 @@ def run_identity():
         print(f'[4/4] skip — {IDENTITY_COL} 실행 불가')
 
 
+def run_attr_check():
+    """[attr] 운영 속성 장부 대조 (Issue753). FAIL 줄과 요약만 — 판정은 사람이 본다. sync rc 에 영향 없음."""
+    if not os.path.isfile(PROJECTS_ATTR):
+        print(f'[attr] skip — {PROJECTS_ATTR} 없음')
+        return
+    if not os.path.isfile(os.path.join(PM_ROOT, 'Projects.csv')):
+        subprocess.run([sys.executable, PROJECTS_ATTR, 'init'], check=False)
+    p = subprocess.run([sys.executable, PROJECTS_ATTR, 'check', '--summary'], capture_output=True, text=True)
+    lines = (p.stdout + p.stderr).strip().splitlines()
+    for ln in lines[:-1]:
+        print(f'       {ln}')
+    print(f'[attr] 운영 속성 장부 대조 — {lines[-1] if lines else "출력 없음"}'
+          + ('' if p.returncode == 0 else ' — 상세: sh/projects-attr check'))
+
+
+USAGE = """usage: fpm-projects-sync [--index-only] [--no-reverse] [--orca-only [--check]] [-h|--help]
+
+  Projects.md(SSOT) → projects/ 인덱스 · 에디터 설정(.vscode·.zed) · Orca 사이드바 · iterm-bg · Identity.md · 속성 장부 대조.
+  --index-only   projects/ 인덱스만 재생성 (pre-commit·cdf lazy 용 — 타 repo·로컬 산출물 무접촉)
+  --no-reverse   [0/4] 역방향 동기(에디터 색 → Projects.md) 건너뜀
+  --orca-only    Orca 사이드바 표장(색·이모지·순서)만 쓴다 — 다른 단계(역방향·projects/·에디터·iTerm·Identity·attr) 무접촉.
+                 enabled_editors 에 orca 가 없으면 사유 1줄 + rc 0 (Issue774)
+    --check      (--orca-only 와 함께만) 쓰지 않고 대조만. rc 0=일치 · 2=어긋남(색·이모지·순서·worktree) 있음 · 1=Orca 호출 실패
+                 출력은 orca 접두 요약 줄(불일치·미등록 건수 포함)
+  -h, --help     이 도움말 (아무 것도 읽거나 쓰지 않고 종료)
+"""
+KNOWN_FLAGS = ('--index-only', '--no-reverse', '--orca-only', '--check')
+
+
+def parse_args(argv):
+    """인자 해석 — --help/-h 는 부작용 0 으로 usage 후 종료, 모르는 인자는 동기를 돌리지 않고 rc 2 (Issue772).
+
+    예전에는 인자를 `in` 으로만 훑어 `--help` 가 그냥 전체 동기를 돌았다(Identity.md 재생성 사고).
+    --check 는 --orca-only 와 함께일 때만 유효(Issue774) — 단독이면 모르는 인자와 같이 rc 2."""
+    if any(a in ('-h', '--help') for a in argv):
+        sys.stdout.write(USAGE)
+        sys.exit(0)
+    bad = [a for a in argv if a not in KNOWN_FLAGS]
+    if '--check' in argv and '--orca-only' not in argv:
+        bad.append('--check')
+    if bad:
+        sys.stderr.write(f'fpm-projects-sync: 알 수 없는 인자 {" ".join(dict.fromkeys(bad))}\n\n{USAGE}')
+        sys.exit(2)
+    return '--index-only' in argv, '--no-reverse' in argv, '--orca-only' in argv, '--check' in argv
+
+
 def main():
-    index_only = '--index-only' in sys.argv[1:]
-    no_reverse = '--no-reverse' in sys.argv[1:]
+    index_only, no_reverse, orca_only, check_only = parse_args(sys.argv[1:])
 
     with open(PROJECTS_MD, encoding='utf-8') as f:
         content = f.read()
@@ -602,6 +690,13 @@ def main():
     if not rows:
         print('Error: Projects.md 테이블 파싱 실패 (id/color 헤더 확인)', file=sys.stderr)
         sys.exit(1)
+
+    if orca_only:
+        # Issue774 — Orca 단계만. Projects.md 는 읽기만, 역방향·projects/·에디터·iTerm·Identity·attr 는 돌지 않는다.
+        res = run_orca(rows, apply=not check_only)
+        if res is None:
+            print('[orca] skip — enabled_editors 에 orca 없음 (data/editor.yml) · 아무 것도 하지 않음')
+        sys.exit(orca_only_rc(res))
 
     # [0/4] 역방향 동기 — 에디터 설정이 더 최신이면 그 색을 SSOT 로 되받은 뒤 forward 진행.
     if not (index_only or no_reverse):
@@ -622,8 +717,10 @@ def main():
         return
 
     update_editors(rows)
+    run_orca(rows)
     run_iterm()
     run_identity()
+    run_attr_check()
     print(f'✅ fpm-projects-sync 완료 — {len(rows)}개 프로젝트')
 
 

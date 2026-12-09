@@ -60,7 +60,7 @@ bash ~/.claude/hooks/graphify-brief-refresh.sh --dir <repo>
 
 # Opus 4.8 실행 제약
 
-공통 제약은 [`~/.claude/rules/opus-4-8-execution-rules.md`](~/.claude/rules/opus-4-8-execution-rules.md) 참조. 본 커맨드 특화:
+공통 제약은 [`~/.claude/rules/execution-rules.md`](~/.claude/rules/execution-rules.md) 참조. 본 커맨드 특화:
 
 * 스크립트 1회 실행 후 rc 로 판정. 실패 시 재시도 1회, 2회 실패면 보고
 * 성공 기준: `--check` 가 `rc=0`(fresh) 을 반환

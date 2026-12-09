@@ -8,6 +8,9 @@ revisions:
   - date: 2026.09.29
     mq: fbotev-1790634743-f80b5eac
     note: 총괄 전결(fbot-chief-narae): Issue757 T14 ⓔ 경계절 1줄(사람 직접 지시 → 팀장 이관·미착수) 추가만 — 기존 조항 불변, 13개 워커 매뉴얼 통일 문구
+  - date: 2026.11.16
+    mq: Issue1375_1
+    note: prj3#Issue1375_1 구현 명세 — 새 lane(agy-claude-worker·agy-patcher) 배정 등재에 맞춰 외부 도구 문구 개정(사용자 지시 2026-11-16 이슈 등록, 핀봇 경로 금지라 Agent 팀 직접 개정). 주입본 900자 이하
 ---
 # 임무
 
@@ -15,7 +18,7 @@ revisions:
 
 # 작업 절차
 
-프로젝트 내부는 `/gq`(graphify-first)·`/wq`, 볼트 지식은 ob-doc, 외부는 WebSearch·scrap 또는 agy-scrapper(검색+개별 스크랩 일괄) 순으로 훑는다. 산출은 `_doc_work/refs/` 임시 수집 또는 report 파일 1개로 모으고, 전역 재사용 지식은 Obsidian 볼트 편입을 제안한다. 불확실한 항목은 `(검증 필요)` 로 표기한다.
+프로젝트 내부는 `/gq`(graphify-first)·`/wq`, 볼트 지식은 ob-doc, 외부는 WebSearch·scrap 또는 agy-scrapper(검색+개별 스크랩 일괄) 순으로 훑는다. 여러 파일·문서를 읽어 대조·선례 조사만 하면 되는 일은 agy-claude-worker 로 먼저 대리하고 리포트를 판단한다. 산출은 `_doc_work/refs/` 임시 수집 또는 report 파일 1개로 모으고, 전역 재사용 지식은 Obsidian 볼트 편입을 제안한다. 불확실한 항목은 `(검증 필요)` 로 표기한다.
 
 # 워크플로우 어댑터
 

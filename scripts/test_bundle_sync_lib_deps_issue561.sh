@@ -28,6 +28,7 @@ check() { if [ "$2" = "$3" ]; then ok "$1"; else fail "$1 (want='$3' got='$2')";
 R="$SB/repo"; H="$SB/home"; L="$H/.claude"; B="$R/plugins/fpm-core"
 mkdir -p "$R/scripts" "$B/services/hub" "$B/hooks/lib" "$L/hooks/lib"
 cp "$REPO/scripts/fpm-bundle-sync.sh" "$R/scripts/"
+mkdir -p "$R/sh" && cp "$REPO/sh/fbot-python.sh" "$R/sh/"   # Issue663_13 — bundle-sync 의 python 해석 의존
 mkdir -p "$R/sh" && cp "$REPO/sh/gen-integrity-manifest.sh" "$R/sh/"   # 7단계 매니페스트 재생성까지 실물로
 echo "# hub" > "$B/services/hub/server.py"
 mkdir -p "$R/services" && ln -s ../plugins/fpm-core/services/hub "$R/services/hub"
@@ -82,6 +83,18 @@ git -C "$R" add -A && git -C "$R" -c user.name=t -c user.email=t@t commit -q -m 
 HOME="$H" bash "$R/scripts/fpm-bundle-sync.sh" --check >/dev/null 2>&1; rc=$?
 check "동기 후 --check exit 0 (표류 없음)" "$rc" "0"
 check "커밋 후 매니페스트 자기검사 통과" "$(bash "$R/sh/gen-integrity-manifest.sh" --check >/dev/null 2>&1; echo $?)" "0"
+
+# lib 이 자기 폴더에서 읽는 데이터 형제(Issue663_9 — prj3#Issue1188 lib/fbot-db.py → fbot-db.init 실측:
+#   번들 lib 은 새 판인데 .init 이 빠져 소비자 원장 접속이 전부 FileNotFoundError)
+echo "- lib 데이터 형제 (.init)"
+printf 'import os\nHERE = os.path.dirname(os.path.abspath(__file__))\nINIT = os.path.join(HERE, "util.init")\nGHOST = os.path.join(HERE, "ghost.init")\n' > "$L/hooks/lib/util.py"
+echo 'PRAGMA x;' > "$L/hooks/lib/util.init"
+out="$(HOME="$H" bash "$R/scripts/fpm-bundle-sync.sh" --check 2>&1)"; rc=$?
+check "--check 는 lib 데이터 형제 누락을 exit 1" "$rc" "1"
+if printf '%s\n' "$out" | grep -q 'DRIFT plugins/fpm-core/hooks/lib/util.init'; then ok "--check 가 누락 데이터 형제를 이름으로 고지"; else fail "--check 가 누락 데이터 형제를 이름으로 고지"; fi
+HOME="$H" bash "$R/scripts/fpm-bundle-sync.sh" >/dev/null 2>&1
+if cmp -s "$B/hooks/lib/util.init" "$L/hooks/lib/util.init"; then ok "lib 데이터 형제를 싣는다"; else fail "lib 데이터 형제를 싣는다"; fi
+check "라이브에도 없는 데이터 형제는 만들지 않는다" "$([ -e "$B/hooks/lib/ghost.init" ] && echo made || echo absent)" "absent"
 
 echo
 echo "결과: PASS $PASS / FAIL $FAIL"

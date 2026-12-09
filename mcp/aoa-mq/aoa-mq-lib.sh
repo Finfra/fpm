@@ -29,6 +29,25 @@ AOA_MQ_PRJ_PATHS=()
 # prj3#Issue1046 — 넛지·목록이 함께 쓰는 미종결 항목 분류 계약.
 AOA_MQ_JQ_CLASS='def mq_class($now): if .status=="waiting" then "wait" elif .status=="watching" or (.status=="pending" and ((.due_ts // "") > $now)) then "reserved" else "action" end;'
 
+# prj3#Issue1256 — 만료 분류 단일 정의. 분류: auto_ack(alert done_unacked 가 $ad 일 경과 — 자동 확인 대상) ·
+#   stale(비[컨펌] 리마인드가 기한 후 $sd 일 경과 — «오래됨», 종결 아님) · old_decision([컨펌]·[사람]·needs_human 이
+#   $sd 일 경과 — «오래된 결정», 자동 종결 없음) · fresh. 일수 0 이하 = 그 규칙 끔. 시각은 모두 같은 시계(로컬 표기를 UTC 로 읽어
+#   뺄셈)라 DST 외엔 어긋나지 않는다. ⚠️ 이 정의는 **세 곳에 같은 텍스트**로 있다 — 이 파일 · hooks/session-inbox.sh(인라인) ·
+#   server.py `_mq_expire`(파이썬 판). 고치면 셋 다 고친다(test-aoa-mq-expire.sh 가 행렬·텍스트로 갈림을 잡는다)
+AOA_MQ_JQ_EXPIRE='def mq_ts: (. // "") | tostring | .[0:19] | (if length==10 then .+"T09:00:00" elif length==16 then .+":00" else . end) | (try (.+"Z" | fromdateiso8601) catch null); def mq_expire($now; $ad; $sd): ($now | mq_ts) as $n | (.message // "") as $m | (($m | contains("[컨펌]")) or ($m | contains("[사람]")) or ((.needs_human // []) | if type=="array" then length > 0 elif type=="string" then length > 0 else false end)) as $dec | ([((.merged // [])[]? | .ts?), .created_ts] | map(mq_ts) | map(select(. != null)) | max) as $touch | (.due_ts | mq_ts) as $due | (.status // "") as $st | (($st == "due") or ($st == "pending" and $due != null and $n != null and $due <= $n)) as $open | if $n == null then "fresh" elif $dec then (if ($open or $st == "done_unacked") and $sd > 0 and (($due // $touch) != null) and ($n - ($due // $touch)) >= ($sd * 86400) then "old_decision" else "fresh" end) elif .type == "alert" and $st == "done_unacked" then (if $ad > 0 and $touch != null and ($n - $touch) >= ($ad * 86400) then "auto_ack" else "fresh" end) elif .type == "scheduled" and $open and $sd > 0 and $due != null and ($n - $due) >= ($sd * 86400) then "stale" else "fresh" end;'
+
+# aoa_mq_expire_class <queue json> <now ISO> <alert 일수> <stale 일수> → MQ_EXPIRE(auto_ack|stale|old_decision|fresh)
+#   tick 전용 — jq 를 1회 띄운다(session-inbox 의 200ms 경로는 이 함수 대신 위 정의를 인라인으로 쓴다).
+#   읽기 실패·깨진 JSON·비숫자 일수는 fresh — 판정 불능이 자동 종결로 이어지면 안 된다
+aoa_mq_expire_class() {
+  MQ_EXPIRE=fresh
+  local out
+  out=$("${JQ:-/usr/bin/jq}" -r --arg now "${2:-}" --argjson ad "${3:-1}" --argjson sd "${4:-7}" \
+        "$AOA_MQ_JQ_EXPIRE"' mq_expire($now; $ad; $sd)' "$1" 2>/dev/null) || return 0
+  case "$out" in auto_ack|stale|old_decision|fresh) MQ_EXPIRE="$out" ;; esac
+  return 0
+}
+
 _aoa_mq_norm_path() { # $1=경로 → MQ_NP (~ 확장·끝 공백·끝 / 제거)
   local p="$1"
   p="${p%$'\r'}"
@@ -127,12 +146,14 @@ aoa_mq_target() {
 }
 
 # ── 생성 시점 중복 키 (prj3#Issue1046) (Issue1059) ───────────────────
-# 입력: message · 명시 key · 명시 group · due 날짜 · target · source · confirm(0|1) · type(scheduled|alert)
+# 입력: message · 명시 key · 명시 group · due 날짜 · target · source · confirm(0|1) · type(scheduled|alert) · anchor
 # 출력: MQ_DK(키 또는 빈 값) · MQ_DG(적용된 묶음 또는 빈 값) ·
 #   MQ_DK_LEGACY(H 분류를 붙인 경우의 종전 confirm 키) · MQ_DK_CAT(키에 붙인 H 분류)
 # 이 판정은 UserPromptSubmit 경로에서도 재사용할 수 있게 외부 프로세스를 띄우지 않는다.
+# (prj3#Issue1365) anchor 있는 [컨펌] 은 정책 group.* 자동 매칭을 하지 않는다 — anchor(결정 Req)가 결정의
+#   정체성이라, 본문이 묶음 정규식에 우연히 맞았다고 다른 결정·알림에 묶으면 결정 하나가 묻힌다. 명시 --group 만 존중
 aoa_mq_dedup_key() {
-  local msg="$1" explicit="$2" group="$3" due_date="$4" target="$5" source="$6" is_confirm="$7" type="${8:-scheduled}"
+  local msg="$1" explicit="$2" group="$3" due_date="$4" target="$5" source="$6" is_confirm="$7" type="${8:-scheduled}" anchor="${9:-}"
   local policy="${MQ_DIR:-${AOA_MQ_DIR:-$HOME/.claude/data/aoa/mq}}/policy.yml"
   local line name re issue prj head_tag confirm_cat=""
   local issue_re='(prj[0-9]+#)?Issue[0-9]+(_[0-9]+)?'
@@ -140,7 +161,7 @@ aoa_mq_dedup_key() {
 
   if [ -n "$group" ]; then
     MQ_DG="$group"
-  elif [ -f "$policy" ]; then
+  elif [ -f "$policy" ] && ! { [ "$is_confirm" = 1 ] && [ -n "$anchor" ]; }; then
     while IFS= read -r line || [ -n "$line" ]; do
       line="${line%$'\r'}"
       case "$line" in
@@ -317,8 +338,21 @@ aoa_mq_claude_bin() { # → MQ_CLAUDE_BIN. **실행으로 확인한다**(PATH �
   "$MQ_CLAUDE_BIN" --version >/dev/null 2>&1
 }
 
+# hooks 산하 파일 해소 단일 지점 (prj3#Issue1254) — 번들(플러그인) 소비자엔 $HOME/.claude/hooks 가 없을 수 있다.
+#   후보 순서: ① 이 lib 위치 기준 ../../hooks(mcp/aoa-mq → 저장소 루트, 라이브 배치) ② ../../plugins/fpm-core/hooks(fpm 소비자 배치, prj3#Issue1275)
+#   ③ $CLAUDE_PLUGIN_ROOT/hooks ④ $HOME/.claude/hooks(마지막).
+#   $1=파일명 → 첫 존재 경로 출력 · 모두 없으면 마지막 후보(④)를 출력해 호출부의 «없음» 오류 문구가 종전과 같게 한다
+aoa_mq_hooks_file() {
+  local n="$1" self c
+  self="${BASH_SOURCE[0]:-$0}"; case "$self" in */*) self="${self%/*}" ;; *) self="." ;; esac
+  for c in "$self/../../hooks/$n" "$self/../../plugins/fpm-core/hooks/$n" "${CLAUDE_PLUGIN_ROOT:+$CLAUDE_PLUGIN_ROOT/hooks/$n}"; do
+    [ -n "$c" ] && [ -f "$c" ] && { printf '%s' "$c"; return 0; }
+  done
+  printf '%s' "$HOME/.claude/hooks/$n"
+}
+
 aoa_mq_hr_gate() { # $1=로그 파일 → 0 통과 · 1 거부·오류 · 2 게이트 부재. **fail-closed** 는 호출부 몫
-  local g="${AOA_MQ_HR_GATE:-$HOME/.claude/hooks/fbot-hr-gate.py}"
+  local g="${AOA_MQ_HR_GATE:-$(aoa_mq_hooks_file fbot-hr-gate.py)}"
   [ -f "$g" ] || return 2
   python3 "$g" check --parent - --depth 0 >> "$1" 2>&1 || return 1
   return 0
@@ -377,4 +411,95 @@ aoa_mq_spawn() { # $1=cwd $2=id $3=prompt $4=로그 파일 [$5=작업 메시지 
       AOA_MQ_WAKE_ID="$2" "$MQ_TIMEOUT_BIN" -k 10 "$_to" "$MQ_CLAUDE_BIN" $_pf ${_ma[@]+"${_ma[@]}"} \
         --max-turns "$_mt" --output-format json -p "$3" > "$_out" 2>> "$4" < /dev/null
       aoa_mq_spawn_record "$2" "$?" "$_out" "$4" ) > /dev/null 2>&1 & )
+}
+
+# ── 받는 곳 계산 (prj3#Issue1258) ──────────────────────────────────────
+# 항목에 subscribers 필드를 저장하지 않는다(필드 폭증). target·to_bot·Discord policy 를 합쳐 «받는 곳» 만 계산한다.
+# 입력: $1=target 필드 $2=to_bot $3=message $4=source
+# 출력(전역): MQ_SUBS = 공백 구분 토큰 — session:prj<N>|session:default · bot:<id> · discord (순서 고정)
+#   · 세션 = aoa_mq_target 판정 그대로(명시 target → message 첫 prjN → source → 미상이면 default)
+#   · discord = policy 의 notify_channel=discord 이면서 notify_on_ask=true (정책 파일 부재 = fail-closed, 없음)
+#   · 어휘는 schedule 잡 subscribe 채널(_doc_arch/schedule-arch/05-subscribe.md)과 같다
+#   · 외부 프로세스를 띄우지 않는다 — 정책은 내장 read 로만 읽는다(넛지·hub 경로에서 재사용)
+aoa_mq_subscribers() {
+  MQ_SUBS=""
+  local tgt="$1" bot="$2" msg="$3" src="$4" pf line key val ch="" ask=""
+  aoa_mq_target "$tgt" "$msg" "$src"
+  if [ -n "$MQ_T_PRJ" ]; then MQ_SUBS="session:$MQ_T_PRJ"; else MQ_SUBS="session:default"; fi
+  [ -n "$bot" ] && MQ_SUBS="$MQ_SUBS bot:$bot"
+  pf="${AOA_MQ_DIR:-$HOME/.claude/data/aoa/mq}/policy.yml"
+  if [ -r "$pf" ]; then
+    while IFS= read -r line || [ -n "$line" ]; do
+      case "$line" in
+        notify_channel:*|notify_on_ask:*)
+          key="${line%%:*}"; val="${line#*:}"
+          val="${val%%#*}"
+          val="${val#"${val%%[![:space:]]*}"}"; val="${val%"${val##*[![:space:]]}"}"
+          if [ "$key" = notify_channel ]; then ch="$val"; else ask="$val"; fi
+          ;;
+      esac
+    done < "$pf"
+  fi
+  if [ "$ch" = discord ] && [ "$ask" = true ]; then MQ_SUBS="$MQ_SUBS discord"; fi
+  return 0
+}
+
+# ── Discord 통지 형식 — 판정 단일 지점 (prj3#Issue1319) ─────────────────────
+# clawM4 DM 실측(최근 100통 중 aoa-mq 발 67통, 평균 434~1400자·항목당 4~6줄·빈 줄 없음)에서 나온 계약:
+#   «사람이 할 일이 있는 것만, 항목당 제목 1줄 + 링크, 줄을 띄워». 발신처(응답 접수 batch·확인 요청·
+#   handoff·wip 적체)가 이 두 함수를 공유한다 — 발신처마다 형식을 따로 만들면 한쪽만 갱신되어 갈라진다.
+# OpenClaw 는 17줄·2000자마다 메시지를 쪼갠다 — 17 확정: CLI `message send` 경로는 계정 maxLinesPerMessage 를 읽지 않아 상향 불가(prj5#Issue151) → 줄·글자 상한 안에서만
+#   항목을 싣고, 넘치면 항목 수를 줄여 `외 N건` 으로 접는다(2통으로 쪼개지지 않게).
+
+# 항목 1건 → 사람용 제목 1줄. 입력: $1 = 큐 항목 json 파일. 출력: stdout 1줄(≤60자 + …)
+#   · `title` 이 있으면 우선(Issue1211 결정 카드 제목). 없으면 message 의 첫 구절 — 첫 ` — ` 또는 첫 문장 앞까지
+#   · `➕ 병합` 이하·URL 원문·`fbotreq-…`·`fbot-inbox.py …` 는 기계용이라 사람 눈에 싣지 않는다
+aoa_mq_oc_title() {
+  "${JQ:-jq}" -r '
+    def cut($s): split($s)[0];
+    def clean: gsub("https?://[^ \n)]*"; "") | gsub("[^ \n]*(fbotreq-|fbot-inbox\\.py)[^ \n]*"; "")
+               | gsub("[ \t\n]+"; " ") | sub("^ +"; "") | sub(" +$"; "");
+    ((.title // "") | tostring) as $t
+    | (if ($t | length) > 0
+       then ($t | cut("➕ 병합") | clean)
+       else ((.message // "") | cut("➕ 병합") | cut("fbot-inbox.py") | split("\n")[0] | cut(" — ")
+             | sub("[.!?。] .*$"; "") | clean | sub("[`(]+$"; "") | sub(" +$"; ""))
+       end)
+    | if length == 0 then "(제목 없음)" elif length > 60 then .[:60] + "…" else . end
+  ' "$1" 2>/dev/null || printf '%s' '(제목 없음)'
+}
+
+# 통지 본문 조립 — 헤더 1줄 / 빈 줄 / 항목(사이 빈 줄) / 빈 줄 / 링크 1줄
+# 입력: stdin = 항목 줄들(이미 `• 제목` 꼴, 0줄 가능) · 인자 $1=헤더 $2=링크(빈 값=링크 없음) $3=줄 상한(17)
+#        $4=글자 상한 $5=링크 라벨(기본 처리) $6=항목 상한(0=제한 없음)
+# 출력(전역): OC_TEXT = 본문 · OC_SHOWN = 실린 항목 수 (호출자가 «실린 것만» 표지할 수 있게 — stdout 이 아닌 이유)
+#   넘친 항목은 마지막 줄 `외 N건 → 링크` 로 접는다. 링크가 없으면 죽은 링크를 만들지 않고 그 사실을 남긴다.
+aoa_mq_oc_format() {
+  local header="$1" link="${2:-}" maxl="${3:-17}" maxc="${4:-1900}" label="${5:-처리}" maxi="${6:-0}"
+  local items=() line total=0 n k last body len
+  while IFS= read -r line || [ -n "$line" ]; do
+    [ -n "$line" ] && { items+=("$line"); total=$((total+1)); }
+  done
+  n=$(( (maxl - 3) / 2 )); [ "$n" -lt 0 ] && n=0           # 줄 수: 항목 n≥1 이면 2n+3 (헤더·빈줄·항목 n+(n-1)·빈줄·끝줄)
+  [ "$n" -gt "$total" ] && n=$total
+  [ "$maxi" -gt 0 ] 2>/dev/null && [ "$n" -gt "$maxi" ] && n=$maxi
+  while :; do
+    if [ $((total-n)) -gt 0 ]; then
+      if [ -n "$link" ]; then last="외 $((total-n))건 → $link"; else last="외 $((total-n))건"; fi
+    elif [ -n "$link" ]; then last="$label → $link"
+    else last="(링크 없음 — hub 외부 주소 미설정, hub_setting.yml 의 advertise_host)"
+    fi
+    body="$header"$'\n'
+    if [ "$n" -gt 0 ]; then
+      k=0
+      while [ "$k" -lt "$n" ]; do body="$body"$'\n'"${items[$k]}"$'\n'; k=$((k+1)); done
+    fi
+    body="$body"$'\n'"$last"
+    # 길이는 문자 수(코드포인트) — bash 3.2 의 ${#} 는 로케일(launchd 의 LANG 부재 = 바이트)에 따라 달라 jq 로 센다
+    len=$(printf '%s' "$body" | "${JQ:-jq}" -Rs 'length' 2>/dev/null || echo 99999)
+    if [ "$len" -le "$maxc" ] || [ "$n" -le 0 ]; then break; fi
+    n=$((n-1))
+  done
+  OC_TEXT="$body"; OC_SHOWN="$n"
+  return 0
 }

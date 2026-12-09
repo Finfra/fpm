@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="{{LANG}}">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<meta name="fbot-sse-cwd" content="{{SSE_CWD}}">
+<meta name="fbot-sse-token" content="{{SSE_TOKEN}}">
+<title>핀봇 조직도</title>
+<link rel="stylesheet" href="/assets/fbot-map/tokens.css">
+<link rel="stylesheet" href="/assets/fbot-map/app.css">
+<link rel="stylesheet" href="/assets/fbot-map/review.css">
+</head>
+<body>
+<div class="app">
+  <aside class="rail" id="rail" aria-label="화면"></aside>
+  <div class="main">
+    <div id="banner"></div>
+    <header class="topbar" id="topbar"></header>
+    <main class="page" id="view"><div class="loading">불러오는 중…</div></main>
+  </div>
+</div>
+<div id="drawer"></div>
+<script src="/assets/fbot-map/fbot-map.js"></script>
+</body>
+</html>

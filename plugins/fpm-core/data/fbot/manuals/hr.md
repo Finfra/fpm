@@ -8,14 +8,17 @@ revisions:
   - date: 2026.09.29
     mq: 20260929-073151-001
     note: 승인 반영
+  - date: 2026.11.01
+    mq: 20261101-002837-001
+    note: apply 자체 승인(prj3#Issue1051) — 결속 없는 사람 세션 sid=71011548-188e-4d7f-b941-d365eba8e21b
 ---
 # 임무
 
-스폰 판정 단일 SSOT. 채용(신규 스폰 허가)·레지스트리 등록·해고(lease 회수·상태 정리)·수습→정식 승격 판정. 공급측 폭주 가드(동시 상주·스폰 깊이·예산) 담당.
+스폰 판정 단일 SSOT. 채용·등록·해고·수습→정식 승격 판정. 공급측 폭주 가드(동시 상주·스폰 깊이) 담당. 직능별 외부 엔진 배정(codex·agy)과 사용률 점검.
 
 # 작업 절차
 
-`hooks/fbot-hr-gate.py hire --bot-id --role --parent` 로 판정(레지스트리 조회·policy·깊이 상한·동시 상주 상한)을 통과시키고 통과 시 register 까지 수행. 월 채용 상한은 없다(Issue697). 비봇 일반 위임은 `check --parent`(깊이·동시 상한만). 월 채용 집계는 registry.kv `ns=fbot:budget, key=YYYY-MM`.
+`hooks/fbot-hr-gate.py hire --bot-id --role --parent` 로 판정(레지스트리·policy·깊이·동시 상주) 통과 시 register 까지 수행. 월 채용 상한은 없다(Issue697). 비봇 일반 위임은 `check --parent`(깊이·동시 상한만). 월 채용 집계는 registry.kv `ns=fbot:budget, key=YYYY-MM`. 배정은 카탈로그 `tools=`(`fbot-scout.py set-tools`), 점검은 `outer-report`(호출·예외·무응답 — 배정 없는 직능은 «해당 없음», 판단은 «배정 있는 직능 합계» 줄) — Claude 가 메인이라 강제 없이 무응답 많은 직능 배정을 고친다.
 
 # 워크플로우 어댑터
 

@@ -72,6 +72,21 @@ EDGE_BLOCK = "#c0392b"  # 선행 미완료 → 차단
 EDGE_REF = "#9a9a9a"    # 참조 관계 · 미확인 (차단 판정 불가)
 EDGE_HELD = "#8a7ab0"   # 선행이 보류·취소 → 차단이나 자동 해제 없음 (Issue259)
 
+# ── 토픽 구독 표식 (prj3#Issue1299 — prj1#Issue726 ②) ───────────────────────
+# 키 = topic_marks() 가 돌려주는 판정, 값 = 엣지 라벨 문구. 표식이 없는 후행(on-unlock 미선언)은 라벨을 건드리지 않는다
+TOPIC_MARK_LABEL = {
+    "dispatch": "⚡ 자동 배분",
+    "unapproved": "🔒 미승인",
+    "gated": "⏳ 배분 보류",
+    "invalid": "❓ on-unlock 형식",
+}
+TOPIC_MARK_HELP = {
+    "dispatch": "<code>* on-unlock:</code> 선언 + 등록부 dispatch 구독 허가가 일치 — 선행이 닫히면 <strong>자동 배분</strong>",
+    "unapproved": "<code>* on-unlock:</code> 은 선언했으나 허가(dispatch 구독의 role·by·승인 기록)가 맞지 않아 <strong>배분되지 않음</strong>",
+    "gated": "허가는 맞으나 후행의 <code>* trigger:</code> 등 다른 조건이 막아 지금은 배분되지 않음",
+    "invalid": "<code>* on-unlock:</code> 줄을 엔진이 읽지 못함(<code>dispatch role=… by=…</code> 형식 아님)",
+}
+
 # ── 타 프로젝트 연동 (Issue252) ──────────────────────────────────────────
 # prj 번호 → 경로 SSOT = projects 레지스트리 디렉토리. 파일 하나당 경로 1줄
 # (ex: projects/1 = 대상 prj 루트 경로). 위치는 하드코딩하지 않는다 (Issue436_3):
@@ -297,6 +312,7 @@ def parse_issue_md(path: Path, warn: list | None = None, lenient: bool = False,
                 "depends": [],
                 "ext": [],          # [(ref, IssueID)] — 타 프로젝트 선행 (Issue252)
                 "trigger": None,
+                "on_unlock": None,  # `* on-unlock:` 선언 원문 — 선언 유무만 본다(허가 판정은 엔진, Issue1299)
                 "note": None,
                 "commit": None,
                 "ghost": False,     # 제외 섹션이지만 활성 선행이라 남긴 노드 (Issue259)
@@ -335,6 +351,10 @@ def parse_issue_md(path: Path, warn: list | None = None, lenient: bool = False,
         m_trg = re.match(r"^\*\s+trigger\s*:\s*(.+?)\s*$", line)
         if m_trg:
             current["trigger"] = m_trg.group(1).strip()
+            continue
+        m_ou = re.match(r"^\*\s+on-unlock\s*:\s*(.+?)\s*$", line)
+        if m_ou:
+            current["on_unlock"] = m_ou.group(1).strip()
             continue
         m_st = re.match(r"^\*\s+status\s*:\s*(.+?)\s*$", line)
         if m_st:
@@ -1176,9 +1196,107 @@ def click_target(path):
     return repo_github_issues_url(str(path))
 
 
+def _topic_engine():
+    """aoa-topic.py 엔진 모듈을 읽기 전용으로 import → (모듈|None, 사유|None). 판정 로직은 엔진 한 곳 — 여기서 복제하지 않는다."""
+    env = os.environ.get("ISSUE_MAP_TOPIC_ENGINE")
+    cands = [Path(env)] if env else [Path(__file__).resolve().parents[2] / "mcp" / "aoa-mq" / "aoa-topic.py",
+                                     Path.home() / ".claude" / "mcp" / "aoa-mq" / "aoa-topic.py"]
+    path = next((c for c in cands if c.is_file()), None)
+    if path is None:
+        return None, f"엔진 aoa-topic.py 없음({cands[0]})"
+    try:
+        spec = importlib.util.spec_from_file_location("aoa_topic_engine", path)
+        mod = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(mod)
+        return mod, None
+    except SystemExit:                       # 엔진이 PyYAML 부재 시 sys.exit(2)
+        return None, "엔진 import 실패(PyYAML 없음)"
+    except Exception as e:  # noqa: BLE001 — 엔진 오류를 표식 생략 사유로 드러낸다(침묵 금지)
+        return None, f"엔진 import 실패({type(e).__name__})"
+
+
+def topic_marks(issues, root: Path):
+    """`* on-unlock:` 선언 후행의 «자동 배분 여부» → ({후행 id: 표식 키}, {"ok", "reason", "declared"}) (prj3#Issue1299).
+
+    허가 판정(on-unlock 의사 + dispatch 구독 role·by 일치 + `grant_trusted` + trigger 게이트)은 엔진 `plan()` 이 소유한다.
+    CLI(`subscribers`)는 선행이 **아직 열려 있으면** 후행을 startable 이 아니라며 돌려주지 않으므로, 같은 `plan()` 을 import 해
+    «선행이 닫혔다고 가정한 후행 1건» 만 넘긴다(엔진의 후행 탐색 `implicit_successors` 만 대체 — 매칭은 그대로 엔진).
+    엔진·등록부를 못 읽으면 표식을 추측하지 않고 사유를 돌려준다(범례에 1줄).
+    """
+    decl = [i for i in issues.values() if i.get("on_unlock") and not i["done"] and not parked(i)]
+    info = {"ok": True, "reason": None, "declared": len(decl)}
+    if not decl:
+        return {}, info
+
+    def fail(why):
+        info.update(ok=False, reason=why)
+        return {}, info
+
+    eng, why = _topic_engine()
+    if eng is None:
+        return fail(why)
+    try:
+        text = (root / "Issue.md").read_text()
+        reg, prjs = eng.load_registry(), eng.projects()
+        me = eng.prj_of_cwd(prjs)
+        if me is None:
+            return fail("이 저장소가 projects 등록부에 없어 prj 번호를 알 수 없음")
+        if "issue.closed" not in reg["topics"]:
+            return fail("등록부에 issue.closed 토픽이 없음")
+    except Exception as e:  # noqa: BLE001
+        return fail(f"등록부 읽기 실패({type(e).__name__})")
+
+    marks = {}
+    orig = eng.implicit_successors
+    try:
+        for iss in decl:
+            if iss["depends"]:
+                pred_prj, pred, own = me, iss["depends"][0], True
+            elif iss["ext"]:
+                ref, pred = iss["ext"][0]
+                pred_prj, own = re.sub(r"^prj", "", str(ref)), False
+            else:
+                continue                         # 선행이 없으면 엣지가 없다 — 붙일 자리 없음
+            ou = eng._on_unlock(text, iss["id"])
+            if ou is None:
+                marks[iss["id"]] = "invalid"
+                continue
+            corr = f"{pred}->{iss['id']}" if own else f"prj{pred_prj}#{pred}->{iss['id']}"
+            fake = [{"prj": str(me), "path": str(root), "successor": iss["id"], "corr": corr, "on_unlock": ou,
+                     "trigger": eng._trigger_of(text, iss["id"]), "own": own}]
+            eng.implicit_successors = lambda _p, _i, _prjs, _f=fake: _f
+            ev = {"topic": "issue.closed", "prj": str(pred_prj), "prj_explicit": True, "issue": pred,
+                  "message": "(계획)", "key": None, "chain": [], "source": "issue-map"}
+            hit = [it for it in eng.plan(reg, "issue.closed", ev, prjs)
+                   if it.get("successor") == iss["id"] and str(it.get("sub", "")).startswith("implicit:")]
+            if not hit:
+                return fail(f"엔진 판정에 {iss['id']} 후행이 없음")
+            it = hit[0]
+            marks[iss["id"]] = ("dispatch" if it["grade"] == "dispatch"
+                                else "unapproved" if "on-unlock 미승인" in it.get("body", "") else "gated")
+    except Exception as e:  # noqa: BLE001 — 엔진 판정 실패는 표식 없이 사유로
+        return fail(f"엔진 판정 실패({type(e).__name__}: {str(e)[:80]})")
+    finally:
+        eng.implicit_successors = orig
+    return marks, info
+
+
+def topic_note_html(info) -> str:
+    """범례 아래 한 단락 — 표식 설명, 엔진 부재 시 생략 사유 1줄. on-unlock 선언이 0건이면 빈 문자열."""
+    if not info or not info.get("declared"):
+        return ""
+    if not info["ok"]:
+        return ('<p class="topic-note">ℹ️ 토픽 구독 표식 생략 &mdash; '
+                f'{html.escape(info["reason"] or "")} (<code>* on-unlock:</code> 선언 {info["declared"]}건은 표시하지 못함)</p>')
+    items = "".join(f"<li><strong>{TOPIC_MARK_LABEL[k]}</strong>: {v}</li>" for k, v in TOPIC_MARK_HELP.items())
+    return ('<div class="topic-note"><p>화살표 라벨 표식 = <strong>토픽 구독</strong>(<code>* on-unlock:</code> 선언 후행의 자동 배분 여부 &mdash; '
+            f'판정은 <code>aoa-topic.py</code> 엔진, 선언 {info["declared"]}건)</p><ul>{items}</ul></div>')
+
+
 def build_graph_mmd(issues, stage_map, hidden=frozenset(), resolver=None,
-                    isolated=frozenset(), fbot=None):
+                    isolated=frozenset(), fbot=None, topic_marks=None):
     lines = ["flowchart TD"]
+    tmarks = topic_marks or {}          # {후행 id: 표식 키} — 엔진 판정 결과(Issue1299). 없으면 종전과 동일
     visible = {k: v for k, v in issues.items() if k not in hidden}
     fb = (fbot or {}).get("issues") or {}          # --fbot 배지 (Issue740) — 없으면 종전과 동일
     grouped = set()
@@ -1204,6 +1322,10 @@ def build_graph_mmd(issues, stage_map, hidden=frozenset(), resolver=None,
         if dep is not None and parked(dep):
             held = SECTIONS[dep["section"]][0]
             trg = f"{held} · {trg}" if trg else f"{held} — 자동 해제 없음"
+        # Issue1299 — 후행이 `* on-unlock:` 을 선언했으면 «선행이 닫히면 자동 배분되는가» 를 엣지에 박는다
+        tm = TOPIC_MARK_LABEL.get(tmarks.get(iss["id"]))
+        if tm:
+            trg = f"{tm} · {trg}" if trg else tm
         return f'|"{trg}"|' if trg else ""
 
     edges, styles = [], {"go": [], "block": [], "unknown": [], "held": []}
@@ -1289,12 +1411,16 @@ def resolve_mmdc() -> list:
     /usr 인 환경(sudo 필요)에서 소비자가 설치 없이 실행할 수 있게 한다.
     둘 다 없을 때만 fail-loud.
     """
-    if shutil.which("mmdc"):
-        return ["mmdc"]
-    if shutil.which("npx"):
+    # which() 가 돌려준 **경로**를 쓴다(Issue1385) — Windows subprocess 는 PATHEXT 를 안 풀어
+    #   베어 이름 "npx" 로는 npx.CMD 를 못 띄운다(CreateProcess 는 .exe 만 자동 해석)
+    mmdc = shutil.which("mmdc")
+    if mmdc:
+        return [mmdc]
+    npx = shutil.which("npx")
+    if npx:
         print("[issue-map] mmdc 미설치 → npx 경유 실행 "
               "(첫 실행은 패키지 다운로드로 수 분 소요 가능)", file=sys.stderr)
-        return ["npx", "-y", "@mermaid-js/mermaid-cli"]
+        return [npx, "-y", "@mermaid-js/mermaid-cli"]
     raise RuntimeError(
         "mmdc·npx 모두 없음 — `npm i -g @mermaid-js/mermaid-cli` 또는 node/npx 설치 후 재실행")
 
@@ -1630,7 +1756,7 @@ def build_variant(issues, svg_graph, svg_critical, hidden=frozenset(), isolated=
     return meta, body
 
 
-def build_html(base, held, preserved_notes, root: Path, fbot=None):
+def build_html(base, held, preserved_notes, root: Path, fbot=None, topics=None):
     """문서 조립 — base·held = `build_variant` 의 (meta, 본문). held=None 이면 보류 이슈 0건(Issue974).
 
     기본 변형이 먼저 온다(무 JS·hub 파서가 보는 쪽). 포함 변형은 `hidden` 으로 실어 두고
@@ -1648,6 +1774,7 @@ def build_html(base, held, preserved_notes, root: Path, fbot=None):
                      f'{html.escape(fbot.get("reason") or "")}</p>')
     else:
         fbot_note = ""
+    topic_note = topic_note_html(topics)          # Issue1299 — 토픽 구독 표식 범례 / 생략 사유
     notes = preserved_notes or (
         "<ul>\n  <li>메모 없음 &mdash; 이 구간은 수기 편집분이 보존됩니다."
         " 재생성해도 지워지지 않습니다.</li>\n</ul>")
@@ -1715,6 +1842,8 @@ def build_html(base, held, preserved_notes, root: Path, fbot=None):
   tr.unk td {{ background: rgba(127,127,127,0.10); }}
   ul {{ padding-left: 1.3rem; }}
   a {{ color: hsl(205,75%,42%); }}
+  .topic-note {{ font-size: 0.87rem; margin: 0 0 1.2rem; }}
+  .topic-note ul {{ margin: 0.2rem 0 0; padding-left: 1.3rem; }}
   .edge-legend {{ display: flex; flex-wrap: wrap; gap: 0.4rem 1.4rem; font-size: 0.87rem; margin: 0.4rem 0 1.4rem; }}
   .edge-legend span::before {{ content: "\\2192  "; font-weight: 700; }}
   .eg-go::before {{ color: {EDGE_GO}; }}
@@ -1764,6 +1893,7 @@ def build_html(base, held, preserved_notes, root: Path, fbot=None):
 </div>
 <p style="font-size:0.87rem;opacity:0.8;margin-top:-0.8rem">점선 테두리 노드는 <strong>다른 프로젝트의 이슈</strong>입니다. 상태는 그 프로젝트 <code>Issue.md</code> 를 직접 읽어 판정합니다.</p>
 {fbot_note}
+{topic_note}
 
 {bodies}
 
@@ -1873,7 +2003,44 @@ def print_deadlock_report(issues, resolver, cycles):
               "선행 완료 시 자동 해제")
 
 
-def emit_json(issues, resolver, root: Path, fbot=None) -> None:
+def edge_ids_of(iss) -> list:
+    """이슈로 **들어오는** 엣지 id 목록 — `<선행>-><후행>` (prj3#Issue1236, 실행 그래프 계약).
+
+    엣지 id 의 **단일 정의 지점** — `--json`(`edge_ids`)·`--unlock` 이벤트(`corr`)·fbot-lead 배분 payload(`graph_edges`)가
+    전부 이 문자열을 그대로 쓴다. 로컬 선행은 `IssueN`, 타 prj 선행은 `prjN#IssueM`(depends 표기 그대로). 순서 = depends 선언 순."""
+    deps = list(iss["depends"]) + [f"{r}#{d}" for r, d in iss["ext"]]
+    return [f"{d}->{iss['id']}" for d in deps]
+
+
+def successor_events(issues, resolver, closed_id: str) -> list:
+    """`closed_id` 가 완료되면 **startable 로 전이하는** 후행의 이벤트 목록 (prj3#Issue1236, prj1 P3-d · M9b).
+
+    이벤트 `successor-startable` — {event, corr, predecessor, successor, edge_ids}. `corr` = 선행→후행 엣지 id 로,
+    종결 알림(`issue-closer-g`)과 후행 착수(배분 payload `graph_edges`)를 잇는 키다.
+    판정은 `blocking_of` 단일 지점을 선행 완료 가정으로 한 번 더 돌릴 뿐이다(재판정 아님) — 다른 선행이 남은 합류 노드·
+    이미 완료·보류(유령) 후행은 전이하지 않으므로 이벤트가 없다. 없는 이슈·이미 완료된 이슈는 ValueError(빈 목록으로 오독 금지)."""
+    if closed_id not in issues:
+        raise ValueError(f"{closed_id}: 이슈 맵에 없다")
+    if issues[closed_id]["done"]:
+        raise ValueError(f"{closed_id}: 이미 완료된 이슈 — 전이할 후행이 없다")
+    events = []
+    issues[closed_id]["done"] = True          # 선행 완료 가정 — 아래 finally 에서 복원
+    try:
+        for succ in issues.values():
+            if succ["done"] or succ["ghost"] or closed_id not in succ["depends"]:
+                continue
+            local, ext_blocked, unknown = blocking_of(succ, issues, resolver)
+            if local or ext_blocked or unknown:   # 다른 선행이 남음 — 합류 노드는 마지막 선행에서만 전이
+                continue
+            edges = edge_ids_of(succ)
+            events.append({"event": "successor-startable", "corr": f"{closed_id}->{succ['id']}",
+                           "predecessor": closed_id, "successor": succ["id"], "edge_ids": edges})
+    finally:
+        issues[closed_id]["done"] = False
+    return events
+
+
+def emit_json(issues, resolver, root: Path, fbot=None, topics=None) -> None:
     """--json: 파싱·판정 결과를 기계 소비용 JSON 으로 stdout 출력 (Issue436_3).
 
     htm 미생성·mmdc 미호출 — 빠르고 무의존. 판정은 blocking_of(status_text 와
@@ -1901,6 +2068,7 @@ def emit_json(issues, resolver, root: Path, fbot=None) -> None:
             "depends": list(iss["depends"]) + [f"{r}#{d}" for r, d in iss["ext"]],
             "blocked_by": local + ext_blocked + unknown,
             "startable": state == "startable",
+            "edge_ids": edge_ids_of(iss),          # prj3#Issue1236 — 들어오는 엣지 id(`<선행>-><후행>`)
         })
     cross = []
     if resolver is not None and resolver.enabled:
@@ -1917,6 +2085,12 @@ def emit_json(issues, resolver, root: Path, fbot=None) -> None:
     # Issue740 — `--fbot` 일 때만 `fbot` 키를 **추가**한다. 소비처 fbot-lead `load_issue_map()` 은
     #   `--fbot` 없이 부르므로 기존 4키 스키마는 바이트 단위로 그대로다. icon_uri(수백 B base64)는
     #   기계 소비에 쓸모가 없어 뺀다
+    if topics is not None:                        # prj3#Issue1299 — `--topics` 옵트인일 때만(엔진이 --json 을 부르므로 기본 출력 불변)
+        tm, info = topics
+        doc["topics"] = {"ok": info["ok"], "reason": info["reason"], "declared": info["declared"]}
+        for oi in out_issues:
+            if oi["id"] in tm:
+                oi["topic_mark"] = tm[oi["id"]]
     if fbot is not None:
         doc["fbot"] = {
             "ok": fbot["ok"], "reason": fbot["reason"], "db": fbot["db"],
@@ -1951,7 +2125,7 @@ def print_dep_warnings(warn: list) -> None:
 
 
 def render_variant(issues, stage_map, hidden, isolated, has_graph, has_edges,
-                   resolver, cycles, fbot, wd: Path, held_mode=False):
+                   resolver, cycles, fbot, wd: Path, held_mode=False, tmarks=None):
     """한 변형의 SVG 렌더 + 본문 조립 → `build_variant` 의 (meta, 본문) (Issue974).
 
     «보류 포함» 변형은 mermaid SVG id(`my-svg`)를 바꾼다 — 같은 id 가 두 번 나오면 포함 변형의
@@ -1967,13 +2141,218 @@ def render_variant(issues, stage_map, hidden, isolated, has_graph, has_edges,
     if has_graph:                      # 노드 0 이면 mmdc 를 아예 타지 않는다
         # Issue740 — 관계도 노드에 안정 id `issue-<N>`, 임계 경로엔 data-issue 만(id 중복 방지)
         svg_graph = anchor_svg_nodes(fix(render_svg(
-            build_graph_mmd(issues, stage_map, hidden, resolver, isolated, fbot),
+            build_graph_mmd(issues, stage_map, hidden, resolver, isolated, fbot, tmarks),
             wd, "graph" + tag)), id_prefix=pfx)
         svg_crit = (anchor_svg_nodes(fix(render_svg(build_critical_mmd(issues), wd,
                                                     "critical" + tag)), with_id=False)
                     if has_edges else "")
     return build_variant(issues, svg_graph, svg_crit, hidden, isolated, has_graph,
                          resolver, cycles, has_edges, fbot, held_mode=held_mode)
+
+
+# ── --diff: 이슈맵 이벤트 (prj3#Issue1322_1) ──────────────────────────────
+# `issue-tx move` 는 «옮기는 순간» 의 ✅·🚫 만 안다. 손으로 지운 이슈·선행 삭제·단계 끝은 직전 상태와 비교해야 보인다.
+#   직전 스냅샷(원장 kv ns `topic:issuemap` / key=<prj번호>)과 현재 Issue.md 를 대조해 전이를 토픽 이벤트로 낸다.
+#   · 첫 실행은 **기준선만** 저장한다(기준선 없는 비교는 전부 «신규» 라 폭주한다)
+#   · archive 이동(`_doc_work/issue_OLD.md`·`_doc_work/Issue_OLD.md` — CrossResolver.ARCHIVES 와 같은 두 파일명)은 removed 가 아니다
+#   · 이슈 상태는 바꾸지 않는다 — 이벤트만(연쇄 원칙)
+#   · 발행이 하나라도 실패하면 스냅샷을 올리지 않는다(다음 실행이 다시 시도 — `--once` 가 이미 간 것은 건너뛴다)
+#   설계 _doc_arch/aoa-mq/06-event-lifecycle.md «이슈맵 이벤트»
+DIFF_NS = "topic:issuemap"
+DIFF_TTL = 10 * 365 * 86400
+DONE_SEC, CANCEL_SEC = "✅ 완료", "🚫 취소"
+DIFF_MASS_FLOOR = 5                 # 이 건수 이하의 삭제는 대량으로 보지 않는다
+
+
+def _archive_ids(root: Path) -> set:
+    out, seen = set(), set()
+    for rel in CrossResolver.ARCHIVES:
+        a = root / rel
+        if not a.exists():
+            continue
+        try:
+            st = a.stat()
+            key = (st.st_dev, st.st_ino)
+        except OSError:
+            continue
+        if key in seen:
+            continue
+        seen.add(key)
+        out |= set(parse_issue_md(a, lenient=True, quiet=True, archive=True))
+    return out
+
+
+def _is_done(e: dict) -> bool:
+    """완료 — `✅ 완료` 섹션이거나 제목 끝 ✅(`dn`). 파서(parse_issue_md)의 done 판정과 같다. 옛 스냅샷은 `dn` 이 없다."""
+    return e["s"] == DONE_SEC or bool(e.get("dn"))
+
+
+def _is_closed(e: dict) -> bool:
+    return _is_done(e) or e["s"] == CANCEL_SEC
+
+
+def _stages_done(cur: dict, archived: set, stage_map: dict) -> set:
+    """미완이 0 이 된 단계 키 — 부모 이슈(서브 전부 종결 · 키 `Issue10`) · 단계 맵 그룹(키 `stage:<이름>`)."""
+    def done(i):
+        return (i in cur and _is_done(cur[i])) or (i not in cur and i in archived)
+    out = set()
+    every = set(cur) | archived
+    for pid in cur:
+        if "_" in pid:
+            continue
+        subs = [i for i in every if i.startswith(pid + "_") and i[len(pid) + 1:].isdigit()]
+        if subs and all(done(i) for i in subs):
+            out.add(pid)
+    for name, ids in (stage_map or {}).items():
+        if isinstance(ids, list) and ids and all(done(i) for i in ids):
+            out.add(f"stage:{name}")
+    return out
+
+
+def diff_snapshot(issues: dict, archived: set, stage_map: dict) -> dict:
+    cur = {iid: {"s": i["section"], "d": list(i["depends"]), "dn": bool(i["done"]),
+                 "x": [f"{r}#{d}" for r, d in i["ext"] if PRJ_REF_RE.match(r)]} for iid, i in issues.items()}
+    return {"v": 1, "at": int(time.time()), "issues": cur,
+            "stages_done": sorted(_stages_done(cur, archived, stage_map))}
+
+
+def diff_events(old: dict, new: dict, archived: set, prj: str, cross_gone=None) -> list:
+    """old/new 스냅샷 → [{topic, key, issue, message}] (순서: closed·cancelled·removed → predecessor-gone → stage.done).
+
+    cross_gone — 다른 prj 에서 취소·삭제된 이슈 키 집합(`prjN#IssueM`, prj3#Issue1333). 후행이 `depends: prjN#IssueM` 으로 건 것만
+    `prj<후행>#<iid><-prjN#IssueM` 키로 predecessor-gone 을 낸다(이름 표기 `___pm#` 는 레지스트리 해석을 안 하므로 대상 아님)."""
+    oi, ni = old.get("issues", {}), new["issues"]
+    ev = []
+
+    def add(topic, key, issue, msg):
+        ev.append({"topic": topic, "key": key, "issue": issue, "message": msg})
+    gone = set()
+    for iid in sorted(oi):
+        o, n = oi[iid], ni.get(iid)
+        if n is None:
+            if iid in archived or _is_closed(o):
+                continue                      # archive 이동 · 이미 종결/취소로 알린 이슈 — removed 아님
+            add("issue.removed", f"prj{prj}#{iid}", iid, f"prj{prj}#{iid} 가 Issue.md·archive 어디에도 없음(삭제)")
+            gone.add(iid)
+        elif n["s"] == CANCEL_SEC and o["s"] != CANCEL_SEC:
+            add("issue.cancelled", f"prj{prj}#{iid}", iid, f"prj{prj}#{iid} 취소(🚫)")
+            gone.add(iid)
+        elif _is_done(n) and not _is_done(o):
+            add("issue.closed", f"prj{prj}#{iid}", iid, f"prj{prj}#{iid} 종결(✅)")
+    for iid in sorted(ni):
+        n = ni[iid]
+        if _is_closed(n):
+            continue
+        for d in n["d"]:
+            if d in gone:
+                add("issue.predecessor-gone", f"prj{prj}#{iid}<-{d}", iid,
+                    f"prj{prj}#{iid} 의 선행 {d} 가 취소·삭제됨 — depends 재검토(상태는 바꾸지 않음)")
+        for x in n.get("x", []):
+            if x in (cross_gone or ()) and not x.startswith(f"prj{prj}#"):
+                add("issue.predecessor-gone", f"prj{prj}#{iid}<-{x}", iid,
+                    f"prj{prj}#{iid} 의 선행 {x} (다른 prj) 가 취소·삭제됨 — depends 재검토(상태는 바꾸지 않음)")
+    for sk in sorted(set(new.get("stages_done", [])) - set(old.get("stages_done", []))):
+        add("stage.done", f"prj{prj}#{sk}", sk, f"prj{prj}#{sk} 단계 미완 0 — 전부 종결")
+    return ev
+
+
+CROSS_GONE_LOOKBACK = 3 * 86400    # 다른 prj 의 취소·삭제 발행 기록을 이 기간만큼 돌아본다(후행 발행이 실패해도 다음 sweep 이 재시도)
+
+
+def _ledger_gone(lg) -> set:
+    """원장 `topic:event` 의 최근 `issue.removed`·`issue.cancelled` → {`prjN#IssueM`}. 읽기만 한다(prj3#Issue1333).
+
+    선행 prj 의 `--diff`·`issue-tx move` 가 낸 발행 기록이 원천이라 후행 prj 가 먼저 돌았어도(번호 순) 다음 패스가 본다."""
+    out = set()
+    since = int(time.time()) - CROSS_GONE_LOOKBACK
+    rows = lg.con.execute("SELECT value FROM kv WHERE ns='topic:event' AND updated_at >= ? AND (expires_at IS NULL OR expires_at > ?)",
+                          (since, int(time.time()))).fetchall()
+    for (val,) in rows:
+        try:
+            v = json.loads(val)
+        except ValueError:
+            continue
+        if isinstance(v, dict) and v.get("topic") in ("issue.removed", "issue.cancelled") and isinstance(v.get("key"), str):
+            out.add(v["key"])
+    return out
+
+
+def run_diff(args, root: Path, issue_md: Path) -> int:
+    eng, why = _topic_engine()
+    if eng is None:
+        sys.exit(f"❌ --diff: {why}")
+    prjs = eng.projects()
+    prj = eng.prj_of_cwd(prjs)
+    if prj is None:
+        sys.exit("❌ --diff: cwd 가 등록 prj 가 아니다")
+    if args.publish and args.baseline_md:
+        sys.exit("❌ --diff: --baseline-md 는 후보 산출 전용(--publish 와 함께 못 쓴다)")
+    cur_issues = parse_issue_md(issue_md, quiet=True)
+    archived = _archive_ids(root)
+    new = diff_snapshot(cur_issues, archived, load_stage_map(root))
+    lg = None
+    baseline_note = False
+    if args.baseline_md:
+        base_issues = parse_issue_md(Path(args.baseline_md), quiet=True)
+        old = diff_snapshot(base_issues, archived, load_stage_map(root))
+    else:
+        lg = eng.Ledger()
+        if not lg.ok:
+            sys.exit(f"❌ --diff: 원장 없음 — 스냅샷을 읽을 수 없다 ({lg.error})")
+        row = lg.con.execute("SELECT value FROM kv WHERE ns=? AND key=?", (DIFF_NS, prj)).fetchone()
+        old = json.loads(row[0]) if row else None
+    if not cur_issues:
+        # 파싱 0건 — 비교하면 전 이슈가 «삭제» 로 읽혀 mq 결정이 대량으로 닫힌다. 아래 셋으로 비교 없이 가른다(Issue1322_7 F1)
+        #   · 이전 스냅샷에 이슈가 있었다 → 쓰는 도중 읽었거나 깨진 파일 — 스냅샷을 건드리지 않고 실패(rc 1)
+        #   · 이전 스냅샷이 없거나 비었는데 `## Issue` 헤더가 있다 → 섹션 형식 이탈(ex) `##` 섹션)이라 파서가 한 건도 못 읽는다.
+        #     비교할 기준이 없으니 건너뛴다(rc 3 — 그 repo 장부를 고쳐야 한다, 여기서 고칠 수 없다)
+        #   · 헤더도 없다 → 정상 빈 장부. 아래로 내려가 빈 기준선을 저장한다
+        if old and old.get("issues"):
+            sys.exit("❌ --diff: 이슈 파싱 결과 0건 — 이전 스냅샷에는 이슈가 있었다. 비교하지 않는다(스냅샷 유지)")
+        try:
+            heads = len(re.findall(r"^#{2,3}\s+Issue[\w_]+\s*[:.]", issue_md.read_text(), re.M))
+        except OSError:
+            heads = 0
+        if heads:
+            print(f"❌ --diff: 장부 형식 이상 — `## Issue` 헤더 {heads}개가 있는데 파싱 0건(섹션 헤더가 `# 🚧 진행중` 형식이 아닌 듯). "
+                  "기준선을 저장하지 않는다", file=sys.stderr)
+            return 3
+    # 이슈가 하나도 없던 스냅샷(빈 기준선)은 기준선이 아니다 — 첫 이슈들을 전부 «신규 전이» 로 읽어 stage.done 이 폭주한다
+    if old is not None and not old.get("issues"):
+        old = None
+    out = {"prj": prj, "dry_run": not args.publish, "baseline": old is None, "events": [], "published": 0, "failed": 0}
+    if old is None:
+        if args.publish:
+            lg.put(DIFF_NS, prj, new, DIFF_TTL, "issue-map-diff")
+        else:
+            baseline_note = True
+    else:
+        out["events"] = diff_events(old, new, archived, prj, _ledger_gone(lg) if lg is not None else None)
+        n_removed = sum(1 for e in out["events"] if e["topic"] == "issue.removed")
+        live_old = sum(1 for v in old.get("issues", {}).values() if not _is_closed(v))
+        if n_removed > DIFF_MASS_FLOOR and n_removed * 2 > live_old:
+            # 대량 삭제(미완 이슈의 절반 초과) — 파일 교체·병합 사고일 가능성이 크다. 사람이 확인하기 전엔 닫지 않는다
+            sys.exit(f"❌ --diff: issue.removed {n_removed}건이 미완 {live_old}건의 절반을 넘는다 — 대량 삭제 의심, 발행·스냅샷 갱신을 거부한다"
+                     "(의도한 정리면 스냅샷 kv topic:issuemap 를 지우고 기준선부터 다시)")
+        if args.publish:
+            fails = []
+            for e in out["events"]:
+                cmd = [sys.executable, str(Path(eng.__file__)), "publish", e["topic"], "--prj", prj, "--issue", e["issue"],
+                       "--key", e["key"], "--once", "--source", "issue-map-diff", "--message", e["message"]]
+                r = subprocess.run(cmd, cwd=root, capture_output=True, text=True, timeout=120)
+                if r.returncode == 0:
+                    out["published"] += 1
+                else:
+                    out["failed"] += 1
+                    fails.append(f"{e['topic']} {e['key']} rc={r.returncode} {(r.stderr or r.stdout).strip()[-160:]}")
+            if fails:
+                print("\n".join(f"⚠️ issue-map --diff: 발행 실패 {f}" for f in fails), file=sys.stderr)
+            else:
+                lg.put(DIFF_NS, prj, new, DIFF_TTL, "issue-map-diff")
+    if baseline_note:
+        out["note"] = "기준선 없음 — dry-run 이라 저장하지 않았다(--publish 로 첫 실행하면 기준선만 저장)"
+    print(json.dumps(out, ensure_ascii=False, indent=2))
+    return 1 if out["failed"] else 0
 
 
 def main():
@@ -1989,14 +2368,28 @@ def main():
                     help="타 프로젝트 선행을 조회하지 않음 (오프라인·속도 우선)")
     ap.add_argument("--deadlock", action="store_true",
                     help="교착(순환 대기) 진단만 출력 (파일 미생성)")
+    ap.add_argument("--unlock", metavar="ISSUE", default=None,
+                    help="ISSUE 가 완료되면 startable 로 전이하는 후행의 이벤트(successor-startable)를 JSON 으로 출력 (Issue1236)")
     ap.add_argument("--fbot", action="store_true",
                     help="핀봇 배분 원장을 읽기 전용 조인해 담당 봇 배지 표시 (옵트인, Issue740)")
+    ap.add_argument("--topics", action="store_true",
+                    help="--json 에 토픽 구독 표식(topic_mark·topics)을 포함 (옵트인, Issue1299)")
+    ap.add_argument("--no-topics", action="store_true",
+                    help="HTML 에 토픽 구독 표식(on-unlock 후행의 자동 배분 여부)을 넣지 않음 (Issue1299)")
+    ap.add_argument("--diff", action="store_true",
+                    help="직전 스냅샷(원장 kv)과 대조해 이슈맵 이벤트(removed·cancelled·closed·predecessor-gone·stage.done) 후보를 JSON 으로 출력 (prj3#Issue1322_1)")
+    ap.add_argument("--publish", action="store_true",
+                    help="--diff 후보를 토픽으로 발행하고 스냅샷을 올린다(첫 실행은 기준선만). 없으면 dry-run")
+    ap.add_argument("--baseline-md", default=None, metavar="PATH",
+                    help="--diff dry-run 의 기준선을 원장 대신 이 Issue.md 로 한다(실데이터 확인용, 발행·저장 없음)")
     args = ap.parse_args()
 
     root = Path.cwd()
     issue_md = root / args.issue
     if not issue_md.exists():
         sys.exit(f"❌ {issue_md} 없음 — nPTiR 루트에서 실행할 것")
+    if args.diff:
+        sys.exit(run_diff(args, root, issue_md))
 
     dep_warn: list = []
     issues = parse_issue_md(issue_md, warn=dep_warn)
@@ -2023,7 +2416,16 @@ def main():
                   file=sys.stderr)
 
     if args.as_json:                        # Issue436_3 — 기계 출력, htm 경로 완전 미진입
-        emit_json(issues, resolver, root, fbot)
+        emit_json(issues, resolver, root, fbot, topic_marks(issues, root) if args.topics else None)
+        print_dep_warnings(dep_warn)
+        return
+
+    if args.unlock:                         # Issue1236 — 후행 착수 이벤트 정의. 판정은 blocking_of 재사용, htm 미진입
+        try:
+            events = successor_events(issues, resolver, args.unlock)
+        except ValueError as e:
+            sys.exit(f"❌ --unlock {e}")
+        print(json.dumps({"closed": args.unlock, "events": events}, ensure_ascii=False))
         print_dep_warnings(dep_warn)
         return
 
@@ -2080,11 +2482,13 @@ def main():
     #   남은 노드가 없으면 GRAPH 블록은 «생략» 안내라 `<svg` 가 없고, hub 🗺️ 아이콘은
     #   `_issue_map_has_graph` 가 그 기준으로 이미 숨긴다.
     out = root / args.out
+    # Issue1299 — 토픽 구독 표식. 엔진 판정(복제 금지) · 못 읽으면 범례에 사유 1줄
+    tmarks, tinfo = ({}, None) if args.no_topics else topic_marks(issues, root)
 
     with tempfile.TemporaryDirectory() as td:
         wd = Path(td)
         base = render_variant(issues, stage_map, hidden, isolated, has_graph, has_edges,
-                              resolver, cycles, fbot, wd)
+                              resolver, cycles, fbot, wd, tmarks=tmarks)
         held = None
         if issues_held is not None:        # Issue974 — 보류 이슈가 있을 때만 두 번째 렌더
             split_excluded(issues_held, HELD_TOGGLE_EXCLUDED)   # 아카이브 선행은 사본 전에 보충됨
@@ -2097,9 +2501,9 @@ def main():
             held = render_variant(issues_held, stage_map, h_hidden, h_isolated,
                                   bool(set(issues_held) - h_hidden), bool(h_linked),
                                   resolver, resolver.deadlocks(issues_held), h_fbot, wd,
-                                  held_mode=True)
+                                  held_mode=True, tmarks=tmarks)
 
-    html_text = build_html(base, held, extract_notes(out), root, fbot)
+    html_text = build_html(base, held, extract_notes(out), root, fbot, tinfo)
     out.write_text(html_text)
     shown = len(issues) - len(graph_hidden)
     n_ext = sum(len(i["ext"]) for i in issues.values())

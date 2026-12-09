@@ -50,7 +50,7 @@ def main():
     check("인박스 없으면 빈 배열(키는 유지)", d0.get("inbox") == [])
 
     print("\n[화면 — 배지가 목록으로 이어진다]")
-    src = open(server.__file__, encoding="utf-8").read()
+    src = "".join(open(_p, encoding="utf-8").read() for _p in [server.__file__] + sorted(__import__("glob").glob(os.path.join(os.path.dirname(server.__file__), "hub_page_*.py"))))
     # Issue571 — 배지 HTML 은 summaryHtml 의 go(key,…) 한 곳에서 나온다. data-go 버튼이 실제로 나오는지는
     #   test_fbot_chip_panel_issue571.py 가 서빙 JS 를 node 로 실행해 판정한다(여기는 배선만)
     check("미종결 배지 클릭 대상(data-go=unsettled)", 'go("unsettled"' in src and 'data-go="${k}"' in src)

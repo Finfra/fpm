@@ -266,6 +266,45 @@ def set_meta(con: sqlite3.Connection, key: str, value: str) -> None:
     )
 
 
+def _fbot_db_candidates():
+    """fbot-db.py 후보 경로 — 앞이 우선(prj3#Issue1200). 배치마다 위치가 다르다.
+
+    ① env `FBOT_DB_PY`  ② `<here>/../../hooks/lib/` (prj3 `~/.claude` 배치)
+    ③ `<here>/../../plugins/fpm-core/hooks/lib/` (fpm 저장소·소비자 배치 — mcp/ 가 저장소 루트)
+    """
+    here = os.path.dirname(os.path.abspath(__file__))
+    cands = []
+    env = os.environ.get("FBOT_DB_PY")
+    if env:
+        cands.append(os.path.normpath(env))
+    cands.append(os.path.normpath(os.path.join(here, "..", "..", "hooks", "lib", "fbot-db.py")))
+    cands.append(os.path.normpath(os.path.join(here, "..", "..", "plugins", "fpm-core", "hooks", "lib", "fbot-db.py")))
+    return cands
+
+
+def _fbot_db():
+    """접속 단일 지점 — `fbot-db.py`(후보 순서 탐색). 한 번만 적재한다.
+
+    prj3#Issue1200 — 종전엔 `<here>/../../hooks/lib/` 고정이라 소비자 배치에서 FileNotFoundError 로 MCP 가 죽었다.
+    전부 없으면 시도한 후보를 모두 담아 올린다(침묵 금지).
+    """
+    import importlib.util
+    import sys
+    if "fbot_db" not in sys.modules:
+        cands = _fbot_db_candidates()
+        p = next((c for c in cands if os.path.isfile(c)), None)
+        if p is None:
+            raise FileNotFoundError(
+                "fbot-db.py 를 찾지 못함 — 시도한 후보: %s "
+                "(env FBOT_DB_PY 로 경로 지정 가능 · prj3#Issue1200)" % ", ".join(cands)
+            )
+        sp = importlib.util.spec_from_file_location("fbot_db", p)
+        m = importlib.util.module_from_spec(sp)
+        sys.modules["fbot_db"] = m
+        sp.loader.exec_module(m)
+    return sys.modules["fbot_db"]
+
+
 def connect(path: str, create: bool = False) -> sqlite3.Connection:
     """WAL + busy_timeout 을 건 커넥션. 다중 프로세스 동시 접근이 전제다(설계 §실행 토폴로지).
 
@@ -286,12 +325,9 @@ def connect(path: str, create: bool = False) -> sqlite3.Connection:
         )
     if create:
         os.makedirs(os.path.dirname(path), exist_ok=True)
-    con = sqlite3.connect(path, timeout=5.0)
-    con.row_factory = sqlite3.Row
-    con.execute("PRAGMA journal_mode=WAL")
-    con.execute("PRAGMA busy_timeout=5000")
-    con.execute("PRAGMA foreign_keys=ON")
-    return con
+    # prj3#Issue1188 — 접속 설정(WAL·busy_timeout·foreign_keys·checkpoint_fullfsync)은 hooks/lib/fbot-db.py 한 곳이다.
+    #   종전엔 store·fbot-state·fbot-lead 가 같은 줄을 복제해 한쪽만 갱신돼 갈라졌다(Issue1175).
+    return _fbot_db().connect(path, autocommit=False)
 
 
 def check_fts5(con: sqlite3.Connection) -> None:

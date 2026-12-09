@@ -36,16 +36,23 @@ set -u
 # prj3#Issue749 — pm-do 가 띄운 `claude -p` 몸체에는 AskUserQuestion 도구가 **없다**(M0 실측: 도구 213개 중 부재).
 #   block 하면 없는 도구 재호출을 지시하게 되고, 몸체가 «도구 없음» 으로 이어 말해 2차 Stop 에서 질문을 덮는다.
 #   그 몸체의 질문은 fbot-idle.sh → fbot-inbox.py defer 가 의뢰 세션으로 중계한다(같은 판정 함수).
-[ "${FPM_SESSION_ORIGIN:-}" = "pm-do" ] && { cat >/dev/null; exit 0; }
+# prj3#Issue1372_4 — 판정은 lib/delegated-body.sh. handoff 몸체도 사람에게 닿는 길이 질문 중계라 같은 예외다(stdin 의 session_id 는 아래 파싱 뒤에 못 쓰므로 env·표식 마커로만 본다)
+_HSD0="${BASH_SOURCE[0]:-$0}"; case "$_HSD0" in */*) _HSD0="${_HSD0%/*}" ;; *) _HSD0="." ;; esac
+. "$_HSD0/lib/delegated-body.sh" 2>/dev/null && fpm_delegated_kind "${CLAUDE_CODE_SESSION_ID:-}" && { cat >/dev/null; exit 0; }
 
-. "$HOME/.claude/hooks/hub-scope.sh"
+# prj3#Issue1192 — 형제 hook 은 자기 위치 기준으로 부른다. 플러그인 전용 설치(prj3 체크아웃 없음·Windows)에는
+#   `$HOME/.claude/hooks` 가 없다. 개발 머신(prj3)에서는 같은 값이 나온다. fork 0(hot path 비용 불변).
+_HOOKS_SELF="${BASH_SOURCE[0]:-$0}"; case "$_HOOKS_SELF" in */*) _HOOKS_SELF="${_HOOKS_SELF%/*}" ;; *) _HOOKS_SELF="$PWD" ;; esac
+. "$_HOOKS_SELF/hub-scope.sh"
 # Issue370: stdin 파싱을 단일 지점으로 — 종전엔 **같은 JSON 을 python3 로 3번** 파싱했다
 #   (transcript_path·cwd·stop_hook_active 각 1회). no-op 경로에서도 전부 물어서
 #   인터프리터 콜드 스타트를 3배로 냈다. jq 1회면 같은 값을 한 번에 얻는다(F2-1 과 같은 교훈).
 # shellcheck source=/dev/null
-. "$HOME/.claude/hooks/hook-input.sh"
+. "$_HOOKS_SELF/hook-input.sh"
 
-input=$(< /dev/stdin)   # prj3#Issue921 — cat fork 제거(부하 시 CPU 경합 몫)
+_HSD="${BASH_SOURCE[0]:-$0}"; case "$_HSD" in */*) _HSD="${_HSD%/*}" ;; *) _HSD="." ;; esac
+. "$_HSD/lib/hook-stdin.sh" 2>/dev/null || hook_read_stdin() { printf -v "$1" '%s' "$(cat)"; }   # prj3#Issue1250 — Windows 의 /dev/stdin 열기 실패 대비
+hook_read_stdin input
 hook_input_parse "$input"
 transcript_path="${HOOK_TRANSCRIPT:-}"
 cwd="${HOOK_CWD:-}"

@@ -6,7 +6,7 @@
 #   갱신 주체는 jm4 다 — 대상 머신이 스스로 pull 하지 않는다(_doc_arch/fpm-consumer-install.md).
 #
 # 사용: bash scripts/fpm-consumer-propagate.sh --tag v0.8.3 [--host jma] [--host fg1] [--host jpc1:win] [--dry-run]
-#   --host 생략 시 기본 3대. `:win` = 원격 셸이 cmd 라 Git Bash 를 명시 호출한다
+#   --host 생략 시 tdd/machines.yml(소비자·active) × tdd/remote.local.sh 조인(scripts/fpm-consumer-hosts.sh). `:win` = 원격 셸이 cmd 라 Git Bash 를 명시 호출한다
 #   --dry-run   ssh 를 부르지 않고 머신별로 무엇을 할지만 출력한다
 #   증거: _doc_work/_release/v<ver>/evidence/propagate-<host>.log
 # exit: 0 전 머신 healthz 200 · 1 하나라도 실패 · 2 인자 오류
@@ -14,15 +14,20 @@ set -uo pipefail
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]:-$0}")" && pwd)"
 REPO="$(cd "$HERE/.." && pwd)"
 PAYLOAD="$HERE/fpm-consumer-propagate-payload.sh"
-WIN_BASH='"C:\Program Files\Git\bin\bash.exe"'
+# shellcheck source=fpm-remote-log.sh
+. "$HERE/fpm-remote-log.sh"   # 원격 로그 판정 단일 지점 (Issue663_2)
+# shellcheck source=fpm-consumer-hosts.sh
+. "$HERE/fpm-consumer-hosts.sh"   # 기본 소비자 목록 = tdd/machines.yml × tdd/remote.local.sh (Issue663_4)
+WIN_BASH="$(consumer_win_bash)"   # Git Bash 풀경로 단일 지점 — fpm-consumer-hosts.sh (Issue663_8)
 
 TAG=""; PORT=9876; DRY=0; OUT=""; HOSTS=()
+need_val() { [ "$2" -ge 2 ] || { echo "❌ $1 에 값이 필요하다" >&2; exit 2; }; }   # 값 없는 옵션이 shift 2 실패로 무한 루프 도는 것 차단
 while [ $# -gt 0 ]; do
     case "$1" in
-        --tag) TAG="${2:-}"; shift 2 ;;
-        --host) HOSTS+=("${2:-}"); shift 2 ;;
-        --port) PORT="${2:-}"; shift 2 ;;
-        --out) OUT="${2:-}"; shift 2 ;;
+        --tag) need_val "$1" $#; TAG="${2:-}"; shift 2 ;;
+        --host) need_val "$1" $#; HOSTS+=("${2:-}"); shift 2 ;;
+        --port) need_val "$1" $#; PORT="${2:-}"; shift 2 ;;
+        --out) need_val "$1" $#; OUT="${2:-}"; shift 2 ;;
         --dry-run) DRY=1; shift ;;
         -h|--help) sed -n '2,13p' "$0"; exit 0 ;;
         *) echo "❌ 알 수 없는 인자: $1" >&2; exit 2 ;;
@@ -31,7 +36,7 @@ done
 [ -n "$TAG" ] || { echo "❌ --tag 필수 (ex) --tag v0.8.3)" >&2; exit 2; }
 [ -f "$PAYLOAD" ] || { echo "❌ 페이로드 없음: $PAYLOAD" >&2; exit 2; }
 VER="${TAG#v}"
-[ ${#HOSTS[@]} -gt 0 ] || HOSTS=(jma fg1 jpc1:win)
+if [ ${#HOSTS[@]} -eq 0 ]; then _hl="$(consumer_hosts)" || { echo "❌ 소비자 호스트 해석 실패 — 위 사유 확인 또는 --host 로 지정" >&2; exit 2; }; while IFS= read -r _h; do [ -n "$_h" ] && HOSTS+=("$_h"); done <<< "$_hl"; fi
 
 hub_step() {   # 머신 종류별 재기동 방식 — 페이로드의 분기와 같다
     case "$1" in
@@ -55,12 +60,13 @@ EV="$OUT/evidence"; mkdir -p "$EV"
 run_host() {
     local spec="$1" h="${1%%:*}" log="$EV/propagate-${1%%:*}.log" rc
     if [ "$spec" != "$h" ] && [ "${spec#*:}" = "win" ]; then
-        ssh "$h" "$WIN_BASH -l -s -- $PORT" < "$PAYLOAD" 2>&1 | grep -v -E "post-quantum|store now|upgraded|fpm.sh: No such" > "$log"
+        ssh "$h" "$WIN_BASH -l -s -- $PORT" < "$PAYLOAD" 2>&1 | remote_log_filter > "$log"
         rc=${PIPESTATUS[0]}
     else
-        ssh -x "$h" "export PATH=\$HOME/.local/bin:/opt/homebrew/bin:\$PATH; bash -s -- $PORT" < "$PAYLOAD" 2>&1 | grep -v -E "post-quantum|store now|upgraded" > "$log"
+        ssh -x "$h" "export PATH=\$HOME/.local/bin:/opt/homebrew/bin:\$PATH; bash -s -- $PORT" < "$PAYLOAD" 2>&1 | remote_log_filter > "$log"
         rc=${PIPESTATUS[0]}
     fi
+    remote_log_annotate "$log"   # Issue663_2 — 원격 환경 결함을 숨기지 않고 FPMR 줄로
     echo "FPMR ssh_rc=$rc" >> "$log"
     echo "$rc" > "$log.rc"
 }

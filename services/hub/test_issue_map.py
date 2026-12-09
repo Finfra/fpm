@@ -15,6 +15,7 @@ from urllib.parse import urlparse, quote
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import server  # noqa: E402
+import project_maps  # noqa: E402  # Issue699 U2: _issue_map_builder 는 project_maps 소유 — 빌더 패치는 거기로
 
 PASS = 0
 FAIL = 0
@@ -274,9 +275,9 @@ try:
         "<tr id=\"issue-2\"></tr></body></html>')\n" % server.ISSUE_MAP_NAME)
     _BOOT_BAD = os.path.join(TMP, "fake_builder_boot_fail.py")
     open(_BOOT_BAD, "w").write("import sys\nsys.stderr.write('boom818\\n')\nsys.exit(3)\n")
-    _real_builder0 = server._issue_map_builder
+    _real_builder0 = project_maps._issue_map_builder
     try:
-        server._issue_map_builder = lambda: _BOOT_OK
+        project_maps._issue_map_builder = lambda: _BOOT_OK
         r = _get(PRJ_B)
         check("Issue818: 맵 부재 + Issue.md 존재 → 그 자리에서 생성해 200 HTML",
               r._status == 200 and b"bootstrapped" in r.raw and b'id="issue-2"' in r.raw)
@@ -290,7 +291,7 @@ try:
         open(os.path.join(PRJ_B2, "Issue.md"), "w").write(ISSUE_MD_DEPS)
         with server.projects_lock:
             server.projects["testB2"] = {"cwd": PRJ_B2, "name": "prjB2"}
-        server._issue_map_builder = lambda: _BOOT_BAD
+        project_maps._issue_map_builder = lambda: _BOOT_BAD
         r = _get(PRJ_B2)
         check("Issue818: 생성 실패 → JSON 404 가 아니라 HTML 로 사유(rc·stderr) 노출",
               not r.json_responses and r._status == 500
@@ -300,7 +301,7 @@ try:
               b"/issue-map/rebuild" in r.raw and os.path.realpath(PRJ_B2).encode() in r.raw)
         check("Issue818: 실패 시 맵 파일 미생성", not os.path.exists(os.path.join(PRJ_B2, server.ISSUE_MAP_NAME)))
 
-        server._issue_map_builder = lambda: None
+        project_maps._issue_map_builder = lambda: None
         r = _get(PRJ_B2)
         check("Issue818: 생성기 부재 → HTML 500 + 사유",
               r._status == 500 and "생성기".encode() in r.raw)
@@ -309,7 +310,7 @@ try:
         check("Issue818: Issue.md 도 없으면 그때만 JSON 404 유지",
               r.json_responses and r.json_responses[0][0] == 404)
     finally:
-        server._issue_map_builder = _real_builder0
+        project_maps._issue_map_builder = _real_builder0
         _bm = os.path.join(PRJ_B, server.ISSUE_MAP_NAME)
         if os.path.exists(_bm):
             os.remove(_bm)
@@ -401,9 +402,9 @@ try:
         % server.ISSUE_MAP_NAME)
     _FAKE_BAD = os.path.join(TMP, "fake_builder_fail.py")
     open(_FAKE_BAD, "w").write("import sys\nsys.stderr.write('boom\\n')\nsys.exit(3)\n")
-    _real_builder = server._issue_map_builder
+    _real_builder = project_maps._issue_map_builder
     try:
-        server._issue_map_builder = lambda: _FAKE_OK
+        project_maps._issue_map_builder = lambda: _FAKE_OK
         before = open(MAP_A).read()
         h = _post({"cwd": PRJ_A})
         st, body = h.json_responses[0]
@@ -419,17 +420,17 @@ try:
         check("Issue503: cache_drop 이 루트 at-or-under 키를 전부 버린다",
               not server._issue_map_cache)
 
-        server._issue_map_builder = lambda: _FAKE_BAD
+        project_maps._issue_map_builder = lambda: _FAKE_BAD
         st, body = _post({"cwd": PRJ_A}).json_responses[0]
         check("Issue503: 생성기 실패 → 500 + 사유 노출 (조용히 200 삼키지 않음)",
               st == 500 and "rc=3" in (body.get("error") or "") and "boom" in (body.get("error") or ""))
 
-        server._issue_map_builder = lambda: None
+        project_maps._issue_map_builder = lambda: None
         st, body = _post({"cwd": PRJ_A}).json_responses[0]
         check("Issue503: 생성기 부재 → 500 (버튼이 '눌렀는데 그대로' 가 되지 않게)",
               st == 500 and "생성기" in (body.get("error") or ""))
     finally:
-        server._issue_map_builder = _real_builder
+        project_maps._issue_map_builder = _real_builder
         open(MAP_A, "w").write(_map_html(True))
 finally:
     with server.projects_lock:
@@ -469,6 +470,27 @@ _BIM_PATHS = [
     _find_bundled_bim(),
 ]
 
+# Issue769: 소비자(prj3 가 없는 머신 — ~/.claude/skills/issue-map 부재)에서도 생성기를 찾는다.
+#   두 배치 모두 — ① 저작 repo 루트(HUB_REPO_ROOT=repo, 생성기=<root>/plugins/fpm-core/skills/…) ② 플러그인 설치 루트
+#   (HUB_REPO_ROOT=플러그인 루트, 생성기=<root>/skills/…). ②에서 ① 의 경로만 보면 «생성기 없음» 으로 이슈맵·배지가 영구 실패한다.
+#   HUB_REPO_ROOT 는 import 시점 상수라 자식 프로세스에서 값을 바꿔 import 하고, HOME 은 빈 폴더로 돌려 글로벌 후보를 지운다.
+import subprocess  # noqa: E402
+
+_HUB_DIR = os.path.dirname(os.path.abspath(__file__))
+_PLUGIN_ROOT = os.path.dirname(os.path.dirname(_HUB_DIR))            # plugins/fpm-core
+_REPO_ROOT_OF_PLUGIN = os.path.dirname(os.path.dirname(_PLUGIN_ROOT))  # 저작 repo 루트
+_PROBE = ("import sys; sys.path.insert(0, %r); import hub_core; hub_core.HUB_REPO_ROOT = sys.argv[1]; "
+          "import project_maps; print(project_maps._issue_map_builder() or 'NONE')" % _HUB_DIR)
+for _label, _root in (("저작 repo 루트 배치", _REPO_ROOT_OF_PLUGIN), ("플러그인 설치 루트 배치", _PLUGIN_ROOT)):
+    _home = tempfile.mkdtemp(prefix="im-home-")
+    try:
+        _r = subprocess.run([sys.executable, "-c", _PROBE, _root], capture_output=True, text=True,
+                            env={**os.environ, "HOME": _home}, timeout=60)
+        _got = _r.stdout.strip().splitlines()[-1] if _r.stdout.strip() else ""
+        check(f"Issue769: 글로벌 SCAR 없이도 번들 생성기를 찾는다 — {_label}", _got not in ("", "NONE") and os.path.isfile(_got))
+    finally:
+        shutil.rmtree(_home, ignore_errors=True)
+
 # (입력, 기대 반환, 경고종류) — 경고종류 None 이면 규약 준수라 경고가 없어야 한다.
 #   실측 8케이스 (Issue343 상세, 2026.08.01)
 _DEP_CASES = [
@@ -489,6 +511,11 @@ _DEP_CASES = [
 for _bim in _BIM_PATHS:
     _label = "원본" if ".claude" in _bim else "배포본"
     if not os.path.exists(_bim):
+        if _label == "원본" and not os.path.isdir(os.path.dirname(_bim)):
+            # Issue769: 원본(~/.claude/skills/issue-map)은 prj3 소유 — prj3 가 없는 소비자 머신엔 스킬 폴더째 없다.
+            #   «폴더는 있는데 파일만 없다» 는 여전히 FAIL(저작 머신의 깨진 배치를 가리지 않는다)
+            print(f"  skip [{_label}] 생성기 — prj3 스킬 폴더 없음(소비자 머신): {os.path.dirname(_bim)}")
+            continue
         check(f"[{_label}] 생성기 존재", False)
         continue
     _spec = importlib.util.spec_from_file_location(f"bim_{_label}", _bim)

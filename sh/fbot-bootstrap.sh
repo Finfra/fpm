@@ -185,5 +185,66 @@ else
     info "decision-authority.yml 생성: $DECISION_DST (mq [컨펌] 등급 게이트용)"
 fi
 
+# ── 5. 총괄 개체 seed — 머신 매핑 기반 멱등 등재 (Issue755) ──
+# 재설치하면 원장이 빈 스키마로 다시 생겨 총괄핀봇이 0명이 된다(2026-11-14 jma·fg1 실측). 총괄 조회
+# (fbot-chief-report resolve_bot_id)는 0건 fail-loud 라 보고·결정 경로가 전부 멈춘다.
+# 개체명은 머신마다 다르게 둔다(prj3 fbot-arch §명명된 개체). 그 대응에 호스트명이 들어가므로 공개 미러로
+# 나가는 이 저장소에는 둘 수 없다(tdd/machines.yml 선례) → **사용자 로컬 매핑 파일**을 읽는다.
+# 기본 위치는 ~/.claude 밖 — ~/.claude 를 지우고 재설치해도 남는 자리여야 의미가 있다.
+#   형식: `<host> <bot_id> <호칭>` 한 줄씩 · `#` 주석 · host 는 FBOT_MACHINE 또는 hostname 첫 마디(fbot-outbox this_machine 과 같은 판정)
+# 판정: 상비 총괄(role=chief·parent NULL) 0명 + 매핑 있음 → 등재 · 같은 id 있음 → no-op ·
+#       다른 id 있음 → 경고만(갈림 — 어느 쪽이 맞는지 코드가 못 정한다) · 매핑 없음 → 경고(설치 rc 0 유지)
+MACHINES_FILE="${FBOT_MACHINES_FILE:-$HOME/.config/fpm/fbot-machines.txt}"
+STATE_PY="$REPO_DIR/plugins/fpm-core/hooks/fbot-state.py"
+seed_plan="$("${PY[@]}" - "$AOA_DIR/registry.db" "$MACHINES_FILE" <<'PYEOF'
+import os, socket, sqlite3, sys
+db, mapf = sys.argv[1], sys.argv[2]
+host = (os.environ.get("FBOT_MACHINE") or socket.gethostname().split(".")[0]).strip()
+want = None
+if os.path.isfile(mapf):
+    for line in open(mapf, encoding="utf-8"):
+        parts = line.split("#", 1)[0].split()
+        if len(parts) >= 3 and parts[0].lower() == host.lower():
+            want = (parts[1], " ".join(parts[2:]))
+            break
+con = sqlite3.connect(f"file:{db}?mode=ro", uri=True)
+have = [r[0] for r in con.execute(
+    "SELECT bot_id FROM bot WHERE role='chief' AND parent_bot_id IS NULL ORDER BY bot_id")]
+if want is None:
+    print("\t".join(["nomap", host, ",".join(have)]))
+elif not want[0].startswith("fbot-chief-"):
+    print("\t".join(["badid", host, want[0]]))
+elif want[0] in have:
+    print("\t".join(["same", host, want[0]]))
+elif have:
+    print("\t".join(["diverge", host, want[0], ",".join(have)]))
+else:
+    print("\t".join(["register", host, want[0], want[1]]))
+PYEOF
+)" || seed_plan="error"
+IFS=$'\t' read -r seed_act seed_host seed_a seed_b <<<"$seed_plan"
+case "$seed_act" in
+    register)
+        if [[ ! -f "$STATE_PY" ]]; then
+            warn "총괄 미등재 — fbot-state.py 부재: $STATE_PY"
+        elif AOA_MEMORY_DIR="$AOA_DIR" "${PY[@]}" "$STATE_PY" register --bot-id "$seed_a" --role chief \
+                --title "${seed_b}(총괄핀봇)" --state checkout >/dev/null; then
+            info "총괄 등재: $seed_a (${seed_b}) — 머신 $seed_host · 매핑 $MACHINES_FILE"
+        else
+            warn "총괄 등재 실패: $seed_a — 위 오류 참조"
+        fi ;;
+    same)    info "총괄 이미 등재됨: $seed_a — 변경 없음" ;;
+    diverge) warn "총괄 갈림 — 매핑($MACHINES_FILE)은 $seed_a, 원장은 $seed_b. 원장을 바꾸지 않는다 — 어느 쪽이 맞는지 사람이 정한다" ;;
+    badid)   warn "총괄 미등재 — 매핑의 $seed_host 행 id '$seed_a' 가 fbot-chief- 로 시작하지 않는다 ($MACHINES_FILE)" ;;
+    nomap)
+        if [[ -n "$seed_a" ]]; then
+            info "총괄 등재돼 있음: $seed_a (매핑 $MACHINES_FILE 에 $seed_host 행 없음 — 변경 없음)"
+        else
+            warn "총괄 미등재 — 매핑 $MACHINES_FILE 에 '$seed_host <bot_id> <호칭>' 행이 없다. 추가한 뒤 bootstrap 을 다시 돌릴 것"
+            warn "   (총괄이 0명이면 보고·결정 경로가 fail-loud 로 멈춘다 — ex) '$seed_host fbot-chief-<이름> <호칭>')"
+        fi ;;
+    *)       warn "총괄 seed 판정 실패 — 원장·매핑을 확인할 것 ($AOA_DIR/registry.db · $MACHINES_FILE)" ;;
+esac
+
 printf '\n✅ fbot 데이터 루트 준비 완료: %s\n' "$AOA_DIR"
 printf '   확인: AOA_MEMORY_DIR=%s %s <plugin>/hooks/fbot-state.py list\n' "$AOA_DIR" "${PY[*]}"

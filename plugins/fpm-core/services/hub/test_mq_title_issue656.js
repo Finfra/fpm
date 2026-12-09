@@ -6,7 +6,12 @@
 //   실행: node plugins/fpm-core/services/hub/test_mq_title_issue656.js [url]  (hub 기동 필요)
 'use strict';
 const vm = require('vm');
-const URL_ = process.argv[2] || 'http://127.0.0.1:9876/mq';
+// FPM_HUB_BASE — 재생목록 러너가 띄운 격리 hub(prj1#Issue662)
+const URL_ = process.argv[2] || (process.env.FPM_HUB_BASE ? process.env.FPM_HUB_BASE.replace(/\/$/, '') + '/mq' : '');
+if (!URL_) {   // 운영 hub(9876) 기본값을 두지 않는다 — 격리 강제(prj1#Issue663_9)
+  console.error('FPM_HUB_BASE 미설정 — 격리 hub 가 필요하다(운영 hub 무접촉). bash tdd/run-playlist.sh --only <id> 또는 URL 인자');
+  process.exit(2);
+}
 
 function fetchPage(url){
   const http = require('http');

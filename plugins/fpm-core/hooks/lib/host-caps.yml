@@ -1,0 +1,69 @@
+# host-caps.yml — 호스트 능력표 (코드 계약, 사용자 설정 아님) — prj3#Issue1372_2
+#
+# ⚠️ 글로벌 SCAR 변경 가드 (Issue46): 모든 프로젝트 공유. 즉흥 수정 금지(cwd ≠ ~/.claude 면 Issue.md 등록 후 처리).
+#   설계 SSOT(정본): ~/_git/___pm/_doc_arch/host-contract.md «호스트 능력표». 호스트가 더해지거나 빠질 때
+#   설계 문서의 표와 이 파일을 같은 변경으로 고친다. 사용자가 고치는 파일은 data/editor.yml 이며 이 파일과 따로 둔다.
+# 🔒 집행: passive — hub 서버·hook·테스트가 읽는 데이터(읽기: hooks/lib/host-caps.sh · host-caps.py)
+#
+# 형식 — 평면 `키: 값` (data/editor.yml 과 같은 관례, yq 무의존). `#` 뒤는 주석. 키 = `<호스트>.<칸>`
+# 값 셋 — native(호스트 자체 수단을 쓴다) · fallback(대체 경로 — 아래 «대체 경로») · none(fpm 이 그 칸을 쓰지 않는다)
+# 칸 네 면 — 열기(open_*) · 수송(transport_*) · 표장(mark) · 신호(signal)
+# 대체 경로 — 프로젝트·파일: 기본 에디터 / 문서 주소: 바깥 브라우저 / 세션: Zed 는 앱 전면화·터미널은 대화 기록 뷰어
+#            / 수송: fpm-do(Windows 도 tmux 러너가 기준)
+# 읽기 함수는 파일·칸 부재·무효 값이면 «지금 동작» 기본값(열기·수송 띄우기=fallback · 감독·신호=none · 표장=native)으로 폴백하고 사유를 남긴다
+
+hosts: vscode,zed,orca,terminal,windows       # windows = Windows pty 열 — Windows 실기 확인 전이다 (검증 필요)
+cells: open_project,open_file,open_doc,open_session,transport_launch,transport_supervise,mark,signal
+
+# ── 열기 ──
+vscode.open_project: native
+zed.open_project: native
+orca.open_project: native
+terminal.open_project: fallback
+windows.open_project: fallback
+
+vscode.open_file: native
+zed.open_file: native
+orca.open_file: native
+terminal.open_file: fallback
+windows.open_file: fallback
+
+vscode.open_doc: native
+zed.open_doc: fallback
+orca.open_doc: native
+terminal.open_doc: fallback
+windows.open_doc: fallback
+
+vscode.open_session: native
+zed.open_session: fallback
+orca.open_session: native
+terminal.open_session: fallback
+windows.open_session: fallback
+
+# ── 수송 — 띄우기·읽기 / 감독·깨우기 ──
+vscode.transport_launch: fallback
+zed.transport_launch: fallback
+orca.transport_launch: native
+terminal.transport_launch: fallback
+windows.transport_launch: fallback
+
+# Orca 는 수단이 있으나 쓰지 않기로 한 none(설계 «핀봇과 Orca 오케스트레이션의 경계» 2단계 후보)
+vscode.transport_supervise: none
+zed.transport_supervise: none
+orca.transport_supervise: none
+terminal.transport_supervise: none
+windows.transport_supervise: none
+
+# ── 표장 — 색·이모지·순서. Orca 는 공개 통로가 없어 비공식 호출에 기댄다 ──
+vscode.mark: native
+zed.mark: native
+orca.mark: native
+terminal.mark: native
+windows.mark: none
+
+# ── 신호 — 어느 호스트도 세션 상태를 알려 주지 않는다(Claude Code hook 이 대신한다) ──
+vscode.signal: none
+zed.signal: none
+orca.signal: none
+terminal.signal: none
+windows.signal: none

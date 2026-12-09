@@ -63,6 +63,7 @@ FPM_SCAR_COMMANDS=(
     fpm-pm-query
     fpm-pm-update
     fpm-show
+    issue-closer-g
 )
 FPM_SCAR_SKILLS=(
     fbot-icon
@@ -92,7 +93,7 @@ FPM_FLATFILE_FILES=(
     rules/issue-g.md
     rules/language-rules.md
     rules/naming-rules.md
-    rules/opus-4-8-execution-rules.md
+    rules/execution-rules.md
     _doc_arch/rules-ondemand/change-detect-rules.md
     _doc_arch/rules-ondemand/md-rules.md
     _doc_arch/rules-ondemand/nptir-rules.md

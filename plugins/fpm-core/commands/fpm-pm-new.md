@@ -74,26 +74,26 @@ normalize_path() {
 
 ## 1. 전체 프로젝트 공통 생성
 
-| #    | 항목                    | 소스/동작                                                                 |
-| :--- | :---------------------- | :------------------------------------------------------------------------ |
-| 1-1  | `git init`              | `.git` 미존재 시만 실행 (폴더 없으면 생성). 기존 repo이면 스킵             |
-| 1-2  | `.gitignore`            | 템플릿: `___pm/data/template/gitignore`. 이미 존재 시 diff 후 누락분 추가 |
-| 1-3  | `CLAUDE.md`             | 미존재 시만 생성 (기존 커스텀 보존). 템플릿: 프로젝트명·타입 반영          |
-| 1-4  | `Issue.md`              | 미존재 시만 생성 (기존 커스텀 보존). 템플릿: `___pm/data/template/Issue.md` |
-| 1-4a | `Request.md`            | 업무 접수대장 — 미존재 시만 생성. 템플릿: `___pm/data/template/Request.md`(`{{프로젝트명}}`·`{{날짜}}` 치환). **git 미추적**: 1-2 `.gitignore` 템플릿의 `/Request.md`·`/_doc_work/request_OLD.md` 로 무시 — 커밋하지 않는다(prj3#Issue1096 · [request-rules](~/.claude/_doc_arch/rules-ondemand/request-rules.md)) |
-| 1-5  | `noteForHuman.md`       | 템플릿: `___pm/data/template/noteForHuman.md`                             |
-| 1-6  | `PROMPTS.md`            | 템플릿: `___pm/data/template/PROMPTS.md`. date 치환                       |
-| 1-7  | `Harness.md`            | 템플릿: `___pm/data/template/Harness.md` + 타입별 global layer 자동 채움  |
-| 1-8  | `.vscode/settings.json` | 기존 파일 있으면 기존 peacock 색 존중 (양방향 동기화). 없으면 신규 색 지정. `/peacock-sync` dry-run 검증 권장 |
-| 1-9  | `.claude/`              | `settings.json` 기본 구조 생성 (미존재 시)                                |
-| 1-10 | `_doc_work/`            | 서브폴더 포함 생성: `tasks/`, `report/`, `plan/`, `history/`, `z_done/` (미존재 시). **`htm/` 은 fpm 설치 or `~/_git/___pm` 존재 시에만 추가** (hub 렌더 산출물 저장·자동등록 폴더 — 부재 시 hub `/htm-doc` 403. `[ -d ~/_git/___pm ] \|\| command -v fpm >/dev/null` 가드) |
-| 1-11 | `_doc_arch/`            | 서브폴더 포함 생성: `z_old/` (미존재 시)                                  |
-| 1-12 | `projects/{번호}` 등록  | **정규화 후** `___pm/projects/{번호}` 파일에 경로 기록 (`$HOME` → `~` 치환 필수. 0-2 참조). 기존 pm에 이미 등록된 번호 중복 금지 |
-| 1-13 | `Projects.md` 업데이트  | 테이블 행 + setting Script echo 라인 추가                                 |
-| 1-13a | Project Map 트리 노드 | 위임 문구·청사진의 «트리 위치»(`{노드} 아래`) 그 자리 한 곳에만 1줄 — `sh/fpm-map-place.py --id … --text … --under …`. 지정 없으면 기반 prj 유무를 묻고, 없으면 goal_parent 그룹 아래. 트리 위치 ≠ goal_parent (pm 스킬 «Project Map 트리 배치», prj1#Issue626) |
-| 1-14 | initial commit          | 신규 git repo 인 경우만 수행 (기존 repo이면 스킵, 커밋 이력 유지)          |
-| 1-15 | `___pm/Harness.md` 등록 | 생성된 스킬·커맨드를 `___pm/Harness.md`의 해당 레이어에 기록              |
-| 1-16 | `pm-history.md` 기록    | `_doc_work/pm-history.md`에 실행 이력 append                              |
+| #     | 항목                    | 소스/동작                                                                                                                                                                                                                                                                                                                                                                                                                                                                           |
+| :---- | :---------------------- | :---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 1-1   | `git init`              | `.git` 미존재 시만 실행 (폴더 없으면 생성). 기존 repo이면 스킵                                                                                                                                                                                                                                                                                                                                                                                                                      |
+| 1-2   | `.gitignore`            | 템플릿: `___pm/data/template/gitignore`. 이미 존재 시 diff 후 누락분 추가                                                                                                                                                                                                                                                                                                                                                                                                           |
+| 1-3   | `CLAUDE.md`             | 미존재 시만 생성 (기존 커스텀 보존). 템플릿: 프로젝트명·타입 반영                                                                                                                                                                                                                                                                                                                                                                                                                   |
+| 1-4   | `Issue.md`              | 미존재 시만 생성 (기존 커스텀 보존). 템플릿: `___pm/data/template/Issue.md`                                                                                                                                                                                                                                                                                                                                                                                                         |
+| 1-4a  | `Request.md`            | 업무 접수대장 — **기본 생성하지 않는다**. «활용 창구로 쓸 prj» 라고 사용자가 허락할 때만 생성(근거 prj3#Issue1261 · [request-rules](~/.claude/_doc_arch/rules-ondemand/request-rules.md)). 생성 시 템플릿: `___pm/data/template/Request.md`(`{{프로젝트명}}`·`{{날짜}}` 치환). **git 미추적**: 1-2 `.gitignore` 템플릿의 `/Request.md`·`/_doc_work/request_OLD.md` 로 무시 — 커밋하지 않는다(prj3#Issue1096 · [request-rules](~/.claude/_doc_arch/rules-ondemand/request-rules.md)) |
+| 1-5   | `noteForHuman.md`       | 템플릿: `___pm/data/template/noteForHuman.md`                                                                                                                                                                                                                                                                                                                                                                                                                                       |
+| 1-6   | (폐지)                  | PROMPTS.md 는 만들지 않는다 — 자주 쓰는 프롬프트는 noteForHuman.md 의 «자주쓰는 프롬프트 모음» 절 (2026-10-27)                                                                                                                                                                                                                                                                                                                                                                      |
+| 1-7   | (폐지)                  | Harness.md 는 만들지 않는다 — 로컬 SCAR 목록은 noteForHuman.md 절로 (prj3#Issue1208, 2026-10-27 사용자 지시)                                                                                                                                                                                                                                                                                                                                                                        |
+| 1-8   | `.vscode/settings.json` | 기존 파일 있으면 기존 peacock 색 존중 (양방향 동기화). 없으면 신규 색 지정. `/peacock-sync` dry-run 검증 권장                                                                                                                                                                                                                                                                                                                                                                       |
+| 1-9   | `.claude/`              | `settings.json` 기본 구조 생성 (미존재 시)                                                                                                                                                                                                                                                                                                                                                                                                                                          |
+| 1-10  | `_doc_work/`            | 서브폴더 포함 생성: `tasks/`, `report/`, `plan/`, `history/`, `z_done/` (미존재 시). **`htm/` 은 fpm 설치 or `~/_git/___pm` 존재 시에만 추가** (hub 렌더 산출물 저장·자동등록 폴더 — 부재 시 hub `/htm-doc` 403. `[ -d ~/_git/___pm ] \|\| command -v fpm >/dev/null` 가드)                                                                                                                                                                                                         |
+| 1-11  | `_doc_arch/`            | 서브폴더 포함 생성: `z_old/` (미존재 시)                                                                                                                                                                                                                                                                                                                                                                                                                                            |
+| 1-12  | `projects/{번호}` 등록  | **정규화 후** `___pm/projects/{번호}` 파일에 경로 기록 (`$HOME` → `~` 치환 필수. 0-2 참조). 기존 pm에 이미 등록된 번호 중복 금지                                                                                                                                                                                                                                                                                                                                                    |
+| 1-13  | `Projects.md` 업데이트  | 테이블 행 + setting Script echo 라인 추가                                                                                                                                                                                                                                                                                                                                                                                                                                           |
+| 1-13a | Project Map 트리 노드   | 위임 문구·청사진의 «트리 위치»(`{노드} 아래`) 그 자리 한 곳에만 1줄 — `sh/fpm-map-place.py --id … --text … --under …`. 지정 없으면 기반 prj 유무를 묻고, 없으면 goal_parent 그룹 아래. 트리 위치 ≠ goal_parent (pm 스킬 «Project Map 트리 배치», prj1#Issue626)                                                                                                                                                                                                                     |
+| 1-14  | initial commit          | 신규 git repo 인 경우만 수행 (기존 repo이면 스킵, 커밋 이력 유지)                                                                                                                                                                                                                                                                                                                                                                                                                   |
+| 1-15  | (폐지)                  | 신규 프로젝트의 로컬 SCAR 를 `___pm/Harness.md` 에 등록하지 않는다 — 그 파일은 글로벌 카탈로그 정본 (prj3#Issue1208)                                                                                                                                                                                                                                                                                                                                                                |
+| 1-16  | `pm-history.md` 기록    | `_doc_work/pm-history.md`에 실행 이력 append                                                                                                                                                                                                                                                                                                                                                                                                                                        |
 
 ## 2. 웹 프로젝트 추가 (타입=web)
 
@@ -121,13 +121,6 @@ normalize_path() {
 | 3-8 | `logs/`                      | 빈 폴더 생성                                                                                        |
 | 3-9 | `_doc_work/_release/`        | 빈 폴더 생성                                                                                        |
 | 3-10| `_doc_arch/define/`          | 빈 폴더 생성                                                                                        |
-
-## Harness.md global layer 자동 채움
-
-pm 스킬의 SKILL.md 참조:
-1. 동일 타입 기존 프로젝트에서 SCAR 수집
-2. 수집 불가 시 폴백 기본값 사용
-3. Skills/Commands/Agents/Rules 섹션별 채움
 
 ## vscode.json 컬러·이모지 선택
 
@@ -177,7 +170,7 @@ Usage:
 
 # Opus 4.8 실행 제약
 
-공통 제약은 [`~/.claude/rules/opus-4-8-execution-rules.md`](../rules/opus-4-8-execution-rules.md) 참조.
+공통 제약은 [`~/.claude/rules/execution-rules.md`](../rules/execution-rules.md) 참조.
 
 요지:
 * 단계별 종료 조건을 명시, 무한 루프 금지

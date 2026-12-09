@@ -36,7 +36,8 @@ C1="$(git -C "$R" rev-parse HEAD)"
 echo "second" > "$R/second.txt"
 git -C "$R" add second.txt
 git -C "$R" -c user.name=t -c user.email=t@t commit -q -m second
-TOP="$(git -C "$R" rev-parse --show-toplevel)"
+# git 은 네이티브 Windows 에서 C:/… 를, 실행기(bash pwd)는 /tmp/… 를 돌려준다 — 같은 디렉토리를 bash 표기로 맞춘다(Issue770)
+TOP="$(cd "$(git -C "$R" rev-parse --show-toplevel)" && pwd)"
 
 # 공유 작업트리를 타 세션처럼 더럽힌다 — 미커밋 수정 1 + 미추적 1
 echo "WIP by other session" >> "$R/Issue.md"

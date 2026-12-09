@@ -1,0 +1,9 @@
+-- 원장(registry.db) 접속자가 공통으로 거는 PRAGMA — 단일 지점 (prj3#Issue1188)
+-- 파이썬 접속은 hooks/lib/fbot-db.py `connect`, 셸 sqlite3 CLI 는 `sqlite3 -init <이 파일>` 로 같은 줄을 읽는다.
+-- 규칙: 한 줄에 문 하나 · 결과 행을 내지 않는 PRAGMA 만(CLI 출력을 오염시키지 않는다).
+--       journal_mode·busy_timeout 은 값이 접속자마다 달라 fbot-db.py 가 건다.
+PRAGMA foreign_keys=ON;
+-- prj3#Issue1175 — 체크포인트(WAL → 본 파일 이관)의 fsync 를 F_FULLFSYNC 로. macOS fsync() 는 드라이브 캐시까지 내리지 않아
+--   2026-10-26 00:32 로그아웃 종료 때 «본 파일 마지막 페이지 유실» 로 원장이 끊겼다(헤더 12951쪽·파일 12950쪽).
+--   셸 sqlite3 CLI 가 마지막 접속으로 닫히며 체크포인트하는 경우도 같은 값을 건다.
+PRAGMA checkpoint_fullfsync=ON;

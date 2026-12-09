@@ -17,6 +17,10 @@
 # exit: 0 PASS · 1 FAIL · 3 검증 불가(claude CLI 없음 — partial)
 set -uo pipefail
 REPO_DIR="$(cd "$(dirname "${BASH_SOURCE[0]:-$0}")/.." && pwd)"
+# 인터프리터는 해석 단일 지점(sh/fbot-python.sh)이 고른다 — 맨 python3 는 Windows 스토어 스텁·3.10 호스트에서 깨진다 (Issue663_13)
+# shellcheck source=../sh/fbot-python.sh
+. "$(cd "$(dirname "${BASH_SOURCE[0]:-$0}")/.." && pwd)/sh/fbot-python.sh"
+fbot_resolve_python || { echo "❌ python 해석 실패: ${FBOT_PY_WARN:-후보 없음} — FBOT_PYTHON 지정" >&2; exit 2; }
 while [ $# -gt 0 ]; do
     case "$1" in
         --repo) REPO_DIR="$(cd "${2:-.}" && pwd)"; shift 2 ;;
@@ -28,7 +32,7 @@ command -v claude >/dev/null 2>&1 || { echo "skip: claude CLI 없음 — 설치 
 MKT_JSON="$REPO_DIR/.claude-plugin/marketplace.json"
 [ -f "$MKT_JSON" ] || { echo "FAIL: 마켓 매니페스트 없음: $MKT_JSON"; exit 1; }
 
-read -r MKT_NAME PLUGIN PSRC < <(python3 - "$MKT_JSON" <<'PYEOF'
+read -r MKT_NAME PLUGIN PSRC < <("${FBOT_PY_ARGV[@]}" - "$MKT_JSON" <<'PYEOF'
 import json, sys
 m = json.load(open(sys.argv[1], encoding="utf-8"))
 p = next((x for x in m.get("plugins", []) if x.get("name") == "fpm-core"), (m.get("plugins") or [{}])[0])
@@ -56,7 +60,7 @@ else bad "install: $(printf '%s' "$out" | tail -1)"; echo "결과: FAIL $fails";
 
 # 3·4. 설치 버전 · hook 스크립트 실행 가능성 — 설치본(installPath) 기준
 list_json="$(C plugin list --json 2>/dev/null)"
-chk="$(LIST_JSON="$list_json" python3 - "$PLUGIN@$MKT_NAME" "$WANT" "$BUNDLE/.claude-plugin/plugin.json" <<'PYEOF'
+chk="$(LIST_JSON="$list_json" "${FBOT_PY_ARGV[@]}" - "$PLUGIN@$MKT_NAME" "$WANT" "$BUNDLE/.claude-plugin/plugin.json" <<'PYEOF'
 import json, os, sys
 pid, want, pj = sys.argv[1:4]
 items = json.loads(os.environ.get("LIST_JSON") or "[]")

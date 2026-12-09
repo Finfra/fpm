@@ -19,7 +19,9 @@
 # 서버측 content_type=live liveness 게이트·카드 렌더는 prj1 ___pm#Issue98 소관.
 # 본 훅의 POST 는 서버가 live 를 아직 무시해도 무해 (sid entry 등록만 수행).
 
-input=$(< /dev/stdin)   # prj3#Issue921 — cat fork 제거(부하 시 CPU 경합 몫)
+_HSD="${BASH_SOURCE[0]:-$0}"; case "$_HSD" in */*) _HSD="${_HSD%/*}" ;; *) _HSD="." ;; esac
+. "$_HSD/lib/hook-stdin.sh" 2>/dev/null || hook_read_stdin() { printf -v "$1" '%s' "$(cat)"; }   # prj3#Issue1250 — Windows 의 /dev/stdin 열기 실패 대비
+hook_read_stdin input
 
 # Issue122: pid 추출 — stdin JSON 의 pid 필드(존재 시) 우선, 없으면 $PPID(훅 부모=claude).
 # pid 는 서버(Issue99) live 카드 dedup·liveness(사망 즉시 prune) 권위 신호 — content_type=live 필수.
@@ -34,9 +36,11 @@ IFS=$'\x1f' read -r SID CWD SRC PID_JSON TRANSCRIPT <<< "$(printf '%s' "$input" 
 # prj1#Issue341→prj3#Issue428: pid 산출(생존 확인 + 부모 체인 claude 승격)은
 #   lib/claude-pid.sh 단일 지점. topic.sh·model.sh 재등록 경로와 판정 공유.
 # shellcheck source=lib/claude-pid.sh
-# prj3#Issue545 — 번들(플러그인) 설치본은 ~/.claude/hooks/lib 가 없다. 자기 옆의 lib/ 로 폴백한다
-FPM_LIB_DIR="$HOME/.claude/hooks/lib"
-[ -d "$FPM_LIB_DIR" ] || FPM_LIB_DIR="$(cd "$(dirname "${BASH_SOURCE[0]:-$0}")" 2>/dev/null && pwd)/lib"
+# prj3#Issue545 — 번들(플러그인) 설치본은 ~/.claude/hooks/lib 가 없다.
+# prj3#Issue1205 — 우선순위는 자기 위치(`_HOOKS_SELF`)다. HOME 쪽을 먼저 보면 두 설치가 공존하는 머신에서 다른 버전의 lib 를 source 한다
+_HOOKS_SELF="${BASH_SOURCE[0]:-$0}"; case "$_HOOKS_SELF" in */*) _HOOKS_SELF="${_HOOKS_SELF%/*}" ;; *) _HOOKS_SELF="$PWD" ;; esac
+FPM_LIB_DIR="$_HOOKS_SELF/lib"
+[ -d "$FPM_LIB_DIR" ] || FPM_LIB_DIR="$HOME/.claude/hooks/lib"
 . "$FPM_LIB_DIR/claude-pid.sh"
 
 [ -z "$CWD" ] && exit 0   # Issue179: PWD fallback 제거 — hook 컨텍스트 PWD 는 frontmost 반영 위험(세션 오귀속), doc-register.sh:43 표준 정합
@@ -59,29 +63,17 @@ TMUX_WIN=$(tmux display-message -p '#{window_index}' 2>/dev/null)
 CWD_ENC=$(python3 -c "import urllib.parse,sys; print(urllib.parse.quote(sys.argv[1]))" "$CWD")
 REG_URL="http://127.0.0.1:${SERVER_PORT}/session/register?cwd=${CWD_ENC}"
 
-# Issue177: 세션 출처 신호 — Claude Code 가 세팅하는 CLAUDE_CODE_ENTRYPOINT
-#   (VSCode 확장=claude-vscode, 터미널 CLI=cli). 훅 subprocess env 로 전파됨.
-#   서버가 capabilities.entrypoint 로 hub 카드 출처 배지(🆚/⌨️)를 분기.
-ENTRY="${CLAUDE_CODE_ENTRYPOINT:-}"
-
-# Issue289(P3g): Zed 출처 판정 — Zed 는 ACP 브리지로 붙어 entrypoint 가 `sdk-ts` 로만 보이고
-#   ~/.claude/ide/*.lock 도 남기지 않는다. 결정적 신호는 부모 프로세스 체인뿐이므로
-#   **세션 등록 시 1회만** ps 로 조사하고, 결과를 caps.editor + 마커 파일에 캐시한다.
-#   서버(prj1#Issue327 e5f82bd)가 capabilities.editor=="zed" 를 origin=zed 로 소비해
-#   배지·클릭·포커스 게이트를 3값 분기한다. 매 렌더의 재조회는 fpm-hub-trigger 가 마커로 회피.
+# prj3#Issue1372_1: 호스트 판정은 판정기(lib/host-detect.sh) 한 곳이다 — 이 hook 은 환경 신호(CLAUDE_CODE_ENTRYPOINT ·
+#   ORCA_* · Zed 조상)를 직접 읽지 않는다. 등록(SessionStart)은 항상 새로 판정해 캐시를 덮어쓴다(resume 이 다른 호스트일 수 있다).
+#   종전 Issue177(entrypoint 출처 배지)·Issue289·313(Zed editor 신호·마커 캐시)은 판정기 안으로 옮겼고 caps 값은 그대로다:
+#   caps.entrypoint · caps.editor(zed 일 때만) 는 유지하고, 새 칸 caps.host(+근거·Orca 핸들·작업 폴더 식별자)를 더한다.
+#   Orca 확인이 최악 2초 걸릴 수 있다 — Orca 변수가 있고 tmux·VSCode·Zed 가 아닐 때뿐.
+. "$FPM_LIB_DIR/host-detect.sh" 2>/dev/null || true
+HOST="" HOST_REASON="" HOST_ENTRYPOINT="" HOST_ORCA_TERMINAL="" HOST_ORCA_WORKTREE="" HOST_ORCA_SESSION=""
+command -v host_detect >/dev/null 2>&1 && host_detect "$SID" "$PID" fresh
+ENTRY="$HOST_ENTRYPOINT"
 EDITOR_SIG=""
-if [ "$ENTRY" != "claude-vscode" ]; then
-  # shellcheck source=lib/zed-detect.sh
-  . "$FPM_LIB_DIR/zed-detect.sh" 2>/dev/null || true
-  if command -v zed_detect_by_proc >/dev/null 2>&1 && zed_detect_by_proc "$PID"; then
-    EDITOR_SIG="zed"
-    zed_mark "$SID"
-  elif command -v zed_is_marked >/dev/null 2>&1 && zed_is_marked "$SID"; then
-    # Issue313: ps 조상 체인 판정 실패 폴백 — resume·재등록으로 체인이 끊긴 경우
-    #   이전에 기록해 둔 마커로 복구한다(파일 존재 확인 1회, 무비용).
-    EDITOR_SIG="zed"
-  fi
-fi
+[ "$HOST" = "zed" ] && EDITOR_SIG="zed"
 
 # Issue342(S3): 기동자 신호 — 세션을 띄운 주체가 심는 env FPM_SESSION_ORIGIN.
 #   ⚠️ CLAUDE_CODE_ENTRYPOINT(위 ENTRY)와 축이 다르다 — 저쪽은 "어느 에디터",
@@ -92,6 +84,11 @@ case "${FPM_SESSION_ORIGIN:-}" in
   pm-do|board|manual|ide) LAUNCHED_BY="$FPM_SESSION_ORIGIN" ;;
   *)                      LAUNCHED_BY="" ;;
 esac
+# prj3#Issue1372_4 — env 기원이 없어도 이전에 handoff 표식을 받은 세션(resume·compact 로 SessionStart 가 다시 도는 경우)은 마커로 잇는다.
+#   fork 0 — 마커 디렉토리가 없으면 조회 1회로 끝난다
+if [ -z "$LAUNCHED_BY" ]; then
+  . "$FPM_LIB_DIR/delegated-body.sh" 2>/dev/null && fpm_delegated_kind "$SID" && LAUNCHED_BY="$FPM_DELEGATED_KIND"
+fi
 
 # Issue221(보너스): resume 세션 model 선탐색 — SessionStart(source=resume/compact) 시점엔
 #   transcript 에 이미 assistant .message.model 존재 → dot 을 첫 응답 前 즉시 표시.
@@ -114,7 +111,7 @@ fi
 
 BODY=$(python3 -c "
 import json, sys
-sid, src, win, pid, entry, model, editor, launched_by = sys.argv[1:9]
+sid, src, win, pid, entry, model, editor, launched_by, host, host_reason, orca_terminal, orca_worktree, orca_session = sys.argv[1:14]
 caps = {'tmux_window': win, 'source': src, 'kind': 'live'}
 if entry:
     caps['entrypoint'] = entry   # Issue177: 출처 배지용 (claude-vscode|cli|...)
@@ -124,13 +121,23 @@ if editor:
     caps['editor'] = editor      # Issue289: 서버 _origin_from_caps 가 origin=zed 로 소비
 if launched_by:
     caps['launched_by'] = launched_by   # Issue342 S3: 기동자(pm-do|board|manual|ide)
+if host:
+    caps['host'] = host                 # prj3#Issue1372_1: 호스트(vscode|zed|orca|terminal) — 판정기 결과
+    if host_reason:
+        caps['host_reason'] = host_reason
+    if orca_terminal:
+        caps['orca_terminal'] = orca_terminal   # Orca 면 터미널 핸들 — «그 세션으로 가기» 가 쓴다
+    if orca_worktree:
+        caps['orca_worktree'] = orca_worktree   # Orca 작업 폴더 식별자
+    if orca_session:
+        caps['orca_session_id'] = orca_session  # prj3#Issue1382: Orca 채팅 세션 id 후보(터미널 핸들 없는 채팅) — 어댑터가 agent show 로 검증
 body = {'sid': sid, 'content_type': 'live', 'capabilities': caps}
 try:
     body['pid'] = int(pid)   # Issue122: 서버 계약 pid(int) 필수
 except (ValueError, TypeError):
     pass
 print(json.dumps(body))
-" "$SID" "$SRC" "$TMUX_WIN" "$PID" "$ENTRY" "$MODEL" "$EDITOR_SIG" "$LAUNCHED_BY")
+" "$SID" "$SRC" "$TMUX_WIN" "$PID" "$ENTRY" "$MODEL" "$EDITOR_SIG" "$LAUNCHED_BY" "$HOST" "$HOST_REASON" "$HOST_ORCA_TERMINAL" "$HOST_ORCA_WORKTREE" "$HOST_ORCA_SESSION")
 
 curl -s --max-time 2 \
   -X POST "$REG_URL" \

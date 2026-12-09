@@ -72,6 +72,7 @@ dashboard agent 전체 능력. 1·2 = 순수 모니터링, 3~9 = 큐 모드. 검
    tmux has-session -t pm 2>/dev/null
    ```
    없으면 사용자에게 `tmux new-session -d -s pm -x 120 -y 40 -c /tmp` 안내 후 종료.
+   **단 tmux 가 없는 호스트(Windows 11 등)는 종료하지 않는다** — 아래 «tmux 없는 호스트» 절의 `ptyhost.sh` 경로로 간다(`command -v tmux` 가 없거나 `FPM_PTY_BACKEND` 가 `posix|conpty|pipe` 일 때). prj3#Issue1190.
 
 ## 1. OUT_DIR + 프로젝트 정보 결정
 
@@ -466,7 +467,7 @@ dashboard agent 는 tmux pane 에서 호출 main 세션과 분리 실행 → 완
 
 ### Q0. 사전 확인
 
-1. tmux `pm` 세션 존재 확인 (없으면 사용자 안내: `tmux new-session -d -s pm` 후 재시도)
+1. tmux `pm` 세션 존재 확인 (없으면 사용자 안내: `tmux new-session -d -s pm` 후 재시도). tmux 가 없는 호스트는 이 확인을 건너뛰고 «tmux 없는 호스트» 절로
 2. `<items>` 비어있으면 사용자에게 요청 후 종료
 
 ### Q1. queue.yaml 생성
@@ -495,6 +496,21 @@ supervisor·queue-runner 는 글로벌 템플릿. env 변수로 인스턴스 파
 2. pane 1 = supervisor — `fpm-board-supervisor.sh` 실행 (env 주입)
 3. pane 2 = queue-runner — `fpm-board-queue-runner.sh` 실행 (env 주입)
 4. worker pane 은 사전 생성 안 함 — supervisor 가 한 prj 항목이 처음 `ready` 될 때 lazy 생성 (`worker@prj<N>`)
+
+### Q3-pty. tmux 없는 호스트 (prj3#Issue1190)
+
+hub 내장 pty 관리자(`ptyhost.py`, prj1#Issue663_7)를 `~/.claude/hooks/lib/ptyhost.sh` 로 부른다 — **tmux 대신 같은 4가지**(띄우기·글자·화면·닫기). 백엔드는 `FPM_PTY_BACKEND`(auto: POSIX→posix, Windows→conpty — `pywinpty` 필요, 없으면 pipe 라 **대화형 거부**).
+
+```bash
+PTYH="$HOME/.claude/hooks/lib/ptyhost.sh"
+COMMON=(QUEUE_FILE="$QUEUE_FILE" TOPIC="$TOPIC" OUT_DIR="$OUT_DIR" SESSION=pm WINDOW="_${TOPIC}" BOARD_PANE_MODE=pty)
+"$PTYH" spawn --name "_${TOPIC}-sup" --cwd "$CWD" --interactive -- env "${COMMON[@]}" bash ~/.claude/agents/fpm-board-supervisor.sh
+"$PTYH" spawn --name "_${TOPIC}-qr"  --cwd "$CWD" --interactive -- env "${COMMON[@]}" DATA_FILE="$DATA_FILE" WIN_NAME="_${TOPIC}" bash ~/.claude/agents/fpm-board-queue-runner.sh
+```
+
+* supervisor 는 `BOARD_PANE_MODE=pty` 로 worker 를 **창**(`_${TOPIC}-w<prj>`)으로 띄운다(분할 pane 아님). 확인: `"$PTYH" capture --name "_${TOPIC}-sup" --lines 5` · 종료: `"$PTYH" kill --name <창>` (worker 창은 graceful_remove 가 닫는다)
+* `spawn` 이 rc≠0 이면 **추측 재시도 금지** — 메시지(pywinpty 설치 안내 등)를 사용자에게 그대로 보고하고 종료
+* 모니터링 모드(`## 5`)도 같다: `tmux new-window`+`send-keys` 대신 `"$PTYH" spawn --name "$WIN_NAME" --cwd "$CWD" --interactive -- bash "$SHIM_FILE"`
 
 ### Q4. 시작 확인
 

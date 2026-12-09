@@ -9,8 +9,8 @@
 #
 # 사용: bash tdd/run-release.sh [--version <출고 버전>] [--commit <후보>] [--manual <id>=<결과>[:근거]]...
 #                               [--only id,id] [--timeout 초] [--no-record]
-#   --version  출고할 버전 — 증거 폴더 키. 생략하면 deploy 기본(auto)과 같은 계산(scripts/fpm-sync.sh next-version):
-#              미출고 라인 버전이면 VERSION 그대로, 출고된 VERSION 이면 다음 patch (Issue601)
+#   --version  출고할 버전 — 증거 폴더 키. 생략하면 deploy 기본(auto)과 같은 계산(scripts/fpm-release-state.sh target):
+#              미출고·진행 중 라인이면 VERSION 그대로, 사람이 라인 종료 표식을 남겼을 때만 다음 patch (Issue601 · Issue663_4)
 #              ⚠️ deploy 를 minor·major·X.Y.Z 로 할 거면 같은 값을 준다 — R2 는 출고 버전 폴더에서 증거를 찾는다
 #   --commit   후보 커밋 (기본 HEAD — release/{X.Y} 브랜치 HEAD 에서 부르는 것이 R1 이다)
 #   --manual   수동 행 결과 ex) --manual "hub-ui-signoff=pass:_doc_work/z_done/report/b2_0.8.4.md"
@@ -18,6 +18,10 @@
 # exit: 0 result pass · 3 partial(건너뛴 행) · 1 fail·기록 실패 · 2 입력 오류
 set -uo pipefail
 REPO_DIR="$(cd "$(dirname "${BASH_SOURCE[0]:-$0}")/.." && pwd)"
+# 인터프리터는 해석 단일 지점(sh/fbot-python.sh)이 고른다 — 맨 python3 는 Windows 스토어 스텁·3.10 호스트에서 깨진다 (Issue663_13)
+# shellcheck source=../sh/fbot-python.sh
+. "$(cd "$(dirname "${BASH_SOURCE[0]:-$0}")/.." && pwd)/sh/fbot-python.sh"
+fbot_resolve_python || { echo "❌ python 해석 실패: ${FBOT_PY_WARN:-후보 없음} — FBOT_PYTHON 지정" >&2; exit 2; }
 ARGS=("$@")
 
 VER="" COMMIT="HEAD" NO_RECORD=0
@@ -37,13 +41,13 @@ done
 
 # ── 1. 격리 진입 ── 공유 작업트리에서 불리면 후보를 worktree 로 꺼내 **후보 자신의 드라이버**로 다시 돈다
 if [ -z "${FPM_RELEASE_CANDIDATE:-}" ]; then
-    exec bash "$REPO_DIR/sh/release-candidate-run.sh" "$COMMIT" -- bash tdd/run-release.sh "${ARGS[@]}"
+    exec bash "$REPO_DIR/sh/release-candidate-run.sh" "$COMMIT" -- bash tdd/run-release.sh ${ARGS[@]+"${ARGS[@]}"}   # bash 3.2(맥 기본): 빈 배열 + set -u = unbound (Issue783 B10, jma 실측)
 fi
 MAIN="${FPM_RELEASE_MAIN_REPO:-$REPO_DIR}"
 
 # ── 2. 출고 버전 ──
 if [ -z "$VER" ]; then
-    VER="$(FPM_SRC="$REPO_DIR" bash "$REPO_DIR/scripts/fpm-sync.sh" next-version 2>/dev/null)" || VER=""
+    VER="$(FPM_SRC="$REPO_DIR" bash "$REPO_DIR/scripts/fpm-release-state.sh" target 2>/dev/null)" || VER=""   # 판정 단일 지점 (Issue663_4)
     [ -n "$VER" ] || { echo "❌ 출고 버전을 정하지 못했다 — --version <X.Y.Z> 로 지정" >&2; exit 2; }
     echo "ℹ️ --version 생략 → deploy 기본(auto) 계산으로 v$VER (다른 버전으로 출고할 거면 --version 지정)"
 fi
@@ -79,8 +83,9 @@ export FPM_PLAYLIST_MEMO="$WORK/memo"   # 1행(개발 재생목록) 안의 relea
 #   «증거 없음» 으로 막아 R1 이 영원히 못 끝난다. recheck 는 이 변수가 1 이면 생략을 알리고 rc 0 이다
 export RELEASE_TEST_R1=1
 
+# --version: 실행 열 `best-effort <X.Y.Z>` 표지 행(ex) native-windows)은 출고 버전이 그 미만이면 rc 를 막지 않는다 (Issue779)
 echo "▶ R1 — tdd/release.md · 후보 ${FPM_RELEASE_CANDIDATE:0:10} · 출고 v$VER · 로그 $LOGDIR"
-python3 "$REPO_DIR/tdd/playlist-run.py" "$PL" --rows-out "$WORK/rows.tsv" --log-dir "$LOGDIR" ${PASSTHRU[@]+"${PASSTHRU[@]}"}
+"${FBOT_PY_ARGV[@]}" "$REPO_DIR/tdd/playlist-run.py" "$PL" --rows-out "$WORK/rows.tsv" --log-dir "$LOGDIR" --version "$VER" ${PASSTHRU[@]+"${PASSTHRU[@]}"}
 rc=$?
 [ "$rc" -eq 2 ] && { echo "❌ 재생목록 입력 오류 — 증거를 남기지 않는다" >&2; exit 2; }
 

@@ -54,7 +54,7 @@ Issue1, Issue2, Issue3, ...
 | 섹션        | 목적                      |
 | ----------- | ------------------------- |
 | 🤔 결정사항 | 아직 실행 대기 중인 결정  |
-| 🌱 이슈후보 | 잠정 이슈 (미정식 등록)   |
+| 🌱 이슈후보 | 사람 메모 (AI 추가 금지)  |
 | 🚧 진행중   | 현재 작업 중인 이슈       |
 | 📕 중요     | 우선순위 높음             |
 | 📙 일반     | 표준 우선순위             |
@@ -63,6 +63,9 @@ Issue1, Issue2, Issue3, ...
 | ⏸️ 보류     | 일시 중단                 |
 | 🚫 취소     | 폐기                      |
 | 📜 참고     | 아카이브/참고용           |
+
+* Jev 후보 (shadow, prj3#Issue863_16) — 등급(📕/📙/📗)이 미지정이고 갈릴 때 `python3 ~/.claude/hooks/lib/selection.py judge --kind issue.grade --text "<이슈 제목·목적>" --static <important|general|optional>`
+    - «Jev 후보: <label> (p)» 는 **표시만** 한다 — 등급은 사용자·기존 규칙이 정한다
 
 ## 이슈 등록 형식
 
@@ -261,7 +264,7 @@ macOS 앱 프로젝트의 `<project>/.claude/skills/issue.md` 상단:
 
 # Opus 4.8 실행 제약
 
-공통 제약은 [`~/.claude/rules/opus-4-8-execution-rules.md`](../../rules/opus-4-8-execution-rules.md) 참조 (종료 조건·재시도·루프 상한·리터럴 해석·사용자 승인 지점).
+공통 제약은 [`~/.claude/rules/execution-rules.md`](../../rules/execution-rules.md) 참조 (종료 조건·재시도·루프 상한·리터럴 해석·사용자 승인 지점).
 
 이 스킬 특화 제약:
 * 각 워크플로우 단계는 명시된 종료 조건 충족 시에만 다음 단계로 진행

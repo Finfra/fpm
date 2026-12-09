@@ -69,12 +69,14 @@ def main():
     check("비운 뒤 첫 요청은 동기 계산", len(calls) == 5)
 
     print("== fbot-org.py 모듈 재로드 ==")
-    src_path = os.path.expanduser("~/.claude/hooks/fbot-org.py")
+    # 해소기 원본 = 서버가 해석한 경로(Issue695 — 라이브 prj3 → 번들 순). `~/.claude/hooks` 하드 경로는 소비자 머신에 없다(Issue776 · fg1)
+    src_path = server._ORG_MOD_PATH
     with tempfile.TemporaryDirectory() as tmp:
         p = os.path.join(tmp, "fbot-org.py"); shutil.copy(src_path, p)
         # prj3#Issue1061 — fbot-org 가 옆 `lib/fbot-prj.py`(prj id 판정)를 적재한다. 복사본도 같은 모양으로
-        os.makedirs(os.path.join(tmp, "lib"))
-        shutil.copy(os.path.join(os.path.dirname(src_path), "lib", "fbot-prj.py"), os.path.join(tmp, "lib", "fbot-prj.py"))
+        #   prj3#Issue1188 이후 `lib/fbot-db.py` 도 적재한다 — 파일을 하나씩 고르면 lib 가 늘 때마다 깨지므로 lib 째 복사
+        shutil.copytree(os.path.join(os.path.dirname(src_path), "lib"), os.path.join(tmp, "lib"),
+                        ignore=shutil.ignore_patterns("__pycache__"))
         server._ORG_MOD_PATH = p; server._ORG_MOD = None
         m1 = server._org_mod(); m2 = server._org_mod()
         check("mtime 같으면 같은 모듈 객체", m1 is not None and m1 is m2)
