@@ -20,7 +20,7 @@ date: 2026-06-06
 
 > Finfra Community License 1.0 — 개인·250인 이하 조직은 상업적 사용 포함 무료, 250인 초과 조직은 허락 요청 시 무료. [LICENSE](LICENSE) · [상표 정책](TRADEMARK.md)
 
-> 🆕 **v0.8.3** — Windows 10/11 네이티브, 격리 배분 diff 리뷰, fbot-map v2: [새로운 기능](WHATS_NEW_ko.md)
+> 🆕 **v0.8.5** — Windows 10/11 실측 보증, Orca 연동, hub 할 일 수신함, Python 3.14 기준: [새로운 기능](WHATS_NEW_ko.md)
 
 ## 빠른 시작
 
@@ -64,7 +64,7 @@ https://github.com/user-attachments/assets/6b9be22c-3f56-4c9c-a920-a7c8635e10cb
 
 ## 요구 사항
 
-**지원 OS: macOS·Linux.** macOS 가 주 타깃이며, Linux 에서는 iTerm2 분할·Finder·클립보드 기능이 단일 `cd`/`ssh` 로 축소된다. Windows 는 일부 기능 제한이 있으나 동작한다 — Windows 포팅을 진행하려는 개발자는 연락([finfra.kr/nowage](https://finfra.kr/nowage))주시면 개발을 지원해 드린다(사용 지원이 아닌 개발·기여 지원).
+**지원 OS: macOS·Linux·Windows 10/11(Git Bash).** macOS 가 주 타깃이며, Linux 에서는 iTerm2 분할·Finder·클립보드 기능이 단일 `cd`/`ssh` 로 축소된다. Windows 는 사용 기능을 실제 기계에서 검증했다(v0.8.5) — 기여·출고 도구는 macOS·Linux 전용이다([INSTALL_ko.md](INSTALL_ko.md#windows-1011-git-bash) 참조). Windows 지원에 기여하려는 개발자는 연락([finfra.kr/nowage](https://finfra.kr/nowage))주시면 개발을 지원해 드린다(사용 지원이 아닌 개발·기여 지원).
 
 설정은 YAML 이 아닌 평문 텍스트(`projects/<번호>`)·마크다운(`Projects.md`/`Servers.md`) 기반이라 별도 설정 파서가 필요 없다. 다만 구동에는 아래 런타임 도구가 기능별로 필요하다.
 
@@ -74,8 +74,8 @@ https://github.com/user-attachments/assets/6b9be22c-3f56-4c9c-a920-a7c8635e10cb
 | **macOS**                       | 권장              | iTerm2 분할·Finder·클립보드 (Linux 는 단일 `cd`/`ssh` 만)     |
 | **Claude Code CLI** (`claude`)  | SCAR 사용 시 필수 | fpm-core 플러그인(Skills/Commands/Agents/Rules) 설치·실행     |
 | **Node.js** (npm)               | SCAR 사용 시 필수 | Claude Code CLI 설치·일부 MCP 서버(npx) 구동 기반             |
-| **Python 3**                    | hub·MCP 사용 시 필수 | hub 대시보드 서버(port 9876)·MCP 서버 (`services/hub/`·`mcp/`) |
-| **tmux**                        | dashboard·cdft 사용 시 필수 | tmux pm 세션 관리·dashboard 에이전트 runner            |
+| **Python 3.14+**                | hub·MCP 사용 시 필수 | hub 대시보드 서버(port 9876)·MCP 서버 (`services/hub/`·`mcp/`) |
+| **tmux**                        | dashboard·cdft 사용 시 필수 | tmux pm 세션 관리·dashboard 에이전트 runner (Windows 는 내장 pty 관리자로 대체) |
 | iTerm2                          | 선택              | cdf 다중 패널 분할                                            |
 | VS Code + `code` CLI            | 선택              | cdfv / cdfvn                                                  |
 | Keyboard Maestro (유료)         | 선택              | 매크로 연동                                                   |

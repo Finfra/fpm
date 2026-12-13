@@ -5,6 +5,8 @@ date: 2026.08.26
 ---
 
 > 🌐 [English](INSTALL.md) | **한국어**
+>
+> 🧭 OS별 단계 안내: [macOS](INSTALL_mac_ko.md) · [Windows (Git Bash)](INSTALL_win_ko.md) — 이 문서는 공통 요구 사항·설치 후 설정·갱신·제거를 다룬다
 
 # 지원 환경
 
@@ -12,7 +14,7 @@ date: 2026.08.26
 | :--- | :--- | :--- | :--- |
 | **macOS** | ✅ 정본 | zsh | 전 기능. iTerm2 분할·Finder·클립보드 포함 |
 | **Linux** | ✅ 검증됨 | bash·zsh | `cdf`/`sshf` 는 단일 `cd`/`ssh` 로 축소. hub·SCAR·MCP 는 동일 |
-| **Windows 10/11** | ⚠️ 조건부 | **Git Bash** | [아래 절](#windows-11-git-bash) 참조. **Windows 10 22H2 실측 25/27** — symlink·프로세스 관리 미지원, MCP 배선에 알려진 결함(Issue436) |
+| **Windows 10/11** | ✅ 검증됨 (사용 기능) | **Git Bash** | [아래 절](#windows-1011-git-bash) 참조. v0.8.5 를 Windows 10 22H2 에서 실측 — 기여·출고 도구는 macOS/Linux 전용 |
 
 **설치 후 확인은 OS 공통이다:**
 
@@ -30,28 +32,24 @@ bash sh/check.sh         # 설치 상태
 
 | 항목 | 최소 | 왜 필수인가 |
 | :--- | :--- | :--- |
-| **Claude Code** | 설치·로그인 완료 | `install.sh` 6·7단계가 `claude plugin`·`claude mcp` 를 호출해 SCAR·MCP 를 배선한다. **없으면 설치가 "성공" 하고 SCAR 만 통째로 빠진다** |
-| **bash** | 4.x+ | 전 스크립트의 실행 셸 (Windows 는 Git Bash 동봉본) |
-| **git** | 2.x+ | 배포 체인 전체가 git 위에 선다 |
-| **python3** | 3.9+ | hub 서버·hook·빌더 다수 |
+| **Claude Code** | 설치 + 로그인 | `install.sh` 6~7단계가 `claude plugin` / `claude mcp` 로 SCAR·MCP 를 배선함. **없으면 설치는 "성공"인데 SCAR 전체가 빠짐** |
+| **bash** | 4.x+ | 모든 스크립트의 실행 셸 (Windows 는 Git Bash) |
+| **git** | 2.x+ | 전달 체계 전체가 git 위에 있음 |
+| **python3** | 3.14+ | hub 서버·hook·빌더. 3.14 = 3-OS 기준(Ubuntu 26.04 의 OS `python3`). macOS 는 Homebrew `python@3.14` — `/usr/bin/python3`(Apple CLT 3.9)·bare `brew install python`(2026-10 부터 3.15) 아님. Windows 는 python.org 3.14 |
 | **PyYAML** | any | `bash tdd/run-tdd.sh` 가 케이스 파일을 읽는 데 필요함. 없으면 케이스를 한 건도 파싱하지 못하며, 거짓 통과 대신 `rc=2` 로 중단됨 (jma 실측 2026-08-31 — Issue435). `pip3 install pyyaml` 또는 `FBOT_PYTHON` 으로 PyYAML 있는 인터프리터 지정 |
-| **jq** | 1.6+ | aoa-mq 큐의 **원자 갱신** — 없으면 예약이 조용히 갱신 실패한다 |
+| **jq** | 1.6+ | aoa-mq 큐 원자적 갱신 — 없으면 리마인드 갱신이 조용히 실패함 |
 
-⚠️ **Claude Code 를 nvm 으로 깔았다면** hook·cron 에서 `which claude` 가 실패할 수 있다
-(셸 초기화가 PATH 를 채우는 구조). `bash tdd/run-tdd.sh` 의 `claude-cli-available` 이 이를 판정한다.
+⚠️ **Claude Code 를 nvm 으로 설치했다면** hook·cron 안에서 `which claude` 가 실패할 수 있음
+(nvm 은 셸 init 에서 PATH 를 채움). `bash tdd/run-tdd.sh` 가 `claude-cli-available` 로 검사함.
 
-## 선택 — 없으면 해당 기능만 미동작
+## 선택 — 해당 기능만 영향
 
-* zsh — bash 로도 동작(`install.sh` 가 `$SHELL` 을 보고 rc 를 고른다)
-* iTerm2 — `cdf`/`sshf` 다중 패널 분할 (macOS 전용). 없으면 단일 `cd`/`ssh`
+* zsh — bash 로도 동작 (`install.sh` 가 `$SHELL` 기준으로 rc 선택)
+* iTerm2 — `cdf`/`sshf` 다중 패널 분할(macOS 전용); 없으면 일반 `cd`/`ssh`
 * VS Code + `code` CLI — `cdfv`
 * Node.js 18+ / `npx` — `/fpm-issue-map` 다이어그램 렌더. **이 커맨드만** 영향
-* (선택) iTerm2 — 다중 패널 분할
-* (선택) VS Code + `code` CLI — `cdfv`
-* (선택) Python 3 — hub 서버
-* (선택) Node.js + `npx` — `/fpm-issue-map` 다이어그램 렌더. 없으면 이 커맨드만 미동작(다른 기능 무관)
-* (선택) mermaid-cli(`mmdc`) 전역 설치 — 있으면 우선 사용, npx 다운로드 없이 즉시·오프라인 렌더. `npm i -g @mermaid-js/mermaid-cli`
-* (선택) Keyboard Maestro (유료) — 매크로 연동
+* mermaid-cli(`mmdc`) 전역 설치 — 있으면 우선 사용, npx 다운로드 없이 즉시·오프라인 렌더. `npm i -g @mermaid-js/mermaid-cli`
+* Keyboard Maestro (유료) — 매크로 연동
 
 # 빠른 설치
 
@@ -68,6 +66,8 @@ source ~/.zshrc
 2. `~/.info/__pmBasePath.txt` 생성 → `<repo>/projects`
 3. `projects/` 스캐폴드 생성 (`0`=home, `1`=repo)
 4. `Servers.md`/`Projects.md` 부재 시 `*_org.md` 예제 복사
+    - 실파일이 **이미 있어도** 매니페스트가 요구하는 섹션(현재 `Projects.md` 의 `# Project Map`)이 없으면 `*_org.md` 에서 그 섹션만 이식합니다(사전 백업 후 append — 파일을 통째로 덮지 않습니다). 구버전 예제로 설치된 사본이 이후 템플릿 보강을 받지 못해 프로젝트 맵이 생성되지 않던 결함 대응
+    - `Projects_map.htm` 이 없으면 맵 빌더를 1회 실행합니다(동명 `.md` 동반 생성). 이미 있으면 건드리지 않습니다
 5. hub 서버·KM 안내 출력
 6. `fpm-core` 플러그인(SCAR — hub/dashboard 등) 을 `f-claude-plugins` 마켓 경유로 설치 (기본 ON, `--no-scar` 로 생략)
 
@@ -132,17 +132,22 @@ sshf 1 2 3     # 다중 → iTerm2 분할
 HTML 렌더 + 멀티 프로젝트 대시보드:
 
 ```bash
-cd ~/_git/fpm/services/hub
-python3 server.py
+cd ~/_git/fpm && python3.14 services/hub/server.py
 # → http://127.0.0.1:9876/hub
 ```
 
+⚠️ 반드시 **저장소 루트에서 상대경로로** 띄운다 — `services/hub` 안에서 `python3 server.py` 로 띄우면 명령줄에 경로가 남지 않아 재기동·정리가 그 인스턴스를 찾지 못한다(Issue437). Claude Code 안에서는 `/hub start` 로 백그라운드 기동한다.
+
 `/projects-map` 상단의 메모 박스는 브라우저에서 바로 수정(온라인 편집)할 수 있고, 프로젝트 루트의 `_note.md` 에 자동 저장됩니다 (gitignore 대상 — 커밋되지 않음). 처음 설치 직후에는 파일이 없어 안내 문구만 표시되고, 첫 입력 시 생성됩니다.
 
-# Windows 11 (Git Bash)
+# Windows 10/11 (Git Bash)
 
-> 🚧 **미실측 구간이 있다.** 설계·판정 근거는 [`_doc_arch/windows-port-design.md`](_doc_arch/windows-port-design.md).
-> 설치 후 `bash tdd/run-tdd.sh` 가 `windows` 케이스 8종을 돌려 무엇이 되고 안 되는지 알려준다.
+> ✅ **v0.8.5 실측 완료 (2026-12-13 · Windows 10 22H2 빌드 19045 + Git Bash).**
+> 핵심 스위트 78 통과 / 0 실패, 사용자 기능 재생목록 행 전부 통과, 빈 샌드박스에 새로 설치하는
+> 검사도 통과했다. 캡처가 있는 단계별 안내: [INSTALL_win_ko.md](INSTALL_win_ko.md).
+>
+> **Windows 에서 아직 보증하지 않는 것:** 기여·출고 도구(번들 동기·출고 게이트·버전 승인). fpm 을
+> *쓰는* 데는 필요 없고 *개발하는* 데만 쓰인다 — 그 작업은 macOS·Linux 에서 한다.
 
 ## 왜 WSL2 가 아니라 Git Bash 인가
 
@@ -157,7 +162,66 @@ WSL 에 fpm 을 깔면서 Claude Code 는 Windows 에 두면, 설치는 "성공"
 
 ## 1) 사전 준비
 
+| 항목 | 확인 | 비고 |
+| :--- | :--- | :--- |
+| Git for Windows (Git Bash) | `git --version` | `winget install Git.Git` |
+| Python 3.14 | `python3.14 --version` | python.org 3.14. 맨 `python3` 는 MS Store 스텁일 수 있다 — 설치기가 건너뛴다 |
+| jq | `jq --version` | 1.6 이상 — `winget install jqlang.jq` |
+| Claude Code | `claude --version` | Windows 네이티브 설치·로그인 완료 |
+
 ```bash
+# Git Bash 에서 — clone 전에
+git config --global core.autocrlf input    # ⚠️ 필수 — CRLF 가 섞이면 모든 .sh 가 죽는다
+```
+
+`core.autocrlf=true`(Windows 기본)면 체크아웃 시 `.sh` 가 CRLF 가 되고,
+`#!/usr/bin/env bash` 가 깨져 **`bad interpreter` 로 전부 실행 불가**가 된다. clone 뒤에 설정을
+바꿨다면 폴더를 지우고 다시 clone 한다.
+
+fpm 은 더 이상 심볼릭 링크를 쓰지 않으므로 **개발자 모드는 필요 없다**.
+
+## 2) 설치
+
+```bash
+git clone https://github.com/finfra/fpm.git ~/_git/fpm && cd ~/_git/fpm
+bash sh/install.sh
+```
+
+* `install.sh` 는 로그인 셸(`$SHELL`)을 보고 rc 를 고르므로 Git Bash 에서는 `~/.bashrc` 가 잡힌다.
+* 사전 검사(`sh/fpm-precheck.sh`)가 먼저 돌아 Cygwin·CRLF 체크아웃·쓸 만한 Python 없음처럼 설치를
+  망가뜨릴 조건이면 해결 명령 한 줄과 함께 멈춘다.
+* 인터프리터는 `FBOT_PYTHON` → `python3.14` → `py -3.14` → `python3` → `python` → `py -3` 순으로
+  찾고, MCP 서버는 Store 스텁이 아닌 그 실물 경로로 등록된다.
+
+## 3) 확인
+
+```bash
+bash sh/check.sh             # 설치가 제대로 됐는가
+bash tdd/run-tdd.sh          # 이 머신에서 실제로 도는가 (windows 케이스 포함)
+claude mcp list              # aoa-mq·aoa-memory 가 연결됨으로 보여야 한다
+```
+
+FAIL 이 나오면 각 항목의 `why` 에 **무엇이 왜 깨지는지**가 적혀 있다. 케이스를 한 건도 돌리지
+못하면 러너는 통과로 보고하지 않는다.
+
+## 선택 — tmux 없이 터미널 창 쓰기
+
+`cdf 11 12` 와 board 작업 창은 hub 내장 pty 관리자(ConPTY)로 뜬다:
+
+```bash
+python -m pip install --user pywinpty     # ConPTY 백엔드
+export FPM_RUNNER=pty                      # 내장 pty 관리자 우선
+```
+
+## 알려진 제약
+
+| 제약 | 영향 |
+| :--- | :--- |
+| hub 의 "열기" — **에디터 지정** | 브라우저·폴더 열기는 모든 OS 에서 동작. 단 *특정 에디터로 열기* 는 macOS 만 온전하다 — 타 OS 는 기본 연결 프로그램으로 열린다 |
+| iTerm2 분할 | macOS 전용 — Windows 의 `cdf` 는 pty 창(위) 또는 단일 `cd` |
+| 파일 권한·대소문자 | NTFS 제약 (tdd `exec-permission`·`case-sensitivity` 가 판정) |
+| WSL·Cygwin | Windows 네이티브 Claude Code 의 호스트로는 지원하지 않음 |
+
 # 갱신
 
 이미 설치한 뒤 최신으로 올릴 때. fpm 은 머신에 **두 계층**으로 도착하며, 한쪽만 갱신하면 반쪽 상태가 됨(`cdf` 는 최신인데 hub·hook 은 구버전, 혹은 그 반대). `sh/update.sh` 가 둘을 한 번에 처리함:
@@ -192,7 +256,7 @@ bash sh/update.sh --scar-only    # 플러그인만
 | `aoa-mq`·`aoa-memory` MCP 서버 | `mcp/aoa-mq/`, `mcp/aoa-memory/` | 수동 등록 (`claude mcp add`) |
 | fbot hook + 역할 매뉴얼 | `plugins/fpm-core/hooks/fbot-*`, `plugins/fpm-core/data/fbot/` | 플러그인과 함께 설치되나 **자립적이지 않음** — 아래 참조 |
 
-⚠️ **fbot hook 은 아직 이식성이 없음.** 데이터 저장소와 MCP 소스를 `~/_git/___common/…` 에서 해소하는데 이 경로는 어떤 fpm 설치도 만들지 않으며, `fbot-tick.sh` 는 인터프리터 기본값이 `/opt/homebrew/bin/python3`(macOS Homebrew 전용 — Linux 에 없음)임. 활성화하려면 `AOA_MEMORY_DIR`·`AOA_MQ_DIR`·`FBOT_PYTHON` 을 실제 위치로 지정할 것. 지정하지 않으려면 fbot 을 켜지 말 것. 알려진 제약으로 추적 중.
+⚠️ **fbot hook 은 아직 이식성이 없음.** 데이터 저장소와 MCP 소스를 `~/_git/___common/…` 에서 해소하는데 이 경로는 어떤 fpm 설치도 만들지 않으며, `fbot-tick.sh` 는 인터프리터를 `FBOT_PYTHON`, 없으면 `PATH` 의 `python3` 에서 가져옴(Homebrew 경로를 고정하지 않음). 설치기는 `FBOT_PYTHON` → `python3.14` → `py -3.14` → `python3` → `python` → `py -3` 순으로 해석하고, 결과가 3.14 미만이면 **경고**함(`FBOT_PY_ENFORCE=1` 이면 경고 대신 정지). 활성화하려면 `AOA_MEMORY_DIR`·`AOA_MQ_DIR`·`FBOT_PYTHON` 을 실제 위치로 지정할 것. 지정하지 않으려면 fbot 을 켜지 말 것. 알려진 제약으로 추적 중.
 
 # 제거 / 클린 재설치
 

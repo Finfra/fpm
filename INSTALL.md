@@ -12,7 +12,7 @@ date: 2026.08.26
 | :--- | :--- | :--- | :--- |
 | **macOS** | ✅ reference | zsh | Full feature set incl. iTerm2 split / Finder / clipboard |
 | **Linux** | ✅ verified | bash·zsh | `cdf`/`sshf` fall back to plain `cd`/`ssh`; hub·SCAR·MCP identical |
-| **Windows 10/11** | ⚠️ conditional | **Git Bash** | See [below](#windows-11-git-bash). **25/27 verified on Windows 10 22H2** - no symlinks, no process management, known MCP wiring defect (Issue436) |
+| **Windows 10/11** | ✅ verified (user features) | **Git Bash** | See [below](#windows-1011-git-bash). Verified on Windows 10 22H2 for v0.8.5 — contributor/release tooling is macOS/Linux only |
 
 **Post-install verification is the same everywhere:**
 
@@ -34,7 +34,7 @@ were caught by **none** of `check.sh`'s checks.
 | **Claude Code** | installed & signed in | `install.sh` steps 6–7 call `claude plugin` / `claude mcp` to wire SCAR and MCP servers. **Without it the install "succeeds" while all SCAR is missing** |
 | **bash** | 4.x+ | Execution shell for every script (Git Bash on Windows) |
 | **git** | 2.x+ | The whole delivery chain sits on git |
-| **python3** | 3.9+ | hub server, hooks, builders |
+| **python3** | 3.14+ | hub server, hooks, builders. 3.14 is the cross-OS baseline (Ubuntu 26.04 ships it as the OS `python3`). macOS: Homebrew `python@3.14` — not `/usr/bin/python3` (Apple CLT 3.9), and not bare `brew install python` (3.15 since 2026-10). Windows: python.org 3.14 |
 | **PyYAML** | any | `bash tdd/run-tdd.sh` reads the case files with it. Without PyYAML the runner cannot parse a single case; it stops with `rc=2` instead of reporting a false pass (jma, 2026-08-31 — Issue435). `pip3 install pyyaml`, or point `FBOT_PYTHON` at an interpreter that has it |
 | **jq** | 1.6+ | Atomic updates of the aoa-mq queue — without it reminders fail to update silently |
 
@@ -47,12 +47,8 @@ were caught by **none** of `check.sh`'s checks.
 * iTerm2 — multi-pane split for `cdf`/`sshf` (macOS only); otherwise plain `cd`/`ssh`
 * VS Code + `code` CLI — `cdfv`
 * Node.js 18+ / `npx` — `/fpm-issue-map` diagram rendering. Affects **that command only**
-* (optional) iTerm2 — multi-pane split
-* (optional) VS Code + `code` CLI — `cdfv`
-* (optional) Python 3 — hub server
-* (optional) Node.js + `npx` — diagram rendering for `/fpm-issue-map`. Without it only that command is unavailable (everything else is unaffected)
-* (optional) mermaid-cli (`mmdc`) installed globally — used first when present, so rendering starts instantly and works offline. `npm i -g @mermaid-js/mermaid-cli`
-* (optional) Keyboard Maestro (paid) — macro integration
+* mermaid-cli (`mmdc`) installed globally — used first when present, so rendering starts instantly and works offline. `npm i -g @mermaid-js/mermaid-cli`
+* Keyboard Maestro (paid) — macro integration
 
 # Quick Install
 
@@ -69,6 +65,8 @@ What `sh/install.sh` does:
 2. Creates `~/.info/__pmBasePath.txt` → `<repo>/projects`
 3. Creates the `projects/` scaffold (`0`=home, `1`=repo)
 4. Copies the `*_org.md` examples if `Servers.md`/`Projects.md` are missing
+    - Even when the real file already exists, if a section required by the manifest (currently `# Project Map` in `Projects.md`) is absent, only that section is grafted in from `*_org.md` (backup first, then append — the file is never overwritten wholesale). This fixes copies installed from an older example that could never receive later template additions, leaving the project map ungenerated
+    - If `Projects_map.htm` is missing, the map builder runs once (the same-named `.md` is produced alongside it). Existing files are left untouched
 5. Prints hub server / KM guidance
 6. Installs the `fpm-core` plugin (SCAR — hub/dashboard, etc.) via the `f-claude-plugins` marketplace (ON by default; skip with `--no-scar`)
 
@@ -140,10 +138,14 @@ python3 server.py
 
 The memo box at the top of `/projects-map` is editable right in the browser (online editing) and auto-saves to `_note.md` in the project root (gitignored — never committed). On a fresh install the file does not exist yet: a placeholder message is shown, and the file is created on your first edit.
 
-# Windows 11 (Git Bash)
+# Windows 10/11 (Git Bash)
 
-> 🚧 **Partly unverified.** Design rationale: [`_doc_arch/windows-port-design.md`](_doc_arch/windows-port-design.md).
-> After installing, `bash tdd/run-tdd.sh` runs the 8 `windows` cases and tells you what works.
+> ✅ **Verified on real hardware for v0.8.5 (2026-12-13 · Windows 10 22H2 build 19045 + Git Bash).**
+> The core suite passes 78/0 and every user-facing playlist row passes, including a clean install
+> into an empty sandbox. Step-by-step guide with screenshots (Korean): [INSTALL_win_ko.md](INSTALL_win_ko.md).
+>
+> **Not covered on Windows yet:** contributor and release tooling (bundle sync, release gates, version
+> approval). These are only needed to *develop* fpm, not to use it — use macOS or Linux for that.
 
 ## Why Git Bash rather than WSL2
 
@@ -158,7 +160,66 @@ while hooks and MCP servers **never see that Claude** — it fails silently.
 
 ## 1) Prerequisites
 
+| Item | Check | Note |
+| :--- | :--- | :--- |
+| Git for Windows (Git Bash) | `git --version` | `winget install Git.Git` |
+| Python 3.14 | `python3.14 --version` | python.org 3.14. A bare `python3` may be the Microsoft Store stub — the installer skips it |
+| jq | `jq --version` | 1.6+ — `winget install jqlang.jq` |
+| Claude Code | `claude --version` | installed natively on Windows and signed in |
+
 ```bash
+# In Git Bash — BEFORE cloning
+git config --global core.autocrlf input    # REQUIRED — CRLF breaks every .sh
+```
+
+With `core.autocrlf=true` (the Windows default) checkouts turn `.sh` files into CRLF, which breaks
+`#!/usr/bin/env bash` and makes **every script fail with `bad interpreter`**. If you changed the
+setting after cloning, delete the folder and clone again.
+
+fpm no longer needs symbolic links, so **Developer Mode is not required**.
+
+## 2) Install
+
+```bash
+git clone https://github.com/finfra/fpm.git ~/_git/fpm && cd ~/_git/fpm
+bash sh/install.sh
+```
+
+* `install.sh` picks the rc file from your login shell (`$SHELL`), so Git Bash gets `~/.bashrc`.
+* A pre-check (`sh/fpm-precheck.sh`) runs first and stops with a one-line fix when the install would
+  break — Cygwin, CRLF checkout, or no usable Python.
+* The interpreter is resolved as `FBOT_PYTHON` → `python3.14` → `py -3.14` → `python3` → `python` →
+  `py -3`, and the MCP servers are registered with that real path (not the Store stub).
+
+## 3) Verify
+
+```bash
+bash sh/check.sh             # is it installed correctly
+bash tdd/run-tdd.sh          # does it run on this machine (includes the windows cases)
+claude mcp list              # aoa-mq / aoa-memory should show as connected
+```
+
+Each failing case carries a `why` explaining what breaks and why. The runner refuses to report a
+pass when it could not run any case.
+
+## Optional — terminal windows without tmux
+
+`cdf 11 12` and board workers open terminal windows through the hub's built-in pty manager (ConPTY):
+
+```bash
+python -m pip install --user pywinpty     # ConPTY backend
+export FPM_RUNNER=pty                      # prefer the built-in pty manager
+```
+
+## Known limitations
+
+| Limitation | Impact |
+| :--- | :--- |
+| hub "open" — **editor selection** | Browser/folder opening works on every OS. Opening in a *specific editor* is macOS-only; elsewhere the default handler is used |
+| iTerm2 split panes | macOS only — on Windows `cdf` uses pty windows (above) or plain `cd` |
+| exec bit, case sensitivity | NTFS limits (see tdd `exec-permission`·`case-sensitivity`) |
+| WSL·Cygwin | Not supported as the host for a Windows-native Claude Code |
+
 # Update
 
 Already installed and want the latest? fpm reaches your machine in **two layers**, and updating only one leaves you half-stale (`cdf` current but hub/hooks old, or the reverse). `sh/update.sh` does both in one shot:
@@ -193,7 +254,7 @@ The repo also ships pieces that `sh/install.sh` does **not** wire up for you. Th
 | `aoa-mq` / `aoa-memory` MCP servers | `mcp/aoa-mq/`, `mcp/aoa-memory/` | Register manually (`claude mcp add`) |
 | fbot hooks + role manuals | `plugins/fpm-core/hooks/fbot-*`, `plugins/fpm-core/data/fbot/` | Installed with the plugin, but **not self-contained** — see below |
 
-⚠️ **The fbot hooks are not portable yet.** They resolve their datastore and MCP source from `~/_git/___common/…`, a path that no fpm install creates, and `fbot-tick.sh` defaults its interpreter to `/opt/homebrew/bin/python3` (macOS Homebrew only — absent on Linux). Point `AOA_MEMORY_DIR`, `AOA_MQ_DIR` and `FBOT_PYTHON` at real locations before enabling them, or leave fbot off. Tracked as a known limitation.
+⚠️ **The fbot hooks are not portable yet.** They resolve their datastore and MCP source from `~/_git/___common/…`, a path that no fpm install creates, and `fbot-tick.sh` takes its interpreter from `FBOT_PYTHON`, else the `python3` on `PATH` (it no longer hard-codes a Homebrew path). The installer resolves the interpreter in the order `FBOT_PYTHON` → `python3.14` → `py -3.14` → `python3` → `python` → `py -3` and **warns** when the one it ends up with is older than 3.14 (set `FBOT_PY_ENFORCE=1` to stop instead). Point `AOA_MEMORY_DIR`, `AOA_MQ_DIR` and `FBOT_PYTHON` at real locations before enabling them, or leave fbot off. Tracked as a known limitation.
 
 # Uninstall / Clean Reinstall
 

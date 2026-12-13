@@ -20,7 +20,7 @@ A set of zsh functions for fast number-indexed access to project directories (`c
 
 > Finfra Community License 1.0 — free for individuals and organizations of 250 or fewer people (commercial use included); larger organizations free with permission. [LICENSE](LICENSE) · [Trademark](TRADEMARK.md)
 
-> 🆕 **v0.8.3** — native Windows 10/11, diff review for isolated dispatches, fbot-map v2: [What's New](WHATS_NEW.md)
+> 🆕 **v0.8.5** — Windows 10/11 verified on real hardware, Orca integration, hub to-do inbox, Python 3.14 baseline: [What's New](WHATS_NEW.md)
 
 ## Quick Start
 
@@ -64,7 +64,7 @@ https://github.com/user-attachments/assets/6b9be22c-3f56-4c9c-a920-a7c8635e10cb
 
 ## Requirements
 
-**Supported OS: macOS and Linux.** macOS is the primary target; on Linux the iTerm2 split · Finder · clipboard features degrade to single `cd`/`ssh`. Windows works with some feature limitations — developers who want to port/contribute Windows support: contact us ([finfra.kr/nowage](https://finfra.kr/nowage)) and we'll help with development (dev/contribution support, not end-user support).
+**Supported OS: macOS, Linux, Windows 10/11 (Git Bash).** macOS is the primary target; on Linux the iTerm2 split · Finder · clipboard features degrade to single `cd`/`ssh`. On Windows the user features are verified on real hardware (v0.8.5); contributor/release tooling is macOS/Linux only — see [INSTALL.md](INSTALL.md#windows-1011-git-bash). Developers who want to contribute Windows support: contact us ([finfra.kr/nowage](https://finfra.kr/nowage)) and we'll help with development (dev/contribution support, not end-user support).
 
 Configuration is based on plain text (`projects/<number>`) and Markdown (`Projects.md`/`Servers.md`) rather than YAML, so no separate config parser is needed. However, running it requires the following runtime tools per feature.
 
@@ -74,8 +74,8 @@ Configuration is based on plain text (`projects/<number>`) and Markdown (`Projec
 | **macOS**                       | Recommended                | iTerm2 split · Finder · clipboard (Linux: single `cd`/`ssh` only) |
 | **Claude Code CLI** (`claude`)  | Required for SCAR          | Install/run the fpm-core plugin (Skills/Commands/Agents/Rules) |
 | **Node.js** (npm)               | Required for SCAR          | Basis for installing Claude Code CLI · running some MCP servers (npx) |
-| **Python 3**                    | Required for hub · MCP     | hub dashboard server (port 9876) · MCP servers (`services/hub/` · `mcp/`) |
-| **tmux**                        | Required for dashboard · cdft | tmux pm session management · dashboard agent runner       |
+| **Python 3.14+**                | Required for hub · MCP     | hub dashboard server (port 9876) · MCP servers (`services/hub/` · `mcp/`) |
+| **tmux**                        | Required for dashboard · cdft | tmux pm session management · dashboard agent runner (Windows: built-in pty manager instead) |
 | iTerm2                          | Optional                   | cdf multi-pane split                                         |
 | VS Code + `code` CLI            | Optional                   | cdfv / cdfvn                                                 |
 | Keyboard Maestro (paid)         | Optional                   | Macro integration                                           |
