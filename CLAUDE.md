@@ -99,7 +99,7 @@ Create a numbered file under the `projects/` folder and record the path on a sin
 
 ## gitignore Policy
 
-The SSOT for the local-only ignore standard and applicability decision for project docs (`.claude/` / `CLAUDE.md` / `Issue.md` / `_doc_arch/` / `_doc_work/` / `noteForHuman.md`): [`_doc_arch/gitignore-policy.md`](_doc_arch/gitignore-policy.md). In short — apply the standard block only to untracked projects; if already git-tracked, skip with a special reason.
+The SSOT for the local-only ignore standard and applicability decision for project docs (`.claude/` / `CLAUDE.md` / `Issue.md` / `_doc_arch/` / `_doc_work/` / `noteForHuman.md`): `_doc_arch/gitignore-policy.md` (maintainer design notes — not shipped in this repository). In short — apply the standard block only to untracked projects; if already git-tracked, skip with a special reason.
 
 ## graphify
 

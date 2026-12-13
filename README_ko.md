@@ -44,7 +44,9 @@ fpm update    # 최신 pull + SCAR 플러그인 갱신
 
 ## 데모
 
-![fpm 데모 — 번호 인덱스 cdf 이동 + hub HTML 대시보드 동작](img/fpm-demo.gif)
+[![fpm 소개 영상 — 번호 인덱스 cdf 이동 + hub HTML 대시보드](https://finfra.kr/product/fpm/intro-video-poster-kr.jpg)](https://finfra.kr/mp4/fpm-intro-kr_v1.mp4)
+
+▶ 이미지를 누르면 **소개 영상**이 재생된다.
 
 🎬 **프로젝트 시연 영상** — fpm의 전체 동작을 담은 개요 영상:
 
@@ -189,7 +191,6 @@ flowchart TB
 | `services/hub/`                      | hub HTTP+SSE 서버 (Python stdlib)                      |
 | `.claude/`                           | Claude Code SCAR                                       |
 | `mcp/`                               | MCP 서버 (hub/pm 기능 노출)                            |
-| `keyboard-maestro/`                  | Keyboard Maestro 매크로 + 안내                         |
 
 ## Keyboard Maestro 연동 (선택)
 
@@ -198,7 +199,7 @@ flowchart TB
 | `iterm - input num for broadcast input` | iTerm2 다중 패널 동시 입력 → cdf 로 각 디렉토리 이동 |
 | `ff_cdf`                                | Finder/iTerm 이동, 그 외 경로 붙여넣기               |
 
-상세: [keyboard-maestro/README.md](keyboard-maestro/README.md)
+매크로 파일은 이 저장소에 포함되어 있지 않다 — Keyboard Maestro 에서 `cdf` 를 부르는 *Execute Shell Script* 동작으로 직접 만든다.
 
 ## 더 읽기 (finfra.kr/jg 블로그)
 

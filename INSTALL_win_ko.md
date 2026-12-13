@@ -6,7 +6,7 @@ date: 2026.11.08
 
 > 🌐 공통 안내·설치 후 설정: [INSTALL_ko.md](INSTALL_ko.md) · macOS: [INSTALL_mac_ko.md](INSTALL_mac_ko.md) · 단계별 스크린샷: [_doc_base/howto/fpm-install-win/README.md](_doc_base/howto/fpm-install-win/README.md)
 >
-> 실측: jpc1 · Windows 10 22H2 · Git 2.55 · Python 3.14.6(uv) · jq 1.8.2 · Claude Code 2.1.318 — 공개 0.8.3 설치(2026-11-08). 플랫폼 판정 표는 [windows-port.md](_doc_arch/windows-port.md)
+> 실측: jpc1 · Windows 10 22H2 · Git 2.55 · Python 3.14.6(uv) · jq 1.8.2 · Claude Code 2.1.318 — 공개 0.8.3 설치(2026-11-08). 0.8.5 실측 요약은 [INSTALL_ko.md](INSTALL_ko.md#windows-1011-git-bash)
 
 # 어디에 까는가 — Git Bash
 

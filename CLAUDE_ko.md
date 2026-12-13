@@ -88,7 +88,7 @@ date: 2026-03-26
 
 ## gitignore 정책
 
-프로젝트 docs(`.claude/`·`CLAUDE.md`·`Issue.md`·`_doc_arch/`·`_doc_work/`·`noteForHuman.md`)의 로컬전용 ignore 표준·적용 판정 SSOT: [`_doc_arch/gitignore-policy.md`](_doc_arch/gitignore-policy.md). 요지 — 미추적 프로젝트만 표준 블록 적용, 이미 git 추적 중이면 special reason 으로 skip.
+프로젝트 docs(`.claude/`·`CLAUDE.md`·`Issue.md`·`_doc_arch/`·`_doc_work/`·`noteForHuman.md`)의 로컬전용 ignore 표준·적용 판정 SSOT: `_doc_arch/gitignore-policy.md`(유지보수자 설계 문서 — 이 저장소에는 포함되지 않음). 요지 — 미추적 프로젝트만 표준 블록 적용, 이미 git 추적 중이면 special reason 으로 skip.
 
 ## graphify
 

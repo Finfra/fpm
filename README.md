@@ -44,7 +44,9 @@ fpm update    # pull latest + refresh SCAR plugin
 
 ## Demo
 
-![fpm demo — number-indexed cdf navigation and the hub HTML dashboard in action](img/fpm-demo.gif)
+[![fpm intro video — number-indexed cdf navigation and the hub HTML dashboard](https://finfra.kr/product/fpm/intro-video-poster-en.jpg)](https://finfra.kr/mp4/fpm-intro-en_v2.mp4)
+
+▶ Click the image to play the **intro video**.
 
 🎬 **Project walkthrough video** — a full overview of fpm in action:
 
@@ -189,7 +191,6 @@ flowchart TB
 | `services/hub/`                      | hub HTTP+SSE server (Python stdlib)                    |
 | `.claude/`                           | Claude Code SCAR                                       |
 | `mcp/`                               | MCP servers (expose hub/pm features)                   |
-| `keyboard-maestro/`                  | Keyboard Maestro macros + guide                        |
 
 ## Keyboard Maestro Integration (optional)
 
@@ -198,7 +199,7 @@ flowchart TB
 | `iterm - input num for broadcast input` | iTerm2 simultaneous input to multiple panes → move each to its directory with cdf |
 | `ff_cdf`                                | Finder/iTerm navigation, paste path otherwise        |
 
-Details: [keyboard-maestro/README.md](keyboard-maestro/README.md)
+The macros themselves are not shipped in this repository — build them in Keyboard Maestro with an *Execute Shell Script* action that calls `cdf`.
 
 ## Further Reading (finfra.kr/jg blog)
 
